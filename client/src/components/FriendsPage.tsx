@@ -570,25 +570,30 @@ export function FriendsPage({
               </button>
             </div>
             <div className="p-4 grid grid-cols-2 gap-2 max-h-[60dvh] overflow-y-auto">
-              {GAME_MODULES.filter((g) => g.supportsRoom).map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  disabled={sendingInvite}
-                  onClick={async () => {
-                    setSendingInvite(true);
-                    await onDirectPlay(inviteTarget.id, g.id);
-                    setSendingInvite(false);
-                    setInviteTarget(null);
-                  }}
-                  className="px-3 py-2.5 rounded-2xl bg-slate-50 hover:bg-accent-50 border border-slate-200/80 hover:border-accent-300 text-left transition-colors"
-                >
-                  <div className="text-xs font-bold text-slate-900 truncate">{g.name}</div>
-                  <div className="text-[10px] text-slate-500">
-                    {g.minPlayers}–{g.maxPlayers} players
-                  </div>
-                </button>
-              ))}
+              {GAME_MODULES.filter((g) => g.supportsRoom).map((g) => {
+                const CardArt = g.CardArt;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    disabled={sendingInvite}
+                    onClick={async () => {
+                      setSendingInvite(true);
+                      await onDirectPlay(inviteTarget.id, g.id);
+                      setSendingInvite(false);
+                      setInviteTarget(null);
+                    }}
+                    className="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-accent-50 border border-slate-200/80 hover:border-accent-300 text-left transition-colors flex items-center justify-between gap-2"
+                  >
+                    <span className="text-xs font-bold text-slate-900 truncate min-w-0 flex-1">
+                      {g.name}
+                    </span>
+                    <span className="w-10 h-7 rounded-lg overflow-hidden bg-white border border-slate-200/70 shrink-0 flex items-center justify-center">
+                      <CardArt className="w-full h-full object-cover" />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>,

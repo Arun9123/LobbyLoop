@@ -80,6 +80,7 @@ export function GamePickerModal({
           {roomGames.map((g) => {
             const active = selectedGameId ? g.id === selectedGameId : false;
             const tooManyPlayers = playerCount > g.maxPlayers;
+            const CardArt = g.CardArt;
             return (
               <button
                 key={g.id}
@@ -87,7 +88,7 @@ export function GamePickerModal({
                 disabled={tooManyPlayers}
                 onClick={() => onSelect(g.id)}
                 className={[
-                  'px-3 py-2.5 rounded-2xl border text-left transition-all',
+                  'px-3 py-2 rounded-2xl border text-left transition-all flex items-center justify-between gap-2',
                   active
                     ? 'border-accent-500 bg-accent-50 text-accent-950'
                     : tooManyPlayers
@@ -95,14 +96,19 @@ export function GamePickerModal({
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-accent-50 hover:border-accent-200',
                 ].join(' ')}
               >
-                <div className="text-xs font-bold truncate">{g.name}</div>
-                <div className="text-[11px] text-slate-500">
-                  {tooManyPlayers
-                    ? `Max ${g.maxPlayers}P`
-                    : g.minPlayers === g.maxPlayers
-                    ? `${g.minPlayers} Players`
-                    : `${g.minPlayers}–${g.maxPlayers} Players`}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold truncate">{g.name}</div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    {tooManyPlayers
+                      ? `Max ${g.maxPlayers}P`
+                      : g.minPlayers === g.maxPlayers
+                      ? `${g.minPlayers} Players`
+                      : `${g.minPlayers}–${g.maxPlayers} Players`}
+                  </div>
                 </div>
+                <span className="w-10 h-7 rounded-lg overflow-hidden bg-white border border-slate-200/70 shrink-0 flex items-center justify-center">
+                  <CardArt className="w-full h-full object-cover" />
+                </span>
               </button>
             );
           })}
