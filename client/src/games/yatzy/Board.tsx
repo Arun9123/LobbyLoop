@@ -105,14 +105,14 @@ function MiniDieIcon({ face }: { face: number }) {
 }
 
 function StraightIcon({ size }: { size: 'sm' | 'lg' }) {
-  const bars = size === 'sm' ? [6, 10, 14, 18] : [5, 8.5, 12, 15.5, 19];
+  const bars = size === 'sm' ? [4.5, 7, 9.5, 12] : [3.5, 5.5, 7.5, 9.5, 12];
   return (
-    <div className="flex flex-col items-center justify-center leading-none gap-0.5">
-      <div className="flex items-end gap-[2px] h-4">
+    <div className="flex flex-col items-center justify-center leading-none gap-[2px]">
+      <div className="flex items-end gap-[2px] h-3">
         {bars.map((h, i) => (
           <span
             key={i}
-            className="w-[3px] rounded-t-sm bg-slate-800"
+            className="w-[2.5px] rounded-t-sm bg-slate-800"
             style={{ height: `${h}px` }}
           />
         ))}
@@ -160,7 +160,7 @@ function CategoryBadgeIcon({ category }: { category: YatzyCategory }) {
   }
 }
 
-function UpperBonusRing({
+function UpperBonusCell({
   sum,
   color,
   label,
@@ -169,35 +169,26 @@ function UpperBonusRing({
   color: YatzyColor;
   label: string;
 }) {
-  const pct = Math.min(1, sum / 63);
-  const r = 16;
-  const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - pct);
   const style = PLAYER_STYLES[color];
   const unlocked = sum >= 63;
 
   return (
-    <div className="flex flex-col items-center gap-0.5" title={`${label}: ${sum}/63 toward +35 bonus`}>
-      <div className="relative w-10 h-10 flex items-center justify-center">
-        <svg viewBox="0 0 40 40" className="w-10 h-10 -rotate-90" aria-hidden="true">
-          <circle cx="20" cy="20" r={r} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="3.5" />
-          <circle
-            cx="20"
-            cy="20"
-            r={r}
-            fill="none"
-            stroke={unlocked ? '#10B981' : style.stroke}
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeDasharray={circ}
-            strokeDashoffset={offset}
-            className="transition-all duration-300"
-          />
-        </svg>
-        <span className="absolute text-[8.5px] font-black text-slate-900 tabular-nums leading-none">
-          {sum}/63
-        </span>
-      </div>
+    <div
+      className={[
+        'flex-1 min-w-0 h-9 rounded-xl border-2 flex flex-col items-center justify-center leading-none tabular-nums transition-all',
+        unlocked ? style.filled : `${style.open} opacity-90`,
+      ].join(' ')}
+      title={`${label}: ${sum}/63 toward +35 bonus`}
+    >
+      {unlocked ? (
+        <span className="text-[10px] font-black text-emerald-700">+35</span>
+      ) : (
+        <div className="flex flex-col items-center justify-center leading-none">
+          <span className="text-[10px] font-black leading-none">{sum}</span>
+          <span className="w-3.5 h-[1.5px] rounded-full bg-current opacity-45 my-[1.5px]" />
+          <span className="text-[9px] font-bold leading-none opacity-75">63</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -213,7 +204,7 @@ export function YatzyBoard({
   const isOngoing = outcome.status === 'ongoing' && !state.winnerId && !state.isDraw;
   const canInteract = !disabled && isOngoing;
   const hasRolled = state.rollsLeft < 3;
-  const [infoCategory, setInfoCategory] = useState<YatzyCategory | null>(null);
+  const [infoCategory, setInfoCategory] = useState<YatzyCategory | 'upperBonus' | null>(null);
 
   const rollKey = hasRolled ? `${currentPlayerId}:${state.rollsLeft}` : null;
   const rolling = useRollAnimation(rollKey, 600);
@@ -329,11 +320,23 @@ export function YatzyBoard({
     );
   };
 
-  const selectedInfo = infoCategory ? CATEGORY_INFO[infoCategory] : null;
+  const selectedInfo =
+    infoCategory === 'upperBonus'
+      ? {
+          desc: 'Score 63 or more across the Upper section (1s through 6s) to earn a +35 point bonus.',
+          rule: 'Target: 63 pts → +35 pts',
+        }
+      : infoCategory
+      ? CATEGORY_INFO[infoCategory]
+      : null;
   const selectedPreview =
-    infoCategory && hasRolled && activeCard.scores[infoCategory] === undefined
+    infoCategory &&
+    infoCategory !== 'upperBonus' &&
+    hasRolled &&
+    activeCard.scores[infoCategory] === undefined
       ? calculateCategoryScore(state.dice, infoCategory)
       : null;
+  const activeUpperSum = getUpperSum(activeCard);
 
   return (
     <div className="space-y-2.5">
@@ -348,35 +351,48 @@ export function YatzyBoard({
           {/* Upper Section */}
           <div className="space-y-1.5">
             {UPPER_CATEGORIES.map(renderRow)}
+
+            {/* Row 7: Upper Bonus +35 cells matching Upper column layout & player colors */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound(600);
+                  setInfoCategory((cur) => (cur === 'upperBonus' ? null : 'upperBonus'));
+                }}
+                aria-label="Info for Upper Bonus"
+                title="Tap for Upper Bonus rules"
+                className={[
+                  'w-9 h-9 rounded-xl border-2 bg-white flex flex-col items-center justify-center leading-none shrink-0 transition-all cursor-pointer focus:outline-none',
+                  infoCategory === 'upperBonus'
+                    ? 'border-accent-500 ring-2 ring-accent-500/25 scale-105'
+                    : 'border-slate-300/90 hover:border-slate-400 active:scale-95',
+                ].join(' ')}
+              >
+                <span className="text-[10px] font-black text-emerald-600 leading-none">+35</span>
+                <span className="text-[7px] font-bold text-slate-500 uppercase leading-none mt-0.5">pts</span>
+              </button>
+
+              <div className="flex-1 min-w-0 flex items-center gap-1">
+                {displayedPlayers.map((pid) => {
+                  const card = state.scorecards[pid];
+                  const name = players.find((p) => p.id === pid)?.name ?? 'Player';
+                  return (
+                    <UpperBonusCell
+                      key={pid}
+                      sum={card ? getUpperSum(card) : 0}
+                      color={state.colors[pid] ?? 'blue'}
+                      label={name}
+                    />
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {/* Lower Section */}
           <div className="space-y-1.5">
             {LOWER_CATEGORIES.map(renderRow)}
-          </div>
-        </div>
-
-        {/* Full-width Upper Bonus +35 Row (prevents 4P overflow into Lower column) */}
-        <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 px-1">
-          <div className="leading-tight shrink-0">
-            <div className="text-[9px] font-black uppercase tracking-wider text-slate-400">
-              Upper Bonus
-            </div>
-            <div className="text-xs font-black text-emerald-600">+35 pts</div>
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            {displayedPlayers.map((pid) => {
-              const card = state.scorecards[pid];
-              const name = players.find((p) => p.id === pid)?.name ?? 'Player';
-              return (
-                <UpperBonusRing
-                  key={pid}
-                  sum={card ? getUpperSum(card) : 0}
-                  color={state.colors[pid] ?? 'blue'}
-                  label={name}
-                />
-              );
-            })}
           </div>
         </div>
 
@@ -392,11 +408,18 @@ export function YatzyBoard({
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center shrink-0">
-                    <CategoryBadgeIcon category={infoCategory} />
+                  <div className="w-8 h-8 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center leading-none shrink-0">
+                    {infoCategory === 'upperBonus' ? (
+                      <>
+                        <span className="text-[10px] font-black text-emerald-600 leading-none">+35</span>
+                        <span className="text-[7px] font-bold text-slate-500 uppercase leading-none mt-0.5">pts</span>
+                      </>
+                    ) : (
+                      <CategoryBadgeIcon category={infoCategory} />
+                    )}
                   </div>
                   <div className="text-sm font-black text-slate-900">
-                    {CATEGORY_LABELS[infoCategory]}
+                    {infoCategory === 'upperBonus' ? 'Upper Bonus' : CATEGORY_LABELS[infoCategory]}
                   </div>
                 </div>
                 <button
@@ -411,10 +434,16 @@ export function YatzyBoard({
               <p className="text-xs text-slate-600 leading-snug">{selectedInfo.desc}</p>
               <div className="flex items-center justify-between pt-1 text-[11px] font-bold">
                 <span className="text-slate-500">{selectedInfo.rule}</span>
-                {selectedPreview !== null && (
+                {infoCategory === 'upperBonus' ? (
                   <span className="text-emerald-600 tabular-nums">
-                    Current: +{selectedPreview}
+                    {activeUpperSum >= 63 ? 'Unlocked: +35 pts' : `Current: ${activeUpperSum}/63`}
                   </span>
+                ) : (
+                  selectedPreview !== null && (
+                    <span className="text-emerald-600 tabular-nums">
+                      Current: +{selectedPreview}
+                    </span>
+                  )
                 )}
               </div>
             </div>
