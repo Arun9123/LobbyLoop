@@ -1,27 +1,27 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ShoppingBag, X } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
+import { Dialog, Spinner } from './shared/Dialog';
 import { RubyIcon } from './shared/RubyIcon';
 
 import { SERVER_URL } from '../utils/serverUrl';
 
 interface TransactionRow {
   id: string;
-  type: 'credit' | 'debit';
   amount: number;
+  type: 'credit' | 'debit';
   reason: string;
-  balanceAfter: number;
   createdAt: string;
 }
 
 const REASON_LABELS: Record<string, string> = {
   signup_bonus: 'Welcome Bonus',
-  referral_referrer: 'Referral Reward',
-  referral_referee: 'Referral Signup Bonus',
-  daily_streak: 'Daily Check-In',
-  badge_unlock: 'Badge Unlocked',
-  match_reward: 'Match Reward',
+  referral_bonus: 'Referral Bonus',
+  daily_streak: 'Daily Streak Bonus',
+  badge_unlock: 'Badge Reward',
+  match_played: 'Match Played',
+  match_won: 'Match Won',
   shop_purchase: 'Shop Purchase',
+  admin_grant: 'Bonus Grant',
 };
 
 export function WalletModal({
@@ -37,11 +37,18 @@ export function WalletModal({
 }) {
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setHasLoaded(false);
+      return;
+    }
     const token = localStorage.getItem('lobbyloop_auth_token');
-    if (!token) return;
+    if (!token) {
+      setHasLoaded(true);
+      return;
+    }
     setLoading(true);
     fetch(`${SERVER_URL}/api/auth/transactions`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -51,36 +58,27 @@ export function WalletModal({
         if (d.ok) setTransactions(d.transactions ?? []);
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setHasLoaded(true);
+      });
   }, [open]);
 
-  if (!open) return null;
+  const showSpinner = loading || !hasLoaded;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <RubyIcon className="w-5 h-5" />
-            <h2 className="text-sm font-bold text-slate-900">Ruby Wallet</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidthClassName="max-w-md"
+      headerContent={
+        <div className="flex items-center gap-2">
+          <RubyIcon className="w-5 h-5" />
+          <h2 className="text-sm font-bold text-slate-900">Ruby Wallet</h2>
         </div>
-
-        <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+      }
+      subHeader={
+        <div className="px-5 pt-4 pb-3 space-y-3 border-b border-slate-100">
           <div className="rounded-2xl bg-gradient-to-br from-rose-50 via-white to-rose-50/70 border border-rose-200/80 p-4 flex items-center justify-between">
             <div>
               <div className="text-[11px] font-semibold text-rose-700">Available Balance</div>
@@ -115,49 +113,50 @@ export function WalletModal({
             </span>
           </div>
 
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-slate-700">Recent Activity</div>
-            {loading ? (
-              <div className="text-xs text-slate-400 py-4 text-center">Loading history...</div>
-            ) : transactions.length === 0 ? (
-              <div className="text-xs text-slate-400 py-4 text-center">
-                No Ruby transactions yet.
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {transactions.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-xs"
-                  >
-                    <div>
-                      <div className="font-semibold text-slate-800">
-                        {REASON_LABELS[tx.reason] ?? tx.reason}
-                      </div>
-                      <div className="text-[10px] text-slate-400">
-                        {new Date(tx.createdAt).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </div>
-                    </div>
-                    <div
-                      className={`font-black tabular-nums inline-flex items-center gap-1 ${
-                        tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-600'
-                      }`}
-                    >
-                      {tx.type === 'credit' ? '+' : '-'}
-                      {tx.amount}
-                      <RubyIcon className="w-3.5 h-3.5" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <div className="text-xs font-bold text-slate-700">Recent Activity</div>
         </div>
-      </div>
-    </div>,
-    document.body
+      }
+      bodyClassName="px-5 py-3 min-h-[160px] flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:[scrollbar-width:thin] md:[&::-webkit-scrollbar]:block md:[&::-webkit-scrollbar]:w-1.5 md:[&::-webkit-scrollbar-thumb]:bg-slate-200 md:[&::-webkit-scrollbar-thumb]:rounded-full"
+    >
+      {showSpinner ? (
+        <div className="py-10 flex justify-center">
+          <Spinner />
+        </div>
+      ) : transactions.length === 0 ? (
+        <div className="text-xs text-slate-400 py-10 text-center">
+          No Ruby transactions yet.
+        </div>
+      ) : (
+        <div className="space-y-1.5 pb-2">
+          {transactions.map((tx) => (
+            <div
+              key={tx.id}
+              className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-slate-800 truncate">
+                  {REASON_LABELS[tx.reason] ?? tx.reason}
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  {new Date(tx.createdAt).toLocaleString('en-US', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                    hour12: true,
+                  })}
+                </div>
+              </div>
+              <div
+                className={`text-xs font-black tabular-nums shrink-0 ${
+                  tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-600'
+                }`}
+              >
+                {tx.type === 'credit' ? '+' : '-'}
+                {tx.amount}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Dialog>
   );
 }

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Flag, Gamepad2, Trophy, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flag, Gamepad2, Trophy, Users } from 'lucide-react';
 import { GAME_MODULES } from '../games/registry';
 import { getAvatar } from '../utils/avatars';
 import { getBadgeMeta } from '../utils/badgeMeta';
 import { AnimatedFlame } from './shared/AnimatedFlame';
 import { BadgeArt, type BadgeCategory, type BadgeLevel } from './shared/BadgeArt';
+import { Dialog, Spinner } from './shared/Dialog';
 import { RubyIcon } from './shared/RubyIcon';
 
 import { SERVER_URL } from '../utils/serverUrl';
@@ -41,11 +41,18 @@ export function BadgesGalleryModal({
   const [badges, setBadges] = useState<BadgeCatalogItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'earned' | 'locked'>('all');
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setHasLoaded(false);
+      return;
+    }
     const token = localStorage.getItem('lobbyloop_auth_token');
-    if (!token) return;
+    if (!token) {
+      setHasLoaded(true);
+      return;
+    }
     setLoading(true);
     fetch(`${SERVER_URL}/api/auth/badges`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -55,40 +62,26 @@ export function BadgesGalleryModal({
         if (d.ok) setBadges(d.badges ?? []);
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setHasLoaded(true);
+      });
   }, [open]);
 
-  if (!open) return null;
-
+  const showSpinner = loading || !hasLoaded;
   const earnedCount = badges.filter((b) => b.unlocked).length;
   const filtered = badges.filter((b) =>
     filter === 'all' ? true : filter === 'earned' ? b.unlocked : !b.unlocked
   );
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-lg bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">
-            Badges ({earnedCount}/{badges.length})
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="px-5 pt-3 flex items-center gap-1.5">
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidthClassName="max-w-lg"
+      title={`Badges (${earnedCount}/${badges.length})`}
+      subHeader={
+        <div className="px-5 pt-3 pb-1 flex items-center gap-1.5">
           {(['all', 'earned', 'locked'] as const).map((tab) => (
             <button
               key={tab}
@@ -104,11 +97,14 @@ export function BadgesGalleryModal({
             </button>
           ))}
         </div>
-
-        <div className="p-5 space-y-2.5 h-[420px] max-h-[65dvh] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {loading ? (
-            <div className="text-xs text-slate-400 py-8 text-center">Loading badges...</div>
-          ) : filtered.length === 0 ? (
+      }
+      bodyClassName="p-5 space-y-2.5 h-[420px] max-h-[65dvh] overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:[scrollbar-width:thin] md:[&::-webkit-scrollbar]:block md:[&::-webkit-scrollbar]:w-1.5 md:[&::-webkit-scrollbar-thumb]:bg-slate-200 md:[&::-webkit-scrollbar-thumb]:rounded-full"
+    >
+      {showSpinner ? (
+        <div className="py-12 flex justify-center">
+          <Spinner />
+        </div>
+      ) : filtered.length === 0 ? (
             <div className="text-xs text-slate-400 py-8 text-center">No badges in this view yet.</div>
           ) : (
             filtered.map((b) => {
@@ -155,10 +151,7 @@ export function BadgesGalleryModal({
               );
             })
           )}
-        </div>
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   );
 }
 
@@ -171,61 +164,44 @@ export function AllGamesStatsModal({
   perGame?: Record<string, { played: number; won: number }>;
   onClose: () => void;
 }) {
-  if (!open) return null;
-
   const entries = Object.entries(perGame ?? {}).sort((a, b) => b[1].played - a[1].played);
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={onClose}
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidthClassName="max-w-md"
+      headerContent={
+        <div className="flex items-center gap-2">
+          <Gamepad2 className="w-4 h-4 text-accent-600" />
+          <h2 className="text-sm font-bold text-slate-900">Game Breakdown</h2>
+        </div>
+      }
+      bodyClassName="p-5 space-y-2 flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:[scrollbar-width:thin] md:[&::-webkit-scrollbar]:block md:[&::-webkit-scrollbar]:w-1.5 md:[&::-webkit-scrollbar-thumb]:bg-slate-200 md:[&::-webkit-scrollbar-thumb]:rounded-full"
     >
-      <div
-        className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Gamepad2 className="w-4 h-4 text-accent-600" />
-            <h2 className="text-sm font-bold text-slate-900">Game Breakdown</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-2 max-h-[70dvh] overflow-y-auto">
-          {entries.length === 0 ? (
-            <div className="text-xs text-slate-400 py-6 text-center">No games played yet.</div>
-          ) : (
-            entries.map(([gid, gStats]) => {
-              const gName = GAME_MODULES.find((g) => g.id === gid)?.name ?? gid;
-              const winRate = gStats.played > 0 ? Math.round((gStats.won / gStats.played) * 100) : 0;
-              return (
-                <div
-                  key={gid}
-                  className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-xs"
-                >
-                  <div>
-                    <div className="font-bold text-slate-900">{gName}</div>
-                    <div className="text-[11px] text-slate-500">{winRate}% win rate</div>
-                  </div>
-                  <div className="text-right font-black text-slate-700 tabular-nums">
-                    {gStats.won}W / {gStats.played}P
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body
+      {entries.length === 0 ? (
+        <div className="text-xs text-slate-400 py-6 text-center">No games played yet.</div>
+      ) : (
+        entries.map(([gid, gStats]) => {
+          const gName = GAME_MODULES.find((g) => g.id === gid)?.name ?? gid;
+          const winRate = gStats.played > 0 ? Math.round((gStats.won / gStats.played) * 100) : 0;
+          return (
+            <div
+              key={gid}
+              className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-xs"
+            >
+              <div>
+                <div className="font-bold text-slate-900">{gName}</div>
+                <div className="text-[11px] text-slate-500">{winRate}% win rate</div>
+              </div>
+              <div className="text-right font-black text-slate-700 tabular-nums">
+                {gStats.won}W / {gStats.played}P
+              </div>
+            </div>
+          );
+        })
+      )}
+    </Dialog>
   );
 }
 
@@ -240,11 +216,18 @@ export function ReferralsModal({
 }) {
   const [referrals, setReferrals] = useState<ReferralItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setHasLoaded(false);
+      return;
+    }
     const token = localStorage.getItem('lobbyloop_auth_token');
-    if (!token) return;
+    if (!token) {
+      setHasLoaded(true);
+      return;
+    }
     setLoading(true);
     fetch(`${SERVER_URL}/api/auth/referrals`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -254,36 +237,27 @@ export function ReferralsModal({
         if (d.ok) setReferrals(d.referrals ?? []);
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setHasLoaded(true);
+      });
   }, [open]);
 
-  if (!open) return null;
+  const showSpinner = loading || !hasLoaded;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-accent-600" />
-            <h2 className="text-sm font-bold text-slate-900">Your Referrals</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidthClassName="max-w-md"
+      headerContent={
+        <div className="flex items-center gap-2">
+          <Users className="w-4 h-4 text-accent-600" />
+          <h2 className="text-sm font-bold text-slate-900">Your Referrals</h2>
         </div>
-
-        <div className="p-5 space-y-4 max-h-[70dvh] overflow-y-auto">
+      }
+      subHeader={
+        <div className="px-5 pt-4 pb-3 border-b border-slate-100">
           <div className="rounded-2xl bg-accent-50 border border-accent-100 p-3.5 text-xs text-accent-900 space-y-1">
             <div className="font-bold inline-flex items-center gap-1.5">
               Share code <span className="font-mono">{referralCode}</span> · +150
@@ -294,48 +268,50 @@ export function ReferralsModal({
               When a friend signs up with your code, you both earn 150 Rubies and automatically become friends.
             </p>
           </div>
-
-          {loading ? (
-            <div className="text-xs text-slate-400 py-6 text-center">Loading referrals...</div>
-          ) : referrals.length === 0 ? (
-            <div className="text-xs text-slate-400 py-6 text-center">
-              No referrals yet. Share your code to invite friends!
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {referrals.map((r) => {
-                const av = getAvatar(r.avatarId);
-                return (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between px-3 py-2 rounded-2xl bg-slate-50 border border-slate-200/70"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                          av ? av.bg : 'bg-slate-200'
-                        }`}
-                      >
-                        {av?.render('w-5 h-5')}
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">{r.displayName}</div>
-                        <div className="text-[11px] text-slate-500">@{r.username}</div>
-                      </div>
-                    </div>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600">
-                      +150
-                      <RubyIcon className="w-3 h-3" />
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
-      </div>
-    </div>,
-    document.body
+      }
+      bodyClassName="p-5 min-h-[140px] flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:[scrollbar-width:thin] md:[&::-webkit-scrollbar]:block md:[&::-webkit-scrollbar]:w-1.5 md:[&::-webkit-scrollbar-thumb]:bg-slate-200 md:[&::-webkit-scrollbar-thumb]:rounded-full"
+    >
+      {showSpinner ? (
+        <div className="py-8 flex justify-center">
+          <Spinner />
+        </div>
+      ) : referrals.length === 0 ? (
+        <div className="text-xs text-slate-400 py-8 text-center">
+          No referrals yet. Share your code to invite friends!
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {referrals.map((r) => {
+            const av = getAvatar(r.avatarId);
+            return (
+              <div
+                key={r.id}
+                className="flex items-center justify-between px-3 py-2 rounded-2xl bg-slate-50 border border-slate-200/70"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                      av ? av.bg : 'bg-slate-200'
+                    }`}
+                  >
+                    {av?.render('w-5 h-5')}
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">{r.displayName}</div>
+                    <div className="text-[11px] text-slate-500">@{r.username}</div>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600">
+                  +150
+                  <RubyIcon className="w-3 h-3" />
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -350,58 +326,41 @@ export function DailyStreakModal({
   best: number;
   onClose: () => void;
 }) {
-  if (!open) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AnimatedFlame active={current > 0} className="w-5 h-5" />
-            <h2 className="text-sm font-bold text-slate-900">Daily Streak</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidthClassName="max-w-sm"
+      headerContent={
+        <div className="flex items-center gap-2">
+          <AnimatedFlame active={current > 0} className="w-5 h-5" />
+          <h2 className="text-sm font-bold text-slate-900">Daily Streak</h2>
         </div>
+      }
+      bodyClassName="p-5 space-y-4 text-center overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      <div className="rounded-3xl bg-gradient-to-b from-amber-50 to-orange-50/50 border border-amber-200/80 py-5 px-4 flex flex-col items-center">
+        <AnimatedFlame active={current > 0} className="w-20 h-20" />
+        <div className="text-3xl font-black text-slate-900 mt-1 tabular-nums">
+          {current} {current === 1 ? 'Day' : 'Days'}
+        </div>
+        <div className="text-xs font-semibold text-amber-700 mt-0.5">Current Streak</div>
+      </div>
 
-        <div className="p-5 space-y-4 text-center">
-          <div className="rounded-3xl bg-gradient-to-b from-amber-50 to-orange-50/50 border border-amber-200/80 py-5 px-4 flex flex-col items-center">
-            <AnimatedFlame active={current > 0} className="w-20 h-20" />
-            <div className="text-3xl font-black text-slate-900 mt-1 tabular-nums">
-              {current} {current === 1 ? 'Day' : 'Days'}
-            </div>
-            <div className="text-xs font-semibold text-amber-700 mt-0.5">Current Streak</div>
-          </div>
-
-          <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 flex items-center justify-between">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-              <Trophy className="w-4 h-4 text-amber-500" />
-              Best Record
-            </div>
-            <div className="text-base font-black text-slate-900 tabular-nums">
-              {best} {best === 1 ? 'Day' : 'Days'}
-            </div>
-          </div>
-
-          <p className="text-[11px] text-slate-500 leading-relaxed">
-            Your streak resets at 12:00 AM local time and is claimed automatically when you open LobbyLoop.
-          </p>
+      <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 flex items-center justify-between">
+        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+          <Trophy className="w-4 h-4 text-amber-500" />
+          Best Record
+        </div>
+        <div className="text-base font-black text-slate-900 tabular-nums">
+          {best} {best === 1 ? 'Day' : 'Days'}
         </div>
       </div>
-    </div>,
-    document.body
+
+      <p className="text-[11px] text-slate-500 leading-relaxed">
+        Your streak resets at 12:00 AM local time and is claimed automatically when you open LobbyLoop.
+      </p>
+    </Dialog>
   );
 }
 
@@ -425,73 +384,58 @@ export function BadgeDetailModal({
   const requirement = meta?.requirement;
   const rubyReward = meta?.rubyReward;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={onClose}
+  return (
+    <Dialog
+      open={Boolean(badge)}
+      onClose={onClose}
+      maxWidthClassName="max-w-xs"
+      headerContent={
+        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600">
+          {badge.level} Badge
+        </span>
+      }
+      bodyClassName="p-5 text-center space-y-3.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      <div
-        className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600">
-            {badge.level} Badge
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-5 text-center space-y-3.5">
-          <div className="flex justify-center">
-            <BadgeArt
-              category={badge.category}
-              level={badge.level}
-              className="w-20 h-20"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <h3 className="text-base font-black text-slate-900">{title}</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">{flavor}</p>
-          </div>
-
-          {requirement && (
-            <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-[11px] text-slate-600">
-              <span className="font-bold text-slate-800">Requirement:</span> {requirement}
-            </div>
-          )}
-
-          <div className="flex items-center justify-between text-[11px] pt-1">
-            {rubyReward ? (
-              <span className="inline-flex items-center gap-1 font-bold text-rose-600">
-                +{rubyReward}
-                <RubyIcon className="w-3.5 h-3.5" />
-                earned
-              </span>
-            ) : (
-              <span />
-            )}
-            {badge.unlockedAt && (
-              <span className="text-slate-400">
-                Unlocked{' '}
-                {new Date(badge.unlockedAt).toLocaleDateString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                })}
-              </span>
-            )}
-          </div>
-        </div>
+      <div className="flex justify-center">
+        <BadgeArt
+          category={badge.category}
+          level={badge.level}
+          className="w-20 h-20"
+        />
       </div>
-    </div>,
-    document.body
+
+      <div className="space-y-1">
+        <h3 className="text-base font-black text-slate-900">{title}</h3>
+        <p className="text-xs text-slate-600 leading-relaxed">{flavor}</p>
+      </div>
+
+      {requirement && (
+        <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-[11px] text-slate-600">
+          <span className="font-bold text-slate-800">Requirement:</span> {requirement}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between text-[11px] pt-1">
+        {rubyReward ? (
+          <span className="inline-flex items-center gap-1 font-bold text-rose-600">
+            +{rubyReward}
+            <RubyIcon className="w-3.5 h-3.5" />
+            earned
+          </span>
+        ) : (
+          <span />
+        )}
+        {badge.unlockedAt && (
+          <span className="text-slate-400">
+            Unlocked{' '}
+            {new Date(badge.unlockedAt).toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+            })}
+          </span>
+        )}
+      </div>
+    </Dialog>
   );
 }
 
@@ -536,27 +480,13 @@ export function LevelModal({
     mapScrollRef.current?.scrollBy({ left: dir * 180, behavior: 'smooth' });
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">Level &amp; XP</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidthClassName="max-w-sm"
+      title="Level & XP"
+      subHeader={
         <div className="px-5 pt-3 flex items-center gap-1.5">
           {(['progress', 'rules'] as const).map((t) => (
             <button
@@ -573,8 +503,9 @@ export function LevelModal({
             </button>
           ))}
         </div>
-
-        <div className="p-5 grid min-w-0">
+      }
+      bodyClassName="p-5 grid min-w-0 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
           <div
             className={`col-start-1 row-start-1 min-w-0 space-y-4 ${
               tab === 'progress' ? '' : 'invisible pointer-events-none'
@@ -750,9 +681,6 @@ export function LevelModal({
                 <li>XP measures level progress only and is separate from Rubies.</li>
               </ul>
           </div>
-        </div>
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   );
 }
