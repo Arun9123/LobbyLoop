@@ -46,7 +46,7 @@ export function CustomSelect({
       <button
         type="button"
         onClick={handleToggle}
-        className="w-full px-3 py-2.5 pr-3.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 flex items-center justify-between gap-2 text-left focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        className="w-full px-3 py-2.5 pr-3.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 flex items-center justify-between gap-2 text-left focus:outline-none focus:ring-2 focus:ring-accent-500"
       >
         <span className="truncate">{value || placeholder}</span>
         <ChevronDown
@@ -75,12 +75,12 @@ export function CustomSelect({
                 }}
                 className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
                   selected
-                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                    ? 'bg-accent-50 text-accent-700 font-semibold'
                     : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 <span className="truncate">{opt}</span>
-                {selected && <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
+                {selected && <Check className="w-3.5 h-3.5 text-accent-600 shrink-0" />}
               </button>
             );
           })}

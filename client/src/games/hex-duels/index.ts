@@ -25,6 +25,13 @@ export const hexDuelsGame: GameModule<HexDuelsState, HexDuelsMove> = {
   applyMove,
   evaluateOutcome,
   getBotMove,
+  getPlayerCardDisplay(state, playerId) {
+    const isBlue = state.colors[playerId] === 'blue';
+    return {
+      dotClass: isBlue ? 'bg-indigo-600' : 'bg-rose-500',
+      subtitle: isBlue ? 'Top ↔ Bottom' : 'Left ↔ Right',
+    };
+  },
   Board: HexDuelsBoard,
   CardArt: HexDuelsCardArt,
 };

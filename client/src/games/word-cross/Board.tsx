@@ -336,7 +336,7 @@ export function WordCrossBoard({
                 setSelectedIndices([]);
               }}
               aria-label="Submit word"
-              className="w-10 h-10 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center disabled:opacity-40 transition-colors"
+              className="w-10 h-10 rounded-2xl bg-accent-600 hover:bg-accent-700 text-white flex items-center justify-center disabled:opacity-40 transition-colors"
             >
               <Check className="w-4 h-4" />
             </button>

@@ -2,88 +2,152 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-accent='blue'] {
+  --accent-50: #eff6ff;
+  --accent-100: #dbeafe;
+  --accent-200: #bfdbfe;
+  --accent-500: #4d90ff;
+  --accent-600: #2979ff;
+  --accent-700: #1a62e0;
+  --accent-900: #1e3a8a;
+  --accent-950: #172554;
+  --accent-50-rgb: 239 246 255;
+  --accent-100-rgb: 219 234 254;
+  --accent-200-rgb: 191 219 254;
+  --accent-500-rgb: 77 144 255;
+  --accent-600-rgb: 41 121 255;
+  --accent-700-rgb: 26 98 224;
+  --accent-900-rgb: 30 58 138;
+  --accent-950-rgb: 23 37 84;
+}
+
+[data-accent='red'] {
+  --accent-50: #fff1f2;
+  --accent-100: #ffe4e6;
+  --accent-200: #fecdd3;
+  --accent-500: #ff5c6c;
+  --accent-600: #ff3b4e;
+  --accent-700: #e02438;
+  --accent-900: #881337;
+  --accent-950: #4c0519;
+  --accent-50-rgb: 255 241 242;
+  --accent-100-rgb: 255 228 230;
+  --accent-200-rgb: 254 205 211;
+  --accent-500-rgb: 255 92 108;
+  --accent-600-rgb: 255 59 78;
+  --accent-700-rgb: 224 36 56;
+  --accent-900-rgb: 136 19 55;
+  --accent-950-rgb: 76 5 25;
+}
+
+[data-accent='amber'] {
+  --accent-50: #fff7ed;
+  --accent-100: #ffedd5;
+  --accent-200: #fed7aa;
+  --accent-500: #ffb166;
+  --accent-600: #ff9f43;
+  --accent-700: #e88627;
+  --accent-900: #7c2d12;
+  --accent-950: #431407;
+  --accent-50-rgb: 255 247 237;
+  --accent-100-rgb: 255 237 213;
+  --accent-200-rgb: 254 215 170;
+  --accent-500-rgb: 255 177 102;
+  --accent-600-rgb: 255 159 67;
+  --accent-700-rgb: 232 134 39;
+  --accent-900-rgb: 124 45 18;
+  --accent-950-rgb: 67 20 7;
+}
+
+[data-accent='emerald'] {
+  --accent-50: #ecfdf5;
+  --accent-100: #d1fae5;
+  --accent-200: #a7f3d0;
+  --accent-500: #34d399;
+  --accent-600: #10b981;
+  --accent-700: #059669;
+  --accent-900: #064e3b;
+  --accent-950: #022c22;
+  --accent-50-rgb: 236 253 245;
+  --accent-100-rgb: 209 250 229;
+  --accent-200-rgb: 167 243 208;
+  --accent-500-rgb: 52 211 153;
+  --accent-600-rgb: 16 185 129;
+  --accent-700-rgb: 5 150 105;
+  --accent-900-rgb: 6 78 59;
+  --accent-950-rgb: 2 44 34;
+}
+
+[data-accent='indigo'] {
+  --accent-50: #f5f3ff;
+  --accent-100: #ede9fe;
+  --accent-200: #ddd6fe;
+  --accent-500: #a162ff;
+  --accent-600: #8b3dff;
+  --accent-700: #7224e8;
+  --accent-900: #4c1d95;
+  --accent-950: #2e1065;
+  --accent-50-rgb: 245 243 255;
+  --accent-100-rgb: 237 233 254;
+  --accent-200-rgb: 221 214 254;
+  --accent-500-rgb: 161 98 255;
+  --accent-600-rgb: 139 61 255;
+  --accent-700-rgb: 114 36 232;
+  --accent-900-rgb: 76 29 149;
+  --accent-950-rgb: 46 16 101;
+}
+
+[data-accent='magenta'] {
+  --accent-50: #fdf2f8;
+  --accent-100: #fce7f3;
+  --accent-200: #fbcfe8;
+  --accent-500: #ff3ba5;
+  --accent-600: #f0128d;
+  --accent-700: #cc0a75;
+  --accent-900: #831843;
+  --accent-950: #500724;
+  --accent-50-rgb: 253 242 248;
+  --accent-100-rgb: 252 231 243;
+  --accent-200-rgb: 251 207 232;
+  --accent-500-rgb: 255 59 165;
+  --accent-600-rgb: 240 18 141;
+  --accent-700-rgb: 204 10 117;
+  --accent-900-rgb: 131 24 67;
+  --accent-950-rgb: 80 7 36;
+}
+
 @layer base {
-  :root,
-  [data-accent='blue'] {
-    --accent-50: #eff6ff;
-    --accent-500: #4d90ff;
-    --accent-600: #2979ff;
-    --accent-700: #1a62e0;
-  }
-
-  [data-accent='red'] {
-    --accent-50: #fff1f2;
-    --accent-500: #ff5c6c;
-    --accent-600: #ff3b4e;
-    --accent-700: #e02438;
-  }
-
-  [data-accent='amber'] {
-    --accent-50: #fff7ed;
-    --accent-500: #ffb166;
-    --accent-600: #ff9f43;
-    --accent-700: #e88627;
-  }
-
-  [data-accent='emerald'] {
-    --accent-50: #ecfdf5;
-    --accent-500: #34d399;
-    --accent-600: #10b981;
-    --accent-700: #059669;
-  }
-
-  [data-accent='indigo'] {
-    --accent-50: #f5f3ff;
-    --accent-500: #a162ff;
-    --accent-600: #8b3dff;
-    --accent-700: #7224e8;
-  }
-
-  [data-accent='magenta'] {
-    --accent-50: #fdf2f8;
-    --accent-500: #ff3ba5;
-    --accent-600: #f0128d;
-    --accent-700: #cc0a75;
-  }
-
   html,
   body {
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
   }
+}
 
-  /* App-wide accent overrides for primary buttons */
-  .bg-indigo-600 {
-    background-color: var(--accent-600) !important;
-  }
-  .bg-indigo-600:disabled {
-    background-color: #e2e8f0 !important;
-    color: #64748b !important;
-  }
-  .hover\:bg-indigo-700:hover:not(:disabled) {
-    background-color: var(--accent-700) !important;
-  }
-  .bg-indigo-500 {
-    background-color: var(--accent-500) !important;
-  }
-  .text-indigo-600 {
-    color: var(--accent-600) !important;
-  }
-  .text-indigo-700 {
-    color: var(--accent-700) !important;
-  }
-  .bg-indigo-50,
-  .bg-indigo-50\/70 {
-    background-color: var(--accent-50) !important;
-  }
-  .border-indigo-500 {
-    border-color: var(--accent-600) !important;
-  }
-  .ring-indigo-600,
-  .ring-indigo-500,
-  .focus\:ring-indigo-500:focus {
-    --tw-ring-color: var(--accent-500) !important;
-  }
+/* Explicit accent utility rules inside utilities layer so HMR & Tailwind order both work */
+@layer utilities {
+  .bg-accent-50 { background-color: var(--accent-50); }
+  .bg-accent-50\/70 { background-color: rgb(var(--accent-50-rgb) / 0.7); }
+  .bg-accent-100 { background-color: var(--accent-100); }
+  .bg-accent-600 { background-color: var(--accent-600); }
+  .hover\:bg-accent-50:hover { background-color: var(--accent-50); }
+  .hover\:bg-accent-100:hover { background-color: var(--accent-100); }
+  .hover\:bg-accent-500:hover:not(:disabled) { background-color: var(--accent-500); }
+  .hover\:bg-accent-700:hover:not(:disabled) { background-color: var(--accent-700); }
+  .text-accent-600 { color: var(--accent-600); }
+  .text-accent-700 { color: var(--accent-700); }
+  .text-accent-900 { color: var(--accent-900); }
+  .text-accent-950 { color: var(--accent-950); }
+  .hover\:text-accent-600:hover { color: var(--accent-600); }
+  .hover\:text-accent-700:hover { color: var(--accent-700); }
+  .border-accent-100 { border-color: var(--accent-100); }
+  .border-accent-200 { border-color: var(--accent-200); }
+  .border-accent-500 { border-color: var(--accent-500); }
+  .ring-accent-600 { --tw-ring-color: var(--accent-600); }
+  .ring-accent-500\/20 { --tw-ring-color: rgb(var(--accent-500-rgb) / 0.2); }
+  .focus\:ring-accent-500:focus { --tw-ring-color: var(--accent-500); }
+  .focus-visible\:ring-accent-500:focus-visible { --tw-ring-color: var(--accent-500); }
 }
 
 @keyframes tut-drop {

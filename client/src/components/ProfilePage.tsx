@@ -92,9 +92,9 @@ function FloatingInput({
         placeholder=" "
         className={`peer w-full px-3 py-2.5 ${
           isPassword ? 'pr-9' : ''
-        } rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${className}`}
+        } rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500 ${className}`}
       />
-      <label className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 bg-white px-1 text-xs text-slate-400 transition-all duration-150 peer-focus:-top-2 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:font-semibold peer-focus:text-indigo-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[10px] peer-[:not(:placeholder-shown)]:font-semibold">
+      <label className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 bg-white px-1 text-xs text-slate-400 transition-all duration-150 peer-focus:-top-2 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:font-semibold peer-focus:text-accent-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[10px] peer-[:not(:placeholder-shown)]:font-semibold">
         {label}
       </label>
       {isPassword && (
@@ -338,12 +338,12 @@ export function ProfilePage({
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               maxLength={20}
-              className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
             />
             <button
               type="button"
               onClick={handleReroll}
-              className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+              className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:text-accent-600 hover:bg-accent-50 transition-colors"
               title="Randomize name"
               aria-label="Randomize name"
             >
@@ -351,7 +351,7 @@ export function ProfilePage({
             </button>
             <button
               type="submit"
-              className="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+              className="px-3.5 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
             >
               {savedNotice ? <Check className="w-4 h-4" /> : 'Save'}
             </button>
@@ -367,7 +367,7 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => setShowAllAvatars((v) => !v)}
-              className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
+              className="text-[11px] font-semibold text-accent-600 hover:text-accent-700"
             >
               {showAllAvatars ? 'Show less' : `Show all (${AVATARS.length})`}
             </button>
@@ -386,7 +386,7 @@ export function ProfilePage({
                     'w-11 h-11 mx-auto rounded-2xl flex items-center justify-center transition-all',
                     av.bg,
                     selected
-                      ? 'ring-2 ring-indigo-600'
+                      ? 'ring-2 ring-accent-600'
                       : 'opacity-85 hover:opacity-100',
                   ].join(' ')}
                 >
@@ -426,7 +426,7 @@ export function ProfilePage({
               <div className="text-[11px] text-slate-500 font-medium">Wins</div>
             </div>
             <div className="rounded-2xl bg-slate-50 p-2.5 border border-slate-200/70">
-              <div className="text-base font-black text-indigo-600">{authUser.stats.bestStreak}</div>
+              <div className="text-base font-black text-accent-600">{authUser.stats.bestStreak}</div>
               <div className="text-[11px] text-slate-500 font-medium">Best Streak</div>
             </div>
           </div>
@@ -465,10 +465,10 @@ export function ProfilePage({
           </button>
 
           {/* Referral Code */}
-          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-indigo-50/70 border border-indigo-100">
+          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-accent-50/70 border border-accent-100">
             <div>
-              <div className="text-[11px] font-semibold text-indigo-700">Your Referral Code</div>
-              <div className="text-sm font-black font-mono tracking-wider text-indigo-950">
+              <div className="text-[11px] font-semibold text-accent-700">Your Referral Code</div>
+              <div className="text-sm font-black font-mono tracking-wider text-accent-950">
                 {authUser.referralCode}
               </div>
             </div>
@@ -480,7 +480,7 @@ export function ProfilePage({
                   setRefCopied(true);
                   window.setTimeout(() => setRefCopied(false), 1800);
                 }}
-                className="px-2.5 py-1.5 rounded-xl bg-white text-indigo-700 text-xs font-semibold inline-flex items-center gap-1 border border-indigo-200"
+                className="px-2.5 py-1.5 rounded-xl bg-white text-accent-700 text-xs font-semibold inline-flex items-center gap-1 border border-accent-200"
               >
                 {refCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 {refCopied ? 'Copied' : 'Code'}
@@ -493,7 +493,7 @@ export function ProfilePage({
                   setLinkCopied(true);
                   window.setTimeout(() => setLinkCopied(false), 1800);
                 }}
-                className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                className="px-2.5 py-1.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1"
               >
                 {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
                 {linkCopied ? 'Copied' : 'Link'}
@@ -504,7 +504,7 @@ export function ProfilePage({
       ) : (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-accent-50 text-accent-600 flex items-center justify-center shrink-0">
               <CloudUpload className="w-5 h-5" />
             </div>
             <div>
@@ -638,7 +638,7 @@ export function ProfilePage({
                         onAuthSuccess(d.token, d.user);
                       }
                     }}
-                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold"
+                    className="w-full py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:opacity-50 text-white text-xs font-semibold"
                   >
                     Reset Password &amp; Sign In
                   </button>
@@ -745,7 +745,7 @@ export function ProfilePage({
                     setResetQuestion(null);
                     setAuthError(null);
                   }}
-                  className="text-indigo-600 hover:text-indigo-700"
+                  className="text-accent-600 hover:text-accent-700"
                 >
                   {usePassword ? 'Use Passkey instead' : 'Use password instead'}
                 </button>

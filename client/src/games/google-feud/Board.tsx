@@ -71,7 +71,7 @@ export function GoogleFeudBoard({
             <button
               type="submit"
               disabled={disabled || !input.trim() || outcome.status !== 'ongoing'}
-              className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-bold transition-colors shrink-0"
+              className="px-4 py-2.5 rounded-2xl bg-accent-600 hover:bg-accent-700 disabled:opacity-40 text-white text-xs font-bold transition-colors shrink-0"
             >
               Guess
             </button>
@@ -85,7 +85,7 @@ export function GoogleFeudBoard({
               <button
                 type="button"
                 onClick={() => onMove({ type: 'next_round' })}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition-colors"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-bold shrink-0 transition-colors"
               >
                 Next
                 <ArrowRight className="w-3.5 h-3.5" />

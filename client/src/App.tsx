@@ -11,7 +11,7 @@ import { SettingsPage, type AccentColor } from './components/SettingsPage';
 import { HowToPlayModal } from './components/shared/HowToPlayModal';
 import { GAME_MODULES, getGameModule } from './games/registry';
 import { useSocketRoom } from './hooks/useSocketRoom';
-import type { GameOutcome } from './types/game';
+import type { GameModule, GameOutcome, PlayerCardDisplay } from './types/game';
 import type { Player } from './types/player';
 import type { Difficulty } from './types/room';
 import {
@@ -132,6 +132,37 @@ function getPlacementStatuses(
   return statuses;
 }
 
+function buildPlayerCards(
+  game: GameModule<any, any>,
+  gameState: unknown,
+  players: Array<{ id: string }>,
+  currentTurnPlayerId: string,
+  outcome: GameOutcome,
+  viewerPlayerId?: string
+): Record<string, PlayerCardDisplay | undefined> | undefined {
+  if (!game.getPlayerCardDisplay || !gameState) return undefined;
+  const cards: Record<string, PlayerCardDisplay | undefined> = {};
+  for (const p of players) {
+    const isWinner = outcome.status === 'won' && outcome.winnerId === p.id;
+    const isTurn = outcome.status === 'ongoing' && currentTurnPlayerId === p.id;
+    const isViewer = !viewerPlayerId || viewerPlayerId === p.id;
+    const defaultTurnText = isWinner
+      ? 'Winner!'
+      : isTurn
+      ? isViewer
+        ? 'Your turn'
+        : 'Their turn'
+      : 'Waiting';
+    cards[p.id] = game.getPlayerCardDisplay(gameState, p.id, {
+      isTurn,
+      isViewer,
+      isWinner,
+      defaultTurnText,
+    });
+  }
+  return cards;
+}
+
 function parsePathRoute(pathname: string) {
   const parts = pathname.split('/').filter(Boolean);
   if (parts[0] === 'profile') {
@@ -157,6 +188,7 @@ export function App() {
   const sessionId = useMemo(() => getOrCreateSessionId(), []);
   const initialRoute = useMemo(() => parsePathRoute(window.location.pathname), []);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(initialRoute.gameId);
+  const [modeFilter, setModeFilter] = useState<'all' | 'solo' | 'pass-and-play' | 'room'>('all');
   const [view, setView] = useState<'home' | 'profile' | 'friends' | 'settings'>(initialRoute.view);
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [showGuestPrompt, setShowGuestPrompt] = useState(false);
@@ -505,6 +537,12 @@ export function App() {
     const game = getGameModule(localSession.gameId);
     if (!game?.getBotMove) return;
 
+    const prevAnimMs =
+      typeof localSession.gameState?.lastShot?.animDurationMs === 'number'
+        ? localSession.gameState.lastShot.animDurationMs
+        : 0;
+    const thinkMs = 2100 + Math.floor(Math.random() * 650);
+
     const timer = window.setTimeout(() => {
       const botMove = game.getBotMove!(
         localSession.gameState,
@@ -512,7 +550,7 @@ export function App() {
         localSession.difficulty ?? 'medium'
       );
       handleLocalMove(botMove);
-    }, 420);
+    }, prevAnimMs + thinkMs);
 
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -651,7 +689,7 @@ export function App() {
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-7 space-y-5">
         {showGuestPrompt && !authUser && (
-          <div className="rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium">
+          <div className="rounded-2xl bg-accent-50 border border-accent-200 text-accent-900 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium">
             <span>
               Want to save your stats &amp; badges?{' '}
               <button
@@ -660,7 +698,7 @@ export function App() {
                   setShowGuestPrompt(false);
                   handleOpenProfile();
                 }}
-                className="font-bold underline hover:text-indigo-700"
+                className="font-bold underline hover:text-accent-700"
               >
                 Save your profile
               </button>
@@ -668,7 +706,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowGuestPrompt(false)}
-              className="p-1 rounded-lg hover:bg-indigo-100 text-indigo-600"
+              className="p-1 rounded-lg hover:bg-accent-100 text-accent-600"
               aria-label="Dismiss"
             >
               <X className="w-3.5 h-3.5" />
@@ -792,6 +830,14 @@ export function App() {
                       room.players,
                       room.gameId
                     )}
+                    playerCards={buildPlayerCards(
+                      roomGame,
+                      room.gameState,
+                      room.players,
+                      currentTurnPlayerId,
+                      outcome,
+                      myRoomPlayerId
+                    )}
                     outcome={outcome}
                     roundNumber={room.roundNumber}
                     subtitle={`Room ${room.code}`}
@@ -819,6 +865,7 @@ export function App() {
                         ? myRoomPlayerId
                         : currentTurnPlayerId
                     }
+                    viewerPlayerId={myRoomPlayerId}
                     players={room.players}
                     outcome={outcome}
                     disabled={!isMyTurn || outcome.status !== 'ongoing'}
@@ -852,6 +899,14 @@ export function App() {
                   }
                   playerColors={getPlayerDotColors(localSession.gameState)}
                   playerStatuses={getPlacementStatuses(localSession.gameState)}
+                  playerCards={buildPlayerCards(
+                    game,
+                    localSession.gameState,
+                    localSession.players,
+                    currentTurnPlayerId,
+                    localSession.outcome,
+                    localSession.mode === 'single' ? player.id : undefined
+                  )}
                   outcome={localSession.outcome}
                   roundNumber={localSession.roundNumber}
                   subtitle={
@@ -888,6 +943,9 @@ export function App() {
                       ? localSession.players[0]?.id ?? ''
                       : currentTurnPlayerId
                   }
+                  viewerPlayerId={
+                    localSession.mode === 'single' ? player.id : undefined
+                  }
                   players={localSession.players}
                   outcome={localSession.outcome}
                   disabled={isBotTurn || localSession.outcome.status !== 'ongoing'}
@@ -911,7 +969,7 @@ export function App() {
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              All Games
+              All
             </button>
 
             <ModeSelector
@@ -951,7 +1009,7 @@ export function App() {
                   type="button"
                   disabled={isConnecting}
                   onClick={() => void createRoom(GAME_MODULES[0].id)}
-                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                  className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
                 >
                   {isConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   Create Room
@@ -989,8 +1047,41 @@ export function App() {
               </form>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {GAME_MODULES.map((game) => (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'room', label: 'Room' },
+                  { id: 'solo', label: 'Solo' },
+                  { id: 'pass-and-play', label: 'Pass & Play' },
+                ] as const
+              ).map((tab) => {
+                const active = modeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setModeFilter(tab.id)}
+                    className={[
+                      'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors',
+                      active
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50',
+                    ].join(' ')}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {GAME_MODULES.filter((game) => {
+                if (modeFilter === 'solo') return game.supportsSinglePlayer;
+                if (modeFilter === 'pass-and-play') return game.supportsPassAndPlay;
+                if (modeFilter === 'room') return game.supportsRoom;
+                return true;
+              }).map((game) => (
                 <GameCard
                   key={game.id}
                   game={game}

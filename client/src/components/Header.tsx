@@ -104,7 +104,7 @@ export function Header({
       </div>
 
       {showWakeBanner && (
-        <div className="bg-indigo-600 text-white text-xs font-medium py-1.5 px-4 flex items-center justify-center gap-2">
+        <div className="bg-accent-600 text-white text-xs font-medium py-1.5 px-4 flex items-center justify-center gap-2">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
           <span>
             {connectionStatus === 'reconnecting'

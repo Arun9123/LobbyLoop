@@ -49,7 +49,7 @@ export function ConfirmDialog({
             className={`flex-1 py-2.5 px-3 rounded-xl text-white text-xs font-semibold transition-colors ${
               variant === 'danger'
                 ? 'bg-rose-600 hover:bg-rose-700'
-                : 'bg-indigo-600 hover:bg-indigo-700'
+                : 'bg-accent-600 hover:bg-accent-700'
             }`}
           >
             {confirmLabel}

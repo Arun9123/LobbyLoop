@@ -78,7 +78,7 @@ export function BattleshipBoard({
         <button
           type="button"
           onClick={() => setHandoffAckKey(currentHandoffKey)}
-          className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors"
+          className="w-full py-2.5 px-4 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-sm font-semibold transition-colors"
         >
           I&apos;m {viewerName} — Show Board
         </button>
@@ -249,7 +249,7 @@ export function BattleshipBoard({
             type="button"
             disabled={alreadyReady || draftShips.length !== FLEET.length}
             onClick={() => onMove({ type: 'place_fleet', ships: draftShips })}
-            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold transition-colors"
+            className="w-full py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold transition-colors"
           >
             {alreadyReady ? 'Fleet Locked In' : 'Confirm Fleet & Start'}
           </button>

@@ -25,6 +25,11 @@ export const dotsAndBoxesGame: GameModule<DotsAndBoxesState, DotsAndBoxesMove> =
   applyMove,
   evaluateOutcome,
   getBotMove,
+  getPlayerCardDisplay(state, playerId) {
+    return {
+      metric: `${state.scores[playerId] ?? 0} boxes`,
+    };
+  },
   Board: DotsAndBoxesBoard,
   CardArt: DotsAndBoxesCardArt,
 };

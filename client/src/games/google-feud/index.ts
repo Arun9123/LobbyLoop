@@ -6,6 +6,7 @@ import {
   applyMove,
   createInitialState,
   evaluateOutcome,
+  MAX_STRIKES,
   type GoogleFeudMove,
   type GoogleFeudState,
 } from './rules';
@@ -25,6 +26,17 @@ export const googleFeudGame: GameModule<GoogleFeudState, GoogleFeudMove> = {
   applyMove,
   evaluateOutcome,
   getBotMove,
+  getPlayerCardDisplay(state, playerId) {
+    const pts = state.scores[playerId] ?? 0;
+    const strikes = state.strikes[playerId] ?? 0;
+    return {
+      metric: `${pts.toLocaleString()} pts`,
+      subtitle:
+        state.phase === 'round_summary'
+          ? 'Round ended'
+          : `${strikes}/${MAX_STRIKES} strikes`,
+    };
+  },
   Board: GoogleFeudBoard,
   CardArt: GoogleFeudCardArt,
 };

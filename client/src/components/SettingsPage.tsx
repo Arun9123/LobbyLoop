@@ -51,7 +51,7 @@ export function SettingsPage({
             type="button"
             onClick={onToggleSound}
             className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
-              soundEnabled ? 'bg-indigo-600' : 'bg-slate-200'
+              soundEnabled ? 'bg-accent-600' : 'bg-slate-200'
             }`}
             aria-label="Toggle sound effects"
           >

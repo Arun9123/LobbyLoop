@@ -25,6 +25,13 @@ export const othelloGame: GameModule<OthelloState, OthelloMove> = {
   applyMove,
   evaluateOutcome,
   getBotMove,
+  getPlayerCardDisplay(state, playerId) {
+    const isDark = state.colors[playerId] === 'dark';
+    return {
+      dotClass: isDark ? 'bg-slate-900' : 'bg-emerald-500',
+      metric: `${state.scores[playerId] ?? 0} discs`,
+    };
+  },
   Board: OthelloBoard,
   CardArt: OthelloCardArt,
 };

@@ -117,7 +117,7 @@ export function FriendsPage({ isSignedIn, onBack, onOpenProfile }: FriendsPagePr
 
       {!isSignedIn ? (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-accent-50 text-accent-600 flex items-center justify-center mx-auto">
             <Users className="w-6 h-6" />
           </div>
           <h2 className="text-base font-bold text-slate-900">Sign in to add Friends</h2>
@@ -127,7 +127,7 @@ export function FriendsPage({ isSignedIn, onBack, onOpenProfile }: FriendsPagePr
           <button
             type="button"
             onClick={onOpenProfile}
-            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+            className="px-4 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold transition-colors"
           >
             Go to Profile
           </button>
@@ -145,12 +145,12 @@ export function FriendsPage({ isSignedIn, onBack, onOpenProfile }: FriendsPagePr
                   setUsernameInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
                 }
                 placeholder="Enter @username"
-                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
               />
               <button
                 type="submit"
                 disabled={usernameInput.length < 3}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 Add

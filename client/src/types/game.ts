@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { Player } from './player';
 import type { Difficulty } from './room';
 
@@ -19,6 +19,7 @@ export type MoveResult<TState> =
 export interface GameBoardProps<TState, TMove> {
   state: TState;
   currentPlayerId: string;
+  viewerPlayerId?: string;
   players: Player[];
   outcome: GameOutcome;
   onMove: (move: TMove) => void;
@@ -38,6 +39,15 @@ export interface GameUIConfig {
   simultaneousInRoom?: boolean;
 }
 
+export interface PlayerCardDisplay {
+  metric?: string;
+  subtitle?: string;
+  dotClass?: string;
+  progressPct?: number;
+  progressBarClass?: string;
+  extraNode?: ReactNode;
+}
+
 export interface GameModule<TState = any, TMove = any> {
   id: string;
   name: string;
@@ -53,6 +63,16 @@ export interface GameModule<TState = any, TMove = any> {
   applyMove: (state: TState, playerId: string, move: TMove) => MoveResult<TState>;
   evaluateOutcome: (state: TState) => GameOutcome;
   getBotMove?: (state: TState, botPlayerId: string, difficulty: Difficulty) => TMove;
+  getPlayerCardDisplay?: (
+    state: TState,
+    playerId: string,
+    context: {
+      isTurn: boolean;
+      isViewer: boolean;
+      isWinner: boolean;
+      defaultTurnText: string;
+    }
+  ) => PlayerCardDisplay | undefined;
   Board: ComponentType<GameBoardProps<TState, TMove>>;
   CardArt: ComponentType<{ className?: string }>;
 }

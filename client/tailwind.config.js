@@ -3,6 +3,18 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      colors: {
+        accent: {
+          50: 'rgb(var(--accent-50-rgb) / <alpha-value>)',
+          100: 'rgb(var(--accent-100-rgb) / <alpha-value>)',
+          200: 'rgb(var(--accent-200-rgb) / <alpha-value>)',
+          500: 'rgb(var(--accent-500-rgb) / <alpha-value>)',
+          600: 'rgb(var(--accent-600-rgb) / <alpha-value>)',
+          700: 'rgb(var(--accent-700-rgb) / <alpha-value>)',
+          900: 'rgb(var(--accent-900-rgb) / <alpha-value>)',
+          950: 'rgb(var(--accent-950-rgb) / <alpha-value>)',
+        },
+      },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],

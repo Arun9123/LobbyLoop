@@ -25,6 +25,13 @@ export const ludoGame: GameModule<LudoState, LudoMove> = {
   applyMove,
   evaluateOutcome,
   getBotMove,
+  getPlayerCardDisplay(state, playerId) {
+    const tokens = state.tokens[playerId] ?? [];
+    const finished = tokens.filter((t) => t === 56).length;
+    return {
+      metric: `${finished}/4 home`,
+    };
+  },
   Board: LudoBoard,
   CardArt: LudoCardArt,
 };

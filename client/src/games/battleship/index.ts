@@ -6,6 +6,7 @@ import {
   applyMove,
   createInitialState,
   evaluateOutcome,
+  isShipSunk,
   type BattleshipMove,
   type BattleshipState,
 } from './rules';
@@ -25,6 +26,19 @@ export const battleshipGame: GameModule<BattleshipState, BattleshipMove> = {
   applyMove,
   evaluateOutcome,
   getBotMove,
+  getPlayerCardDisplay(state, playerId) {
+    if (state.phase === 'placement') {
+      return {
+        subtitle: state.ready[playerId] ? 'Ready' : 'Placing...',
+      };
+    }
+    const board = state.boards[playerId];
+    if (!board) return undefined;
+    const alive = board.ships.filter((s) => !isShipSunk(s, board.shots)).length;
+    return {
+      metric: `${alive}/5 ships`,
+    };
+  },
   Board: BattleshipBoard,
   CardArt: BattleshipCardArt,
 };

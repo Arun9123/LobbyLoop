@@ -28,6 +28,19 @@ export const game2048: GameModule<Game2048State, Game2048Move> = {
   createInitialState,
   applyMove,
   evaluateOutcome,
+  getPlayerCardDisplay(state, playerId) {
+    const board = state.boards[playerId];
+    if (!board) return undefined;
+    const maxTile = Math.max(...board.grid);
+    return {
+      metric: `${board.score}`,
+      subtitle: board.reached2048
+        ? 'Reached 2048!'
+        : board.gameOver
+        ? `Out · Best ${maxTile}`
+        : `Best ${maxTile}`,
+    };
+  },
   Board: Game2048Board,
   CardArt: Game2048CardArt,
 };

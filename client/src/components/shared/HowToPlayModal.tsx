@@ -81,11 +81,11 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-accent-50 text-accent-600 flex items-center justify-center shrink-0">
               <HelpCircle className="w-4 h-4" />
             </div>
             <div>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 block leading-none mb-0.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-600 block leading-none mb-0.5">
                 How to Play
               </span>
               <h3 className="text-base font-bold text-slate-900 leading-tight">{gameName}</h3>
@@ -142,7 +142,7 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
                 className={[
                   'h-1.5 rounded-full transition-all',
                   idx === safeStep
-                    ? 'w-5 bg-indigo-600'
+                    ? 'w-5 bg-accent-600'
                     : 'w-1.5 bg-slate-200 hover:bg-slate-300',
                 ].join(' ')}
               />
@@ -153,7 +153,7 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+              className="px-4 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold transition-colors"
             >
               Got it!
             </button>
@@ -162,7 +162,7 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
               type="button"
               onClick={() => setStep((s) => Math.min(slides.length - 1, s + 1))}
               aria-label="Next step"
-              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
             >
               Next
               <ChevronRight className="w-3.5 h-3.5" />

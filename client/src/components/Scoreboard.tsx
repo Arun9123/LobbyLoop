@@ -1,5 +1,5 @@
 import { ArrowLeft, Handshake, HelpCircle, RotateCcw, Trophy } from 'lucide-react';
-import type { GameOutcome } from '../types/game';
+import type { GameOutcome, PlayerCardDisplay } from '../types/game';
 import type { Player } from '../types/player';
 
 interface ScoreboardProps {
@@ -8,6 +8,7 @@ interface ScoreboardProps {
   viewerPlayerId?: string;
   playerColors?: Record<string, string>;
   playerStatuses?: Record<string, string>;
+  playerCards?: Record<string, PlayerCardDisplay | undefined>;
   outcome: GameOutcome;
   roundNumber: number;
   subtitle?: string;
@@ -20,9 +21,10 @@ interface ScoreboardProps {
 export function Scoreboard({
   players,
   currentPlayerId,
-  viewerPlayerId,
+  viewerPlayerId: _viewerPlayerId,
   playerColors,
   playerStatuses,
+  playerCards,
   outcome,
   roundNumber,
   subtitle,
@@ -58,7 +60,7 @@ export function Scoreboard({
               onClick={onOpenTutorial}
               aria-label="How to Play"
               title="How to Play"
-              className="p-1 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+              className="p-1 rounded-lg text-slate-500 hover:text-accent-600 hover:bg-accent-50 transition-colors"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
@@ -70,52 +72,83 @@ export function Scoreboard({
       {!hidePlayerCards && players.length > 1 && (
       <div className="grid grid-cols-2 gap-2.5">
         {players.map((p, idx) => {
-          const customStatus = playerStatuses?.[p.id];
-          const isTurn = !customStatus && outcome.status === 'ongoing' && p.id === currentPlayerId;
+          const card = playerCards?.[p.id];
+          const statusLine = card?.subtitle ?? playerStatuses?.[p.id];
+          const isTurn = !playerStatuses?.[p.id] && outcome.status === 'ongoing' && p.id === currentPlayerId;
           const isWinner = outcome.status === 'won' && p.id === outcome.winnerId;
+          const dotColorClass =
+            card?.dotClass ?? playerColors?.[p.id] ?? (idx === 0 ? 'bg-indigo-600' : 'bg-rose-500');
+
+          const line2Text =
+            p.connected === false
+              ? 'Disconnected'
+              : isWinner
+              ? 'Winner!'
+              : statusLine;
+          const showSecondRow = Boolean(card?.metric || line2Text || card?.progressPct !== undefined);
 
           return (
             <div
               key={p.id}
               className={[
-                'rounded-2xl px-3.5 py-2.5 border transition-all',
+                'rounded-2xl px-3 py-2 border transition-all',
                 isWinner
                   ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-400/30'
                   : isTurn
-                  ? 'bg-white border-indigo-500 ring-2 ring-indigo-500/20 shadow-xs'
+                  ? 'bg-white border-slate-900 ring-2 ring-slate-900/10 shadow-xs'
                   : 'bg-white/80 border-slate-200/80',
               ].join(' ')}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={[
-                      'w-2.5 h-2.5 rounded-full shrink-0',
-                      playerColors?.[p.id] ?? (idx === 0 ? 'bg-indigo-600' : 'bg-rose-500'),
-                      isTurn ? 'animate-pulse' : '',
-                    ].join(' ')}
-                  />
-                  <span className="text-xs font-bold text-slate-900 truncate">
-                    {p.name}
-                  </span>
-                </div>
-                <span className="text-sm font-black text-slate-900 tabular-nums">
-                  {p.score}
+              {/* Line 1: full width for dot + player name */}
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={[
+                    'w-2.5 h-2.5 rounded-full shrink-0',
+                    dotColorClass,
+                    isTurn ? 'animate-pulse' : '',
+                  ].join(' ')}
+                />
+                <span className="text-xs font-bold text-slate-900 truncate">
+                  {p.name}
                 </span>
               </div>
-              <div className="text-[11px] font-medium mt-0.5 text-slate-500">
-                {p.connected === false
-                  ? 'Disconnected'
-                  : isWinner
-                  ? 'Winner!'
-                  : customStatus
-                  ? customStatus
-                  : isTurn
-                  ? !viewerPlayerId || viewerPlayerId === p.id
-                    ? 'Your turn'
-                    : 'Their turn'
-                  : 'Waiting'}
-              </div>
+
+              {/* Line 2: clean metric / special status (no "Your turn / Waiting" clutter) */}
+              {showSecondRow && (
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  {line2Text ? (
+                    <span
+                      className={[
+                        'text-[11px] font-medium truncate',
+                        isWinner
+                          ? 'text-emerald-700 font-bold'
+                          : p.connected === false
+                          ? 'text-rose-600 font-semibold'
+                          : 'text-slate-500',
+                      ].join(' ')}
+                    >
+                      {line2Text}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  {card?.metric && (
+                    <span className="text-xs font-extrabold text-slate-900 tabular-nums shrink-0">
+                      {card.metric}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {card?.progressPct !== undefined && (
+                <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1.5">
+                  <div
+                    className={`h-full transition-all duration-300 ${card.progressBarClass ?? 'bg-indigo-600'}`}
+                    style={{ width: `${Math.max(0, Math.min(100, card.progressPct))}%` }}
+                  />
+                </div>
+              )}
+              {card?.extraNode && <div className="mt-1">{card.extraNode}</div>}
             </div>
           );
         })}
@@ -149,7 +182,7 @@ export function Scoreboard({
             <button
               type="button"
               onClick={onPlayAgain}
-              className="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Play Again

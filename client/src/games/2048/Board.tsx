@@ -188,7 +188,7 @@ export function Game2048Board({
             <button
               type="button"
               onClick={() => onMove({ type: 'restart' })}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-xs font-semibold transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Try Again

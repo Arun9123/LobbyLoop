@@ -57,24 +57,6 @@ export function OthelloBoard({
           )}
         </div>
       </div>
-
-      {/* Live disc count */}
-      <div className="flex items-center justify-center gap-4 text-xs font-semibold text-slate-600">
-        {state.players.map((pid) => {
-          const c = state.colors[pid];
-          return (
-            <div key={pid} className="flex items-center gap-1.5">
-              <span
-                className={[
-                  'w-3 h-3 rounded-full',
-                  c === 'dark' ? 'bg-slate-900' : 'bg-emerald-400',
-                ].join(' ')}
-              />
-              <span>{state.scores[pid] ?? 0} discs</span>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }
