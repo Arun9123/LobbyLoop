@@ -85,6 +85,12 @@ export function MoleSvg({
 export function WhackAMoleCardArt({ className = 'w-full h-full' }: { className?: string }) {
   return (
     <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">
+      <defs>
+        {/* Clips the mole cleanly along the curved front lip of the left hole */}
+        <clipPath id="wam-hole-clip">
+          <path d="M20 20 H70 V84 A18 8 0 0 1 34 84 H20 Z" />
+        </clipPath>
+      </defs>
       <rect width="160" height="120" fill="#ECFDF5" />
       {/* Grass cabinet */}
       <rect x="20" y="34" width="120" height="72" rx="16" fill="#22C55E" stroke="#15803D" strokeWidth="3" />
@@ -94,9 +100,15 @@ export function WhackAMoleCardArt({ className = 'w-full h-full' }: { className?:
       {/* Front row holes */}
       <ellipse cx="52" cy="84" rx="18" ry="8" fill="#451A03" />
       <ellipse cx="108" cy="84" rx="18" ry="8" fill="#451A03" />
-      {/* Mole popping from left hole */}
-      <MoleSvg kind="gold" x={30} y={36} width={46} height={46} />
-      <ellipse cx="52" cy="85" rx="19" ry="7" fill="none" stroke="#15803D" strokeWidth="2.5" />
+      {/* Mole emerging seamlessly out of left hole (body extended into the dirt hole) */}
+      <g clipPath="url(#wam-hole-clip)">
+        <MoleSvg kind="gold" x={29} y={46} width={46} height={46} />
+        <rect x="39.1" y="83.5" width="25.8" height="10.5" fill="#B45309" />
+        <line x1="39.1" y1="83.5" x2="39.1" y2="94" stroke="#451A03" strokeWidth="1.44" />
+        <line x1="64.9" y1="83.5" x2="64.9" y2="94" stroke="#451A03" strokeWidth="1.44" />
+      </g>
+      {/* Front rim of grass lip across the lower curve of the hole */}
+      <path d="M34 84 A18 8 0 0 0 70 84" stroke="#15803D" strokeWidth="2.8" strokeLinecap="round" fill="none" />
       {/* Swinging wooden mallet */}
       <g transform="translate(108, 34) rotate(-32)">
         <rect x="-4" y="8" width="8" height="44" rx="3" fill="#D97706" stroke="#78350F" strokeWidth="2" />

@@ -40,8 +40,8 @@ export function YatzyCardArt({ className = 'w-full h-full' }: { className?: stri
     <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id="yatzy-bg" x1="0" y1="0" x2="160" y2="120" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#B45A34" />
-          <stop offset="100%" stopColor="#8C3E21" />
+          <stop offset="0%" stopColor="#DF926E" />
+          <stop offset="100%" stopColor="#C46B47" />
         </linearGradient>
       </defs>
       {/* Warm terracotta backdrop filling full viewport */}
