@@ -9,6 +9,7 @@ import {
   type BattleshipMove,
   type BattleshipState,
 } from './rules';
+import { battleshipTutorial } from './Tutorial';
 
 export const battleshipGame: GameModule<BattleshipState, BattleshipMove> = {
   id: 'battleship',
@@ -19,6 +20,7 @@ export const battleshipGame: GameModule<BattleshipState, BattleshipMove> = {
   supportsSinglePlayer: true,
   supportsPassAndPlay: true,
   supportsRoom: true,
+  tutorial: battleshipTutorial,
   createInitialState,
   applyMove,
   evaluateOutcome,

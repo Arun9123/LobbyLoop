@@ -9,6 +9,7 @@ import {
   type LudoMove,
   type LudoState,
 } from './rules';
+import { ludoTutorial } from './Tutorial';
 
 export const ludoGame: GameModule<LudoState, LudoMove> = {
   id: 'ludo',
@@ -19,6 +20,7 @@ export const ludoGame: GameModule<LudoState, LudoMove> = {
   supportsSinglePlayer: true,
   supportsPassAndPlay: true,
   supportsRoom: true,
+  tutorial: ludoTutorial,
   createInitialState,
   applyMove,
   evaluateOutcome,
