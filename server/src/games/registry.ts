@@ -15,6 +15,15 @@ import { hexDuelsServerGame } from './hex-duels/rules.js';
 import { cannonDuelsServerGame } from './cannon-duels/rules.js';
 import { carromServerGame } from './carrom/rules.js';
 import { chessServerGame } from './chess/rules.js';
+import { popItServerGame } from './pop-it/rules.js';
+import { hammerHitServerGame } from './hammer-hit/rules.js';
+import { memoryServerGame } from './memory/rules.js';
+import { snakesAndLaddersServerGame } from './snakes-and-ladders/rules.js';
+import { yatzyServerGame } from './yatzy/rules.js';
+import { colorWarsServerGame } from './color-wars/rules.js';
+import { mancalaServerGame } from './mancala/rules.js';
+import { checkersServerGame } from './checkers/rules.js';
+import { backgammonServerGame } from './backgammon/rules.js';
 
 const games: Record<string, ServerGameModule<any, any>> = {
   [ticTacToeServerGame.id]: ticTacToeServerGame,
@@ -33,6 +42,15 @@ const games: Record<string, ServerGameModule<any, any>> = {
   [cannonDuelsServerGame.id]: cannonDuelsServerGame,
   [carromServerGame.id]: carromServerGame,
   [chessServerGame.id]: chessServerGame,
+  [popItServerGame.id]: popItServerGame,
+  [hammerHitServerGame.id]: hammerHitServerGame,
+  [memoryServerGame.id]: memoryServerGame,
+  [snakesAndLaddersServerGame.id]: snakesAndLaddersServerGame,
+  [yatzyServerGame.id]: yatzyServerGame,
+  [colorWarsServerGame.id]: colorWarsServerGame,
+  [mancalaServerGame.id]: mancalaServerGame,
+  [checkersServerGame.id]: checkersServerGame,
+  [backgammonServerGame.id]: backgammonServerGame,
 };
 
 export function getServerGame(gameId: string): ServerGameModule<any, any> | undefined {

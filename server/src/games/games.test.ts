@@ -7,10 +7,34 @@ import { hexDuelsServerGame } from './hex-duels/rules.js';
 import { cannonDuelsServerGame } from './cannon-duels/rules.js';
 import { carromServerGame } from './carrom/rules.js';
 import { chessServerGame } from './chess/rules.js';
+import { getServerGame, listServerGames } from './registry.js';
 import { RoomManager } from '../roomManager.js';
 
 const p1 = { id: 'p1', name: 'SwiftFox', isGuest: true };
 const p2 = { id: 'p2', name: 'BoldOwl', isGuest: true };
+
+test('all 9 new games are registered on server and create valid initial states', () => {
+  const newIds = [
+    'pop-it',
+    'hammer-hit',
+    'memory',
+    'snakes-and-ladders',
+    'yatzy',
+    'color-wars',
+    'mancala',
+    'checkers',
+    'backgammon',
+  ];
+  const all = listServerGames();
+  for (const id of newIds) {
+    assert.ok(all.includes(id), `Expected server game "${id}" to be registered`);
+    const mod = getServerGame(id);
+    assert.ok(mod);
+    const state = mod.createInitialState([p1, p2]);
+    assert.ok(state);
+    assert.equal(mod.evaluateOutcome(state).status, 'ongoing');
+  }
+});
 
 test('tic-tac-toe detects row win and blocks moves after win', () => {
   let state = ticTacToeServerGame.createInitialState([p1, p2]);

@@ -15,6 +15,15 @@ import { hexDuelsGame } from './hex-duels';
 import { cannonDuelsGame } from './cannon-duels';
 import { carromGame } from './carrom';
 import { chessGame } from './chess';
+import { popItGame } from './pop-it';
+import { hammerHitGame } from './hammer-hit';
+import { memoryGame } from './memory';
+import { snakesAndLaddersGame } from './snakes-and-ladders';
+import { yatzyGame } from './yatzy';
+import { colorWarsGame } from './color-wars';
+import { mancalaGame } from './mancala';
+import { checkersGame } from './checkers';
+import { backgammonGame } from './backgammon';
 
 export const GAME_MODULES: GameModule<any, any>[] = [
   ticTacToeGame,
@@ -33,6 +42,15 @@ export const GAME_MODULES: GameModule<any, any>[] = [
   cannonDuelsGame,
   carromGame,
   chessGame,
+  popItGame,
+  hammerHitGame,
+  memoryGame,
+  snakesAndLaddersGame,
+  yatzyGame,
+  colorWarsGame,
+  mancalaGame,
+  checkersGame,
+  backgammonGame,
 ];
 
 export function getGameModule(gameId: string): GameModule<any, any> | undefined {
