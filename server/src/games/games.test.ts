@@ -313,6 +313,58 @@ test('Phase 3 disconnectPolicy handles 2P forfeit, early abort, and 3P Ludo elim
   assert.equal(lState.players.includes(lState.currentPlayerId), true);
 });
 
+test('continue-policy race games remove leavers and resolve finished/locked boards', () => {
+  const manager = new RoomManager();
+
+  // Whack-A-Mole: p1 finishes while p2 leaves -> p1 wins instead of softlocking
+  const wamMod = getServerGame('whack-a-mole')!;
+  let wamState = wamMod.createInitialState([p1, p2]);
+  const wFin = wamMod.applyMove(wamState, 'p1', { type: 'finish' });
+  assert.equal(wFin.ok, true);
+  if (!wFin.ok) return;
+  wamState = wFin.state;
+  assert.equal(wamMod.evaluateOutcome(wamState).status, 'ongoing');
+  const wamAfter = wamMod.removePlayer!(wamState, 'p2');
+  const wamOut = wamMod.evaluateOutcome(wamAfter);
+  assert.equal(wamOut.status, 'won');
+  if (wamOut.status === 'won') {
+    assert.equal(wamOut.winnerId, 'p1');
+  }
+
+  // 2048: p1 is locked out, p2 leaves -> p1 wins instead of softlocking
+  const g2Mod = getServerGame('2048')!;
+  const g2State = g2Mod.createInitialState([p1, p2]);
+  g2State.boards.p1.gameOver = true;
+  g2State.boards.p1.score = 128;
+  const g2After = g2Mod.removePlayer!(g2State, 'p2');
+  const g2Out = g2Mod.evaluateOutcome(g2After);
+  assert.equal(g2Out.status, 'won');
+  if (g2Out.status === 'won') {
+    assert.equal(g2Out.winnerId, 'p1');
+  }
+
+  // RoomManager leaveRoom cleans up departed player from 2048 state/statuses
+  const g2 = manager.createRoom('2048', p1, 'sess-g1', 'sock-g1');
+  assert.equal(g2.ok, true);
+  if (!g2.ok) return;
+  const gCode = g2.room.code;
+  const gj2 = manager.joinRoom(gCode, p2, 'sess-g2', 'sock-g2');
+  assert.equal(gj2.ok, true);
+  if (!gj2.ok) return;
+  manager.toggleReady(gCode, 'sess-g2');
+  manager.startGame(gCode, 'sess-g1');
+  const gLeave = manager.leaveRoom(gCode, 'sess-g1');
+  assert.equal(gLeave.room?.phase, 'playing');
+  const gState = gLeave.room?.gameState as {
+    playerIds: string[];
+    boards: Record<string, unknown>;
+    playerStatuses: Record<string, unknown>;
+  };
+  assert.deepEqual(gState.playerIds, [gj2.room.viewerId]);
+  assert.equal(gState.boards[g2.room.viewerId!], undefined);
+  assert.equal(gState.playerStatuses[g2.room.viewerId!], undefined);
+});
+
 test('PresenceManager and RoomManager detect active games/rooms across sockets for an account', () => {
   const pm = new PresenceManager();
   pm.registerSocket('u1', 'sock-a');

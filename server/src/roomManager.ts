@@ -943,11 +943,52 @@ export class RoomManager {
 
       if (room.phase === 'playing' && game && room.gameState) {
         if (policy === 'continue' && room.players.length >= 1) {
-          // Race games: keep remaining player(s) going
-          policyNote = `${leaving.name} left — match continues.`;
+          // Race games: remove leaver from state and re-check completion so nobody gets softlocked
+          if (game.removePlayer) {
+            room.gameState = game.removePlayer(room.gameState, leaving.id);
+          }
+          const nextOutcome = game.evaluateOutcome(room.gameState);
+          if (nextOutcome.status === 'won' || nextOutcome.status === 'draw') {
+            room.outcome = nextOutcome;
+            room.phase = 'finished';
+            room.rematchVotes = [];
+            for (const p of room.players) p.disconnectDeadline = null;
+            matchFinishedByLeave = true;
+            matchDurationSeconds = room.startedAt
+              ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
+              : 60;
+            if (nextOutcome.status === 'won') {
+              const winner = room.players.find((p) => p.id === nextOutcome.winnerId);
+              if (winner) winner.score += 1;
+              policyNote = `${leaving.name} left — ${winner?.name ?? 'Player'} wins!`;
+            } else {
+              policyNote = `${leaving.name} left — match ended in a draw.`;
+            }
+          } else {
+            policyNote = `${leaving.name} left — match continues.`;
+          }
         } else if (policy === 'eliminate' && room.players.length >= 2 && game.removePlayer) {
           room.gameState = game.removePlayer(room.gameState, leaving.id);
-          policyNote = `${leaving.name} left — removed from turn order.`;
+          const nextOutcome = game.evaluateOutcome(room.gameState);
+          if (nextOutcome.status === 'won' || nextOutcome.status === 'draw') {
+            room.outcome = nextOutcome;
+            room.phase = 'finished';
+            room.rematchVotes = [];
+            for (const p of room.players) p.disconnectDeadline = null;
+            matchFinishedByLeave = true;
+            matchDurationSeconds = room.startedAt
+              ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
+              : 60;
+            if (nextOutcome.status === 'won') {
+              const winner = room.players.find((p) => p.id === nextOutcome.winnerId);
+              if (winner) winner.score += 1;
+              policyNote = `${leaving.name} left — ${winner?.name ?? 'Player'} wins!`;
+            } else {
+              policyNote = `${leaving.name} left — match ended in a draw.`;
+            }
+          } else {
+            policyNote = `${leaving.name} left — removed from turn order.`;
+          }
         } else if (room.movesMade >= 2 && room.players.length >= 1 && (policy === 'forfeit' || policy === 'eliminate')) {
           const winner = room.players[0];
           winner.score += 1;
