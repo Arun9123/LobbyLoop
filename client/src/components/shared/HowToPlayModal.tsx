@@ -157,11 +157,19 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
           </div>
         )}
 
-        <div className="space-y-1">
-          <h4 className="text-sm font-bold text-slate-900">{current.title}</h4>
-          <p className="text-xs leading-relaxed text-slate-600 min-h-[60px]">
-            {current.description}
-          </p>
+        <div className="grid min-w-0">
+          {slides.map((slide, idx) => (
+            <div
+              key={slide.title}
+              aria-hidden={idx !== safeStep}
+              className={`col-start-1 row-start-1 min-w-0 space-y-1 ${
+                idx === safeStep ? '' : 'invisible pointer-events-none'
+              }`}
+            >
+              <h4 className="text-sm font-bold text-slate-900">{slide.title}</h4>
+              <p className="text-xs leading-relaxed text-slate-600">{slide.description}</p>
+            </div>
+          ))}
         </div>
 
         <div className="flex items-center justify-between gap-3 pt-1">

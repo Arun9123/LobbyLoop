@@ -273,10 +273,6 @@ export function FriendsPage({
                   {friends.map((f) => {
                     const av = getAvatar(f.avatarId);
                     const pres = presenceMap[f.id]?.status ?? 'offline';
-                    const activeGameId = presenceMap[f.id]?.gameId;
-                    const activeGameName = activeGameId
-                      ? GAME_MODULES.find((g) => g.id === activeGameId)?.name ?? activeGameId
-                      : null;
                     const isInvited = pendingInvite?.toUserId === f.id;
                     const invitedGameName = isInvited
                       ? GAME_MODULES.find((g) => g.id === pendingInvite.gameId)?.name ?? 'Game'
@@ -304,7 +300,7 @@ export function FriendsPage({
                             )}
                             {pres === 'in_game' && (
                               <span
-                                title={activeGameName ? `Playing ${activeGameName}` : 'Busy in game'}
+                                title="In a match"
                                 className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-white"
                               />
                             )}
@@ -325,7 +321,7 @@ export function FriendsPage({
                                 <span className="text-emerald-600 font-semibold">Online</span>
                               ) : pres === 'in_game' ? (
                                 <span className="text-rose-600 font-semibold">
-                                  {activeGameName ? `Playing ${activeGameName}` : 'Busy'}
+                                  In a match
                                 </span>
                               ) : (
                                 <span className="text-slate-400">Offline</span>
