@@ -201,6 +201,7 @@ router.post('/accept', async (req: Request, res: Response) => {
 
   const io = req.app.get('io');
   io?.to(`user:${userId}`).emit('friends:updated');
+  io?.to(`user:${userId}`).emit('notifications:updated');
   io?.to(`user:${String(row.requesterId)}`).emit('friends:updated');
 
   res.json({ ok: true });
@@ -226,6 +227,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
     const io = req.app.get('io');
     io?.to(`user:${String(deleted.requesterId)}`).emit('friends:updated');
     io?.to(`user:${String(deleted.recipientId)}`).emit('friends:updated');
+    io?.to(`user:${String(deleted.recipientId)}`).emit('notifications:updated');
   }
   res.json({ ok: true });
 });

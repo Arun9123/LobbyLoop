@@ -210,6 +210,7 @@ export function App() {
   const [view, setView] = useState<'home' | 'profile' | 'profile-edit' | 'friends' | 'settings' | 'referral' | 'analytics'>(initialRoute.view);
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsRefreshKey, setNotificationsRefreshKey] = useState(0);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [friendsRefreshKey, setFriendsRefreshKey] = useState(0);
   const [walletOpen, setWalletOpen] = useState(false);
@@ -271,6 +272,19 @@ export function App() {
         .then((r) => r.json())
         .then((d) => {
           if (d.ok) setPendingRequestsCount((d.incoming ?? []).length);
+        })
+        .catch(() => {});
+    },
+    onNotificationsUpdated: () => {
+      setNotificationsRefreshKey((k) => k + 1);
+      const token = localStorage.getItem(AUTH_TOKEN_KEY);
+      if (!token) return;
+      fetch(`${SERVER_URL}/api/notifications`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok) setUnreadCount(d.unreadCount ?? 0);
         })
         .catch(() => {});
     },
@@ -784,6 +798,7 @@ export function App() {
         isSignedIn={Boolean(authUser)}
         rubyBalance={authUser?.wallet?.balance ?? 0}
         unreadCount={unreadCount}
+        notificationsRefreshKey={notificationsRefreshKey}
         onLogoClick={handleLogoClick}
         onOpenWallet={() => setWalletOpen(true)}
         onUnreadCountChange={setUnreadCount}

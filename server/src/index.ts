@@ -12,6 +12,7 @@ import friendsRouter from './routes/friends.js';
 import notificationsRouter from './routes/notifications.js';
 import { PresenceManager } from './presenceManager.js';
 import { RoomManager } from './roomManager.js';
+import { setEconomyIO } from './services/economy.js';
 import type { PlayerInfo, RoomState } from './types.js';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -137,6 +138,7 @@ const io = new Server(httpServer, {
   transports: ['polling', 'websocket'],
 });
 app.set('io', io);
+setEconomyIO(io);
 
 type AckCallback<T = unknown> = (response: T) => void;
 

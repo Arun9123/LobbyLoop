@@ -27,6 +27,7 @@ interface HeaderProps {
   isSignedIn?: boolean;
   rubyBalance?: number;
   unreadCount?: number;
+  notificationsRefreshKey?: number;
   onLogoClick: () => void;
   onOpenWallet?: () => void;
   onUnreadCountChange?: (count: number) => void;
@@ -38,6 +39,7 @@ export function Header({
   isSignedIn = false,
   rubyBalance = 0,
   unreadCount = 0,
+  notificationsRefreshKey = 0,
   onLogoClick,
   onOpenWallet,
   onUnreadCountChange,
@@ -53,10 +55,10 @@ export function Header({
   const inboxRef = useRef<HTMLDivElement>(null);
   const isDesktop = useMediaQuery('(min-width: 768px)');
 
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotifications = useCallback(async (silent = false) => {
     const token = localStorage.getItem('lobbyloop_auth_token');
     if (!token) return;
-    setLoadingInbox(true);
+    if (!silent) setLoadingInbox(true);
     try {
       const res = await fetch(`${SERVER_URL}/api/notifications`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -69,9 +71,24 @@ export function Header({
     } catch {
       // Ignore network error
     } finally {
-      setLoadingInbox(false);
+      if (!silent) setLoadingInbox(false);
     }
   }, [onUnreadCountChange]);
+
+  useEffect(() => {
+    if (inboxOpen && notificationsRefreshKey > 0) {
+      void fetchNotifications(true);
+    }
+  }, [inboxOpen, notificationsRefreshKey, fetchNotifications]);
+
+  useEffect(() => {
+    if (!inboxOpen || isDesktop) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [inboxOpen, isDesktop]);
 
   const markAllRead = useCallback(async () => {
     const token = localStorage.getItem('lobbyloop_auth_token');
@@ -187,9 +204,11 @@ export function Header({
           </button>
         )}
       </div>
-      <div className="max-h-[60dvh] md:max-h-80 overflow-y-auto overflow-x-hidden divide-y divide-slate-100">
+      <div className="max-h-[60dvh] md:max-h-80 overflow-y-auto overflow-x-hidden overscroll-contain divide-y divide-slate-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:[scrollbar-width:thin] md:[&::-webkit-scrollbar]:block md:[&::-webkit-scrollbar]:w-1.5 md:[&::-webkit-scrollbar-thumb]:bg-slate-200 md:[&::-webkit-scrollbar-thumb]:rounded-full">
         {loadingInbox ? (
-          <div className="p-4 text-center text-xs text-slate-400">Loading...</div>
+          <div className="p-6 flex justify-center">
+            <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+          </div>
         ) : notifications.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-400">
             You&apos;re all caught up!
@@ -334,6 +353,7 @@ export function Header({
                 const next = !inboxOpen;
                 setInboxOpen(next);
                 if (next) {
+                  setLoadingInbox(true);
                   void fetchNotifications().then(() => {
                     if (unreadCount > 0) void markAllRead();
                   });
@@ -345,9 +365,10 @@ export function Header({
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
+                <span
+                  aria-label="Unread notifications"
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white"
+                />
               )}
             </button>
 
@@ -361,7 +382,7 @@ export function Header({
             {/* Mobile Bottom Sheet */}
             {inboxOpen && !isDesktop && createPortal(
               <div
-                className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-end"
+                className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-end overscroll-contain"
                 onClick={() => setInboxOpen(false)}
               >
                 <div

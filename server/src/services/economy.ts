@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import type { Server } from 'socket.io';
 import { evaluateNewBadges, type BadgeDefinition } from '../config/badges.js';
 import { FriendshipModel } from '../models/Friendship.js';
 import {
@@ -111,6 +112,12 @@ function getPreviousDateString(dateStr: string): string {
   return utc.toISOString().slice(0, 10);
 }
 
+let ioInstance: Server | null = null;
+
+export function setEconomyIO(io: Server): void {
+  ioInstance = io;
+}
+
 export async function createNotification(
   userId: Types.ObjectId | string,
   payload: {
@@ -129,6 +136,7 @@ export async function createNotification(
     actionData: payload.actionData,
     expiresAt: payload.expiresAt,
   });
+  ioInstance?.to(`user:${String(userId)}`).emit('notifications:updated');
 }
 
 export async function creditRubies(

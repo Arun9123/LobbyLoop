@@ -37,7 +37,12 @@ interface AckResponse<T = RoomState> {
 export function useSocketRoom(
   player: Player,
   sessionId: string,
-  options?: { isSignedIn?: boolean; onDirectMatched?: (room: RoomState) => void; onFriendsUpdated?: () => void }
+  options?: {
+    isSignedIn?: boolean;
+    onDirectMatched?: (room: RoomState) => void;
+    onFriendsUpdated?: () => void;
+    onNotificationsUpdated?: () => void;
+  }
 ) {
   const socketRef = useRef<Socket | null>(null);
   const wakeTimerRef = useRef<number | null>(null);
@@ -45,6 +50,8 @@ export function useSocketRoom(
   onDirectMatchedRef.current = options?.onDirectMatched;
   const onFriendsUpdatedRef = useRef(options?.onFriendsUpdated);
   onFriendsUpdatedRef.current = options?.onFriendsUpdated;
+  const onNotificationsUpdatedRef = useRef(options?.onNotificationsUpdated);
+  onNotificationsUpdatedRef.current = options?.onNotificationsUpdated;
 
   const [status, setStatus] = useState<ConnectionStatus>('idle');
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -162,6 +169,10 @@ export function useSocketRoom(
 
       socket.on('friends:updated', () => {
         onFriendsUpdatedRef.current?.();
+      });
+
+      socket.on('notifications:updated', () => {
+        onNotificationsUpdatedRef.current?.();
       });
 
       socket.on('direct:ended', (payload: { byDisplayName?: string }) => {
