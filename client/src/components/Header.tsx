@@ -48,6 +48,7 @@ export function Header({
   const [loadingInbox, setLoadingInbox] = useState(false);
   const [swipingId, setSwipingId] = useState<string | null>(null);
   const [swipeX, setSwipeX] = useState(0);
+  const [dismissingMap, setDismissingMap] = useState<Record<string, number>>({});
   const touchStartXRef = useRef<number | null>(null);
   const inboxRef = useRef<HTMLDivElement>(null);
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -172,32 +173,56 @@ export function Header({
         ) : (
           notifications.map((n) => {
             const isSwiping = swipingId === n.id;
+            const dismissDir = dismissingMap[n.id];
+            const isDismissing = dismissDir !== undefined;
             const offset = isSwiping ? swipeX : 0;
-            const opacity = isSwiping ? Math.max(0.25, 1 - Math.abs(offset) / 140) : 1;
+            const opacity = isDismissing
+              ? 0
+              : isSwiping
+                ? Math.max(0.25, 1 - Math.abs(offset) / 140)
+                : 1;
             return (
             <div
               key={n.id}
               onTouchStart={(e) => {
+                if (isDismissing) return;
                 touchStartXRef.current = e.touches[0].clientX;
                 setSwipingId(n.id);
                 setSwipeX(0);
               }}
               onTouchMove={(e) => {
-                if (touchStartXRef.current === null || swipingId !== n.id) return;
+                if (touchStartXRef.current === null || swipingId !== n.id || isDismissing) return;
                 setSwipeX(e.touches[0].clientX - touchStartXRef.current);
               }}
               onTouchEnd={() => {
                 if (swipingId === n.id && Math.abs(swipeX) > 80) {
-                  void handleDismissNotification(n.id);
+                  const dir = swipeX >= 0 ? 1 : -1;
+                  setDismissingMap((prev) => ({ ...prev, [n.id]: dir }));
+                  setTimeout(() => {
+                    void (async () => {
+                      await handleDismissNotification(n.id);
+                      setDismissingMap((prev) => {
+                        const next = { ...prev };
+                        delete next[n.id];
+                        return next;
+                      });
+                    })();
+                  }, 260);
                 }
                 touchStartXRef.current = null;
                 setSwipingId(null);
                 setSwipeX(0);
               }}
               style={{
-                transform: `translateX(${offset}px)`,
+                transform: isDismissing ? `translateX(${dismissDir * 110}%)` : `translateX(${offset}px)`,
                 opacity,
-                transition: isSwiping ? 'none' : 'transform 200ms ease, opacity 200ms ease',
+                maxHeight: isDismissing ? '0px' : '240px',
+                paddingTop: isDismissing ? '0px' : undefined,
+                paddingBottom: isDismissing ? '0px' : undefined,
+                overflow: isDismissing ? 'hidden' : undefined,
+                transition: isSwiping
+                  ? 'none'
+                  : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, max-height 260ms cubic-bezier(0.22, 1, 0.36, 1), padding 260ms cubic-bezier(0.22, 1, 0.36, 1)',
               }}
               className={`px-4 py-3 space-y-1.5 ${n.read ? 'bg-white' : 'bg-accent-50/40'}`}
             >
