@@ -358,6 +358,43 @@ function reconcileRoom(code: string): void {
   }
 }
 
+// Enforce at most 1 active game/room per signed-in account across all tabs & devices
+function checkSingleAccountAllowed(
+  socket: Socket,
+  authUserId: string | null,
+  targetRoomCode?: string
+): { ok: true; lobbyToEvict?: Socket } | { ok: false; error: string } {
+  if (!authUserId) return { ok: true };
+  const normalizedTarget = targetRoomCode?.trim().toUpperCase();
+
+  const busyInfo = presenceManager.getUserInGameInfo(authUserId, socket.id);
+  if (busyInfo) {
+    // Allow seamless Phone A -> Phone B takeover of the exact same room
+    if (!normalizedTarget || busyInfo.roomCode !== normalizedTarget) {
+      return { ok: false, error: 'You are already playing on another tab or device.' };
+    }
+  }
+
+  const otherRoom = roomManager.findRoomByAuthUserId(authUserId);
+  if (otherRoom && otherRoom.socketId !== socket.id && otherRoom.code !== normalizedTarget) {
+    if (otherRoom.phase === 'playing') {
+      return { ok: false, error: 'Finish or leave your current match on your other device first.' };
+    }
+    const oldSocket = io.sockets.sockets.get(otherRoom.socketId);
+    return { ok: true, lobbyToEvict: oldSocket };
+  }
+
+  return { ok: true };
+}
+
+function evictLobbySocketForSwitch(oldSocket: Socket | undefined): void {
+  if (!oldSocket) return;
+  oldSocket.emit('room:moved', {
+    message: 'Moved to another tab or device.',
+  });
+  departCurrentRoom(oldSocket, { reason: 'switched' });
+}
+
 // Single exit path for room:leave, room:create, room:join, and direct:respond
 function departCurrentRoom(socket: Socket, options?: { reason?: 'left' | 'switched' }): void {
   const seat = getSocketSeat(socket);
@@ -601,16 +638,34 @@ io.on('connection', (socket) => {
 
   socket.on(
     'presence:set-activity',
-    wrapSocketHandler('presence:set-activity', async (payload) => {
+    wrapSocketHandler('presence:set-activity', async (payload, ack) => {
       const userId = presenceManager.getUserIdBySocket(socket.id);
-      if (!userId || !isRecord(payload)) return;
+      if (!userId || !isRecord(payload)) {
+        safeAck(ack, { ok: true });
+        return;
+      }
       const gameId = isNonEmptyString(payload.gameId, 60) ? payload.gameId : undefined;
       const inGame = Boolean(payload.inGame && gameId);
+      if (inGame) {
+        const busyElsewhere = presenceManager.isUserInGameOnOtherSocket(userId, socket.id);
+        const existingRoom = roomManager.findRoomByAuthUserId(userId);
+        const playingInOtherRoom =
+          existingRoom && existingRoom.phase === 'playing' && existingRoom.socketId !== socket.id;
+        if (busyElsewhere || playingInOtherRoom) {
+          safeAck(ack, { ok: false, error: 'You are already playing on another tab or device.' });
+          return;
+        }
+        // Cleanly leave any lobby on another tab/device before starting solo/pass-and-play
+        if (existingRoom && existingRoom.phase === 'lobby' && existingRoom.socketId !== socket.id) {
+          evictLobbySocketForSwitch(io.sockets.sockets.get(existingRoom.socketId));
+        }
+      }
       presenceManager.setSocketInGame(socket.id, inGame, gameId);
       if (inGame) {
         await cancelPendingInvitesForBusyUser(userId);
       }
       await broadcastPresenceToFriends(userId);
+      safeAck(ack, { ok: true });
     })
   );
 
@@ -782,7 +837,21 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // Check single-active-game rule for BOTH players before leaving any lobbies
+      const fromGuard = checkSingleAccountAllowed(fromSocket, invite.fromUserId);
+      if (!fromGuard.ok) {
+        safeAck(ack, { ok: false, error: `${invite.fromDisplayName} is already in another game.` });
+        return;
+      }
+      const toGuard = checkSingleAccountAllowed(socket, toUserId);
+      if (!toGuard.ok) {
+        safeAck(ack, toGuard);
+        return;
+      }
+
       // Cleanly depart any previous rooms using the unified exit path
+      evictLobbySocketForSwitch(fromGuard.lobbyToEvict);
+      evictLobbySocketForSwitch(toGuard.lobbyToEvict);
       departCurrentRoom(fromSocket, { reason: 'switched' });
       departCurrentRoom(socket, { reason: 'switched' });
 
@@ -868,8 +937,14 @@ io.on('connection', (socket) => {
         safeAck(ack, { ok: false, error: `Unknown game "${gameId}".` });
         return;
       }
-      departCurrentRoom(socket, { reason: 'switched' });
       const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
+      const guard = checkSingleAccountAllowed(socket, authUserId);
+      if (!guard.ok) {
+        safeAck(ack, guard);
+        return;
+      }
+      evictLobbySocketForSwitch(guard.lobbyToEvict);
+      departCurrentRoom(socket, { reason: 'switched' });
       const result = roomManager.createRoom(gameId, player, sessionId, socket.id, { authUserId });
 
       if (!result.ok) {
@@ -909,11 +984,21 @@ io.on('connection', (socket) => {
       const normalized = code.trim().toUpperCase();
       const prevSeat = getSocketSeat(socket);
       const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
+      const guard = checkSingleAccountAllowed(socket, authUserId, normalized);
+      if (!guard.ok) {
+        safeAck(ack, guard);
+        return;
+      }
       const result = roomManager.joinRoom(normalized, player, sessionId, socket.id, authUserId);
 
       if (!result.ok) {
         safeAck(ack, result);
         return;
+      }
+
+      // If switching from a different lobby on another tab/device, cleanly move it
+      if (guard.lobbyToEvict && guard.lobbyToEvict.id !== result.evictedSocketId) {
+        evictLobbySocketForSwitch(guard.lobbyToEvict);
       }
 
       // If switching from a different room, cleanly depart the old one first

@@ -526,10 +526,26 @@ export function useSocketRoom(
     [emitAck, sessionId, applyRoomState]
   );
 
-  const setActivity = useCallback((inGame: boolean, gameId?: string) => {
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('presence:set-activity', { inGame, gameId });
+  const setActivity = useCallback(async (inGame: boolean, gameId?: string): Promise<AckResponse> => {
+    if (!socketRef.current?.connected) {
+      return { ok: true };
     }
+    return new Promise<AckResponse>((resolve) => {
+      socketRef.current!.timeout(5000).emit(
+        'presence:set-activity',
+        { inGame, gameId },
+        (err: Error | null, res?: AckResponse) => {
+          if (err) {
+            resolve({ ok: true });
+            return;
+          }
+          if (res && !res.ok && res.error) {
+            setError(res.error);
+          }
+          resolve(res ?? { ok: true });
+        }
+      );
+    });
   }, []);
 
   const dismissIncomingInvite = useCallback(() => setIncomingInvite(null), []);

@@ -634,7 +634,7 @@ export function App() {
   // Sync solo / pass-and-play activity to live presence (and auto-cancel incoming invites)
   useEffect(() => {
     if (!authUser || room) return;
-    setActivity(Boolean(localSession), localSession?.gameId);
+    void setActivity(Boolean(localSession), localSession?.gameId);
   }, [authUser, room, localSession, setActivity]);
 
   // Auto-close stale leave/end confirmation dialog if the room phase changes naturally
@@ -881,10 +881,15 @@ export function App() {
   };
 
   // Start Single Player
-  const handleStartSingle = (difficulty: Difficulty) => {
+  const handleStartSingle = async (difficulty: Difficulty) => {
     if (!selectedGameId) return;
     const game = getGameModule(selectedGameId);
     if (!game) return;
+
+    if (authUser && connectionStatus === 'connected') {
+      const check = await setActivity(true, game.id);
+      if (!check.ok) return;
+    }
 
     window.history.pushState({}, '', `/game/${game.id}/single`);
 
@@ -921,10 +926,15 @@ export function App() {
   };
 
   // Start Pass & Play
-  const handleStartPassAndPlay = (p2Name: string) => {
+  const handleStartPassAndPlay = async (p2Name: string) => {
     if (!selectedGameId) return;
     const game = getGameModule(selectedGameId);
     if (!game) return;
+
+    if (authUser && connectionStatus === 'connected') {
+      const check = await setActivity(true, game.id);
+      if (!check.ok) return;
+    }
 
     window.history.pushState({}, '', `/game/${game.id}/pass-and-play`);
 
@@ -1813,8 +1823,12 @@ export function App() {
 
             <ModeSelector
               game={selectedGame}
-              onStartSingle={handleStartSingle}
-              onStartPassAndPlay={handleStartPassAndPlay}
+              onStartSingle={(diff) => {
+                void handleStartSingle(diff);
+              }}
+              onStartPassAndPlay={(p2Name) => {
+                void handleStartPassAndPlay(p2Name);
+              }}
               onCreateRoom={async () => {
                 await createRoom(selectedGame.id);
               }}
