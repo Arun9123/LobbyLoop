@@ -209,11 +209,40 @@ function buildPuzzleFromSeed(
   return { plates, bolts };
 }
 
-function getCoveredHolesSet(plates: PlateState[]): Set<number> {
+function getPlateCoveredHoles(plate: PlateState, bolts: number[]): number[] {
+  if (plate.dropped) return [];
+  const attached = plate.boltHoles.filter((h) => bolts[h] === 1);
+  if (attached.length >= 2) {
+    return plate.coveredHoles;
+  }
+  if (attached.length === 1) {
+    const pivot = attached[0];
+    const pr = Math.floor(pivot / GRID_SIZE);
+    const pc = pivot % GRID_SIZE;
+    let maxDist = 0;
+    for (const h of plate.shapePath) {
+      const r = Math.floor(h / GRID_SIZE);
+      const c = h % GRID_SIZE;
+      maxDist = Math.max(maxDist, Math.hypot(r - pr, c - pc));
+    }
+    const steps = Math.floor(maxDist + 0.05);
+    const hanging: number[] = [];
+    for (let dr = 1; dr <= steps; dr++) {
+      if (pr + dr < GRID_SIZE) {
+        hanging.push((pr + dr) * GRID_SIZE + pc);
+      }
+    }
+    return hanging;
+  }
+  return [];
+}
+
+function getCoveredHolesSet(plates: PlateState[], bolts?: number[]): Set<number> {
   const covered = new Set<number>();
   for (const plate of plates) {
     if (plate.dropped) continue;
-    for (const h of plate.coveredHoles) {
+    const holes = bolts ? getPlateCoveredHoles(plate, bolts) : plate.coveredHoles;
+    for (const h of holes) {
       covered.add(h);
     }
   }
@@ -345,7 +374,7 @@ export const nutsAndBoltsServerGame: ServerGameModule<NutsAndBoltsState, NutsAnd
       return { ok: false, error: 'Destination hole already has a bolt.' };
     }
 
-    const covered = getCoveredHolesSet(board.plates);
+    const covered = getCoveredHolesSet(board.plates, board.bolts);
     if (covered.has(fromHole)) {
       return { ok: false, error: 'That bolt is blocked by a plate above it.' };
     }
