@@ -25,6 +25,7 @@ interface ScoreboardProps {
   rematchVotes?: string[];
   rematchNeeded?: number;
   hasVotedRematch?: boolean;
+  technicalVictory?: boolean;
   opponentLeft?: boolean;
   opponentLeftName?: string;
   hostDisconnectDeadline?: number | null;
@@ -48,6 +49,7 @@ export function Scoreboard({
   rematchVotes,
   rematchNeeded,
   hasVotedRematch = false,
+  technicalVictory = false,
   opponentLeft = false,
   opponentLeftName,
   hostDisconnectDeadline = null,
@@ -347,12 +349,16 @@ export function Scoreboard({
               </div>
               <div>
                 <div className="text-sm font-bold leading-tight">
-                  {outcome.status === 'won'
+                  {technicalVictory
+                    ? 'You win! (Technical Victory)'
+                    : outcome.status === 'won'
                     ? `${winner?.name ?? 'Player'} wins!`
                     : "It's a draw!"}
                 </div>
                 <div className="text-[11px] text-slate-300">
-                  {opponentLeft
+                  {technicalVictory
+                    ? `${opponentLeftName ? `${opponentLeftName} left` : 'Everyone else left'} · No rewards awarded`
+                    : opponentLeft
                     ? `${opponentLeftName ?? 'Opponent'} left the match.`
                     : rematchBlockedByDisconnect
                     ? `Waiting for ${disconnectedNames} to reconnect…`
@@ -363,7 +369,7 @@ export function Scoreboard({
               </div>
             </div>
 
-            {opponentLeft ? (
+            {technicalVictory || opponentLeft ? (
               <button
                 type="button"
                 onClick={onBackToLobby}

@@ -60,24 +60,21 @@ function getLeaveMatchDescription(
     return 'Are you sure you want to leave this room?';
   }
   if (room.isDirect) {
-    return 'Leaving early aborts the match; after 2+ moves, your opponent wins by forfeit.';
+    return 'Leaving gives your opponent a technical victory.';
   }
-  if (CONTINUE_GAMES.has(room.gameId)) {
-    if (room.players.length <= 1) {
-      return 'Are you sure you want to leave this match?';
-    }
+  if (room.players.length >= 3 && CONTINUE_GAMES.has(room.gameId)) {
     return isHost
       ? 'Remaining players keep playing, and host transfers automatically.'
       : 'You will leave the match while the remaining players keep playing.';
   }
-  if (ELIMINATE_GAMES.has(room.gameId) && room.players.length > 2) {
+  if (room.players.length >= 3 && ELIMINATE_GAMES.has(room.gameId)) {
     return isHost
       ? 'You will be removed from turn order, others keep playing, and host transfers.'
       : 'You will be removed from turn order while the remaining players keep playing.';
   }
   return isHost
-    ? 'After 2+ moves your opponent wins by forfeit; otherwise everyone returns to the lobby. Host transfers automatically.'
-    : 'After 2+ moves your opponent wins by forfeit; otherwise everyone returns to the lobby.';
+    ? 'Leaving gives your opponent a technical victory. Host transfers automatically.'
+    : 'Leaving gives your opponent a technical victory.';
 }
 const SOLO_COUNTDOWN_GAMES = new Set(['whack-a-mole']);
 const ANIMATED_SETTLE_GAMES = new Set(['carrom', 'snakes-and-ladders', 'cannon-duels']);
@@ -1583,7 +1580,9 @@ export function App() {
                     roundNumber={room.roundNumber}
                     subtitle={room.isDirect ? 'Direct Match' : `Room ${room.code}`}
                     backLabel={
-                      room.isDirect || room.hostId !== myRoomPlayerId
+                      room.technicalVictory
+                        ? 'Leave'
+                        : room.isDirect || room.hostId !== myRoomPlayerId
                         ? room.isDirect || outcome.status === 'ongoing'
                           ? 'Leave Match'
                           : 'Leave Room'
@@ -1595,12 +1594,16 @@ export function App() {
                     rematchVotes={room.rematchVotes}
                     rematchNeeded={room.players.length}
                     hasVotedRematch={Boolean(room.rematchVotes?.includes(myRoomPlayerId))}
+                    technicalVictory={Boolean(room.technicalVictory)}
                     opponentLeft={Boolean(room.directOpponentLeft)}
                     opponentLeftName={room.directOpponentLeftName}
                     hostDisconnectDeadline={room.hostDisconnectDeadline}
                     onPlayAgain={() => void roomPlayAgain()}
                     onBackToLobby={() => {
-                      if (room.isDirect) {
+                      if (room.technicalVictory) {
+                        guardKeyRef.current = null;
+                        void leaveRoom();
+                      } else if (room.isDirect) {
                         if (outcome.status === 'ongoing') {
                           setConfirmLeave({
                             kind: 'room',

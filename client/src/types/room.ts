@@ -25,6 +25,7 @@ export interface RoomState {
   viewerId?: string;
   origin?: 'code' | 'invite';
   isDirect?: boolean;
+  technicalVictory?: boolean;
   directOpponentLeft?: boolean;
   directOpponentLeftName?: string;
   phase: RoomPhase;
