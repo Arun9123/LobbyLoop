@@ -9,8 +9,10 @@ import { RoomLobby } from './components/RoomLobby';
 import { Scoreboard } from './components/Scoreboard';
 import { SettingsPage, type AccentColor } from './components/SettingsPage';
 import { WalletModal } from './components/WalletModal';
+import { ConfirmDialog } from './components/shared/ConfirmDialog';
 import { HowToPlayModal } from './components/shared/HowToPlayModal';
 import { RubyIcon } from './components/shared/RubyIcon';
+import { Toast } from './components/shared/Toast';
 import { GAME_MODULES, getGameModule } from './games/registry';
 import { useSocketRoom } from './hooks/useSocketRoom';
 import type { GameModule, GameOutcome, PlayerCardDisplay } from './types/game';
@@ -195,8 +197,8 @@ export function App() {
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [walletOpen, setWalletOpen] = useState(false);
-  const [dailyBannerDismissed, setDailyBannerDismissed] = useState(false);
-  const [claimingDailyHome, setClaimingDailyHome] = useState(false);
+  const [dailyStreakToast, setDailyStreakToast] = useState<{ current: number; reward: number } | null>(null);
+  const [confirmLeaveDirect, setConfirmLeaveDirect] = useState(false);
   const [showGuestPrompt, setShowGuestPrompt] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     const saved = localStorage.getItem('lobbyloop_sound_enabled');
@@ -217,7 +219,16 @@ export function App() {
     status: connectionStatus,
     room,
     error: socketError,
+    presenceMap,
+    incomingInvite,
+    pendingInvite,
+    directNotice,
     clearError,
+    clearDirectNotice,
+    fetchPresence,
+    setActivity,
+    sendDirectInvite,
+    respondDirectInvite,
     createRoom,
     joinRoom,
     reconnectRoom,
@@ -227,7 +238,14 @@ export function App() {
     playAgain: roomPlayAgain,
     backToLobby: roomBackToLobby,
     leaveRoom,
-  } = useSocketRoom(player, sessionId);
+  } = useSocketRoom(player, sessionId, {
+    isSignedIn: Boolean(authUser),
+    onDirectMatched: () => {
+      setLocalSession(null);
+      setView('home');
+      window.history.pushState({}, '', '/');
+    },
+  });
 
   const didAutoJoinRef = useRef(false);
   const lastRecordedMatchRef = useRef<string>('');
@@ -244,7 +262,10 @@ export function App() {
     const token = oauthToken || localStorage.getItem(AUTH_TOKEN_KEY);
     if (!token) return;
 
-    fetch(`${SERVER_URL}/api/auth/me`, {
+    const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const tzQuery = localTz ? `?timeZone=${encodeURIComponent(localTz)}` : '';
+
+    fetch(`${SERVER_URL}/api/auth/me${tzQuery}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => res.json())
@@ -254,6 +275,9 @@ export function App() {
             localStorage.setItem(AUTH_TOKEN_KEY, data.token);
           }
           setAuthUser(data.user);
+          if (data.dailyStreakAwarded) {
+            setDailyStreakToast(data.dailyStreakAwarded);
+          }
           if (data.user.preferences) {
             setSoundEnabled(data.user.preferences.soundEnabled ?? true);
             setAccentColor((data.user.preferences.accentColor as AccentColor) || 'blue');
@@ -266,24 +290,6 @@ export function App() {
           };
           setPlayer(synced);
           savePlayer(synced);
-
-          // Sync browser timezone so daily streak resets at user's local midnight
-          const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-          if (localTz && data.user.timezone !== localTz) {
-            fetch(`${SERVER_URL}/api/auth/me`, {
-              method: 'PATCH',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({ timezone: localTz }),
-            })
-              .then((r) => r.json())
-              .then((d) => {
-                if (d.ok && d.user) setAuthUser(d.user);
-              })
-              .catch(() => {});
-          }
         } else {
           localStorage.removeItem(AUTH_TOKEN_KEY);
         }
@@ -310,6 +316,12 @@ export function App() {
       })
       .catch(() => {});
   }, [authUser?.id]);
+
+  // Sync solo / pass-and-play activity to live presence (and auto-cancel incoming invites)
+  useEffect(() => {
+    if (!authUser || room) return;
+    setActivity(Boolean(localSession), localSession?.gameId);
+  }, [authUser, room, localSession, setActivity]);
 
   // Sync URL with browser Back/Forward buttons
   useEffect(() => {
@@ -739,57 +751,6 @@ export function App() {
       />
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-7 space-y-5">
-        {authUser && !authUser.dailyStreak?.claimedToday && !dailyBannerDismissed && !room && !localSession && view === 'home' && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium">
-            <div className="flex items-center gap-2 min-w-0">
-              <Flame className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="truncate">
-                Daily Check-In ready!{' '}
-                <span className="text-amber-700 font-semibold">
-                  ({authUser.dailyStreak?.current ?? 0}d streak)
-                </span>
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={claimingDailyHome}
-                onClick={async () => {
-                  const token = localStorage.getItem(AUTH_TOKEN_KEY);
-                  if (!token) return;
-                  setClaimingDailyHome(true);
-                  try {
-                    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-                    const res = await fetch(`${SERVER_URL}/api/auth/daily-streak/claim`, {
-                      method: 'POST',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${token}`,
-                      },
-                      body: JSON.stringify({ timeZone }),
-                    });
-                    const d = await res.json();
-                    if (d.ok && d.user) setAuthUser(d.user);
-                  } finally {
-                    setClaimingDailyHome(false);
-                  }
-                }}
-                className="px-2.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold inline-flex items-center gap-1"
-              >
-                {claimingDailyHome ? '...' : 'Claim'}
-                <RubyIcon className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setDailyBannerDismissed(true)}
-                className="p-1 rounded-lg hover:bg-amber-100 text-amber-600"
-                aria-label="Dismiss"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
         {showGuestPrompt && !authUser && (
           <div className="rounded-2xl bg-accent-50 border border-accent-200 text-accent-900 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium">
             <span>
@@ -883,6 +844,10 @@ export function App() {
         ) : view === 'friends' ? (
           <FriendsPage
             isSignedIn={Boolean(authUser)}
+            presenceMap={presenceMap}
+            pendingInvite={pendingInvite}
+            onFetchPresence={fetchPresence}
+            onDirectPlay={sendDirectInvite}
             onBack={() => {
               setView('profile');
               window.history.pushState({}, '', '/profile');
@@ -944,10 +909,21 @@ export function App() {
                     )}
                     outcome={outcome}
                     roundNumber={room.roundNumber}
-                    subtitle={`Room ${room.code}`}
+                    subtitle={room.isDirect ? 'Direct Match' : `Room ${room.code}`}
+                    backLabel={room.isDirect ? 'Leave Match' : undefined}
                     hidePlayerCards={Boolean(roomGame.uiConfig?.hideScoreboardCards)}
                     onPlayAgain={() => void roomPlayAgain()}
-                    onBackToLobby={() => void roomBackToLobby()}
+                    onBackToLobby={() => {
+                      if (room.isDirect) {
+                        if (outcome.status === 'ongoing') {
+                          setConfirmLeaveDirect(true);
+                        } else {
+                          void leaveRoom();
+                        }
+                      } else {
+                        void roomBackToLobby();
+                      }
+                    }}
                     onOpenTutorial={
                       roomGame.tutorial?.length
                         ? () => setInGameTutorialOpen(true)
@@ -1204,6 +1180,90 @@ export function App() {
           onClose={() => setWalletOpen(false)}
         />
       )}
+      <ConfirmDialog
+        open={confirmLeaveDirect}
+        title="Leave match?"
+        description="The current match will end for both players."
+        confirmLabel="Leave Match"
+        cancelLabel="Keep Playing"
+        variant="danger"
+        onCancel={() => setConfirmLeaveDirect(false)}
+        onConfirm={() => {
+          setConfirmLeaveDirect(false);
+          void leaveRoom();
+        }}
+      />
+      <Toast
+        open={Boolean(dailyStreakToast)}
+        tone="amber"
+        autoDismissMs={6000}
+        onDismiss={() => setDailyStreakToast(null)}
+      >
+        {dailyStreakToast && (
+          <div className="flex items-center gap-2">
+            <Flame className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>
+              Day {dailyStreakToast.current} Streak!{' '}
+              <span className="font-bold text-rose-600 inline-flex items-center gap-0.5">
+                +{dailyStreakToast.reward}
+                <RubyIcon className="w-3.5 h-3.5" />
+              </span>{' '}
+              added to your wallet.
+            </span>
+          </div>
+        )}
+      </Toast>
+
+      <Toast
+        open={Boolean(directNotice) && !incomingInvite}
+        tone="dark"
+        autoDismissMs={5000}
+        onDismiss={clearDirectNotice}
+      >
+        {directNotice}
+      </Toast>
+
+      <Toast
+        open={Boolean(incomingInvite)}
+        tone="light"
+        primaryAction={
+          incomingInvite
+            ? {
+                label: 'Accept',
+                variant: 'emerald',
+                onClick: async () => {
+                  const res = await respondDirectInvite(incomingInvite.inviteId, true);
+                  if (res.ok) {
+                    setLocalSession(null);
+                    setView('home');
+                    window.history.pushState({}, '', '/');
+                  }
+                },
+              }
+            : undefined
+        }
+        secondaryAction={
+          incomingInvite
+            ? {
+                label: 'Decline',
+                variant: 'danger',
+                onClick: () => void respondDirectInvite(incomingInvite.inviteId, false),
+              }
+            : undefined
+        }
+      >
+        {incomingInvite && (
+          <span>
+            <span className="font-bold text-slate-900">
+              {incomingInvite.fromUser.displayName}
+            </span>{' '}
+            wants to play{' '}
+            <span className="font-bold text-slate-900">
+              {getGameModule(incomingInvite.gameId)?.name ?? incomingInvite.gameId}
+            </span>
+          </span>
+        )}
+      </Toast>
     </div>
   );
 }

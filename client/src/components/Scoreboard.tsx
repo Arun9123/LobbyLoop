@@ -12,6 +12,7 @@ interface ScoreboardProps {
   outcome: GameOutcome;
   roundNumber: number;
   subtitle?: string;
+  backLabel?: string;
   hidePlayerCards?: boolean;
   onPlayAgain: () => void;
   onBackToLobby: () => void;
@@ -28,6 +29,7 @@ export function Scoreboard({
   outcome,
   roundNumber,
   subtitle,
+  backLabel = 'Back to Lobby',
   hidePlayerCards = false,
   onPlayAgain,
   onBackToLobby,
@@ -47,7 +49,7 @@ export function Scoreboard({
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Lobby
+          {backLabel}
         </button>
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-slate-500">
