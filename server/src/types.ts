@@ -12,6 +12,7 @@ export interface RoomPlayer extends PlayerInfo {
   connected: boolean;
   ready: boolean;
   score: number;
+  disconnectDeadline?: number | null;
 }
 
 export type PublicRoomPlayer = Omit<RoomPlayer, 'sessionId' | 'socketId' | 'authUserId'>;
@@ -68,6 +69,7 @@ export interface RoomState {
   rematchVotes: string[];
   lastGameSwitch?: GameSwitchNotice;
   hostDisconnectDeadline?: number | null;
+  stateVersion?: number;
   startedAt?: number;
   createdAt: number;
   updatedAt: number;

@@ -29,6 +29,9 @@ interface InternalRoom {
   rematchVotes: string[];
   lastGameSwitch?: GameSwitchNotice;
   hostDisconnectDeadline: number | null;
+  kickedSessionIds: Set<string>;
+  kickedAuthUserIds: Set<string>;
+  stateVersion: number;
   startedAt?: number;
   matchSeq: number;
   recordedMatchSeq: number;
@@ -111,6 +114,7 @@ function toPublicPlayer(player: RoomPlayer): PublicRoomPlayer {
     connected: player.connected,
     ready: player.ready,
     score: player.score,
+    disconnectDeadline: player.disconnectDeadline ?? null,
   };
 }
 
@@ -140,6 +144,7 @@ function toRoomState(room: InternalRoom, viewerPlayerId?: string): RoomState {
     rematchVotes: [...room.rematchVotes],
     lastGameSwitch: room.lastGameSwitch,
     hostDisconnectDeadline: room.hostDisconnectDeadline,
+    stateVersion: room.stateVersion,
     startedAt: room.startedAt,
     createdAt: room.createdAt,
     updatedAt: room.updatedAt,
@@ -233,6 +238,7 @@ export class RoomManager {
 
   private touch(room: InternalRoom): void {
     room.updatedAt = Date.now();
+    room.stateVersion += 1;
     const anyConnected = room.players.some((p) => p.connected);
     room.allDisconnectedAt = anyConnected ? null : (room.allDisconnectedAt ?? Date.now());
   }
@@ -305,6 +311,9 @@ export class RoomManager {
       startingPlayerIndex: 0,
       rematchVotes: [],
       hostDisconnectDeadline: null,
+      kickedSessionIds: new Set(),
+      kickedAuthUserIds: new Set(),
+      stateVersion: 1,
       matchSeq: 0,
       recordedMatchSeq: 0,
       createdAt: now,
@@ -336,6 +345,7 @@ export class RoomManager {
       existing.socketId = socketId;
       existing.sessionId = sessionId;
       existing.connected = true;
+      existing.disconnectDeadline = null;
       existing.name = player.name;
       if (player.avatarId) existing.avatarId = player.avatarId;
       if (existing.id === room.hostId) {
@@ -357,6 +367,10 @@ export class RoomManager {
 
     if (room.phase !== 'lobby') {
       return { ok: false, error: 'Game is already in progress.' };
+    }
+
+    if (room.kickedSessionIds.has(sessionId) || (authUserId && room.kickedAuthUserIds.has(authUserId))) {
+      return { ok: false, error: 'You were removed from this room by the host.' };
     }
 
     if (room.players.length >= game.maxPlayers) {
@@ -402,6 +416,7 @@ export class RoomManager {
     existing.socketId = socketId;
     existing.sessionId = sessionId;
     existing.connected = true;
+    existing.disconnectDeadline = null;
     if (rawPlayer?.name) {
       existing.name = rawPlayer.name.trim().slice(0, 20) || existing.name;
     }
@@ -593,6 +608,7 @@ export class RoomManager {
     if (outcome.status === 'won') {
       room.phase = 'finished';
       room.rematchVotes = [];
+      for (const p of room.players) p.disconnectDeadline = null;
       const winner = room.players.find((p) => p.id === outcome.winnerId);
       if (winner) {
         winner.score += 1;
@@ -606,6 +622,7 @@ export class RoomManager {
     } else if (outcome.status === 'draw') {
       room.phase = 'finished';
       room.rematchVotes = [];
+      for (const p of room.players) p.disconnectDeadline = null;
       if (prevPhase === 'playing') {
         justFinished = true;
         matchDurationSeconds = room.startedAt
@@ -723,6 +740,7 @@ export class RoomManager {
     room.startedAt = undefined;
     for (const p of room.players) {
       p.ready = p.id === room.hostId;
+      p.disconnectDeadline = null;
     }
     this.touch(room);
 
@@ -801,6 +819,10 @@ export class RoomManager {
 
     room.players = room.players.filter((p) => p.id !== targetPlayerId);
     room.rematchVotes = room.rematchVotes.filter((id) => id !== targetPlayerId);
+    room.kickedSessionIds.add(target.sessionId);
+    if (!target.isGuest && target.authUserId) {
+      room.kickedAuthUserIds.add(target.authUserId);
+    }
     this.touch(room);
 
     return {
@@ -903,6 +925,7 @@ export class RoomManager {
         room.startedAt = undefined;
         for (const p of room.players) {
           p.ready = p.id === room.hostId;
+          p.disconnectDeadline = null;
         }
       }
     }
@@ -948,6 +971,9 @@ export class RoomManager {
           }
         }
         const playerDisconnectedInMatch = room.phase === 'playing';
+        player.disconnectDeadline = playerDisconnectedInMatch
+          ? Date.now() + PLAYER_DISCONNECT_TIMEOUT_MS
+          : null;
         this.touch(room);
         affected.push({
           code: room.code,

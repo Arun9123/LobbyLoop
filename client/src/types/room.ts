@@ -9,6 +9,7 @@ export interface RoomPlayer extends Player {
   connected: boolean;
   ready?: boolean;
   score: number;
+  disconnectDeadline?: number | null;
 }
 
 export interface GameSwitchNotice {
@@ -34,6 +35,7 @@ export interface RoomState {
   rematchVotes?: string[];
   lastGameSwitch?: GameSwitchNotice;
   hostDisconnectDeadline?: number | null;
+  stateVersion?: number;
   startedAt?: number;
   createdAt: number;
   updatedAt: number;

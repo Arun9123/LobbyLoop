@@ -123,8 +123,15 @@ export class PresenceManager {
     return map;
   }
 
-  createInvite(invite: Omit<DirectInvite, 'inviteId' | 'createdAt'>): DirectInvite {
+  createInvite(invite: Omit<DirectInvite, 'inviteId' | 'createdAt'>): { invite: DirectInvite; replacedIds: string[] } {
     this.cleanupExpiredInvites();
+    const replacedIds: string[] = [];
+    for (const [id, existing] of this.pendingInvites.entries()) {
+      if (existing.fromUserId === invite.fromUserId && existing.toUserId === invite.toUserId) {
+        this.pendingInvites.delete(id);
+        replacedIds.push(id);
+      }
+    }
     const inviteId = crypto.randomUUID();
     const full: DirectInvite = {
       ...invite,
@@ -132,7 +139,14 @@ export class PresenceManager {
       createdAt: Date.now(),
     };
     this.pendingInvites.set(inviteId, full);
-    return full;
+    return { invite: full, replacedIds };
+  }
+
+  cancelInviteBySender(inviteId: string, fromUserId: string): DirectInvite | null {
+    const inv = this.pendingInvites.get(inviteId);
+    if (!inv || inv.fromUserId !== fromUserId) return null;
+    this.pendingInvites.delete(inviteId);
+    return inv;
   }
 
   consumeInvite(inviteId: string): DirectInvite | null {

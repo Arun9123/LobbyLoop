@@ -164,7 +164,10 @@ async function broadcastPresenceToFriends(userId: string): Promise<void> {
   }
 }
 
-async function cancelPendingInvitesForBusyUser(userId: string): Promise<void> {
+async function cancelPendingInvitesForBusyUser(
+  userId: string,
+  reason: 'in_game' | 'offline' = 'in_game'
+): Promise<void> {
   const incomingCancelled = presenceManager.cancelInvitesForTarget(userId);
   const outgoingCancelled = presenceManager.cancelInvitesFromUser(userId);
 
@@ -182,7 +185,7 @@ async function cancelPendingInvitesForBusyUser(userId: string): Promise<void> {
       io.to(`user:${inv.fromUserId}`).emit('direct:invite-declined', {
         inviteId: inv.inviteId,
         byDisplayName: displayName,
-        reason: 'in_game',
+        reason,
       });
     }
   }
@@ -623,7 +626,7 @@ io.on('connection', (socket) => {
         ? await UserModel.findById(fromUserId).select('username displayName avatarId').lean()
         : null;
 
-      const invite = presenceManager.createInvite({
+      const { invite, replacedIds } = presenceManager.createInvite({
         fromUserId,
         fromUsername: fromUser?.username ?? player.name,
         fromDisplayName: fromUser?.displayName ?? player.name,
@@ -640,6 +643,10 @@ io.on('connection', (socket) => {
         gameId,
       });
 
+      if (replacedIds.length > 0) {
+        io.to(`user:${toUserId}`).emit('direct:invite-cancelled', { inviteIds: replacedIds });
+      }
+
       io.to(`user:${toUserId}`).emit('direct:invite-received', {
         inviteId: invite.inviteId,
         fromUser: {
@@ -652,6 +659,30 @@ io.on('connection', (socket) => {
       });
 
       safeAck(ack, { ok: true, inviteId: invite.inviteId });
+    })
+  );
+
+  socket.on(
+    'direct:cancel',
+    wrapSocketHandler('direct:cancel', (payload, ack) => {
+      const fromUserId = presenceManager.getUserIdBySocket(socket.id);
+      if (!fromUserId) {
+        safeAck(ack, { ok: false, error: 'Sign in required.' });
+        return;
+      }
+      const inviteId =
+        isRecord(payload) && isNonEmptyString(payload.inviteId, 100) ? payload.inviteId : null;
+      if (!inviteId) {
+        safeAck(ack, { ok: false, error: 'Invalid inviteId.' });
+        return;
+      }
+      const cancelled = presenceManager.cancelInviteBySender(inviteId, fromUserId);
+      if (cancelled) {
+        io.to(`user:${cancelled.toUserId}`).emit('direct:invite-cancelled', {
+          inviteIds: [cancelled.inviteId],
+        });
+      }
+      safeAck(ack, { ok: true });
     })
   );
 
@@ -681,6 +712,9 @@ io.on('connection', (socket) => {
         safeAck(ack, { ok: false, error: 'Invite expired or no longer valid.' });
         return;
       }
+
+      // Dismiss this invite on any other open tabs of the recipient
+      io.to(`user:${toUserId}`).emit('direct:invite-cancelled', { inviteIds: [invite.inviteId] });
 
       if (!accept) {
         io.to(`user:${invite.fromUserId}`).emit('direct:invite-declined', {
@@ -1128,7 +1162,7 @@ io.on('connection', (socket) => {
     const res = presenceManager.unregisterSocket(socket.id);
     if (res) {
       if (res.wentOffline) {
-        void cancelPendingInvitesForBusyUser(res.userId);
+        void cancelPendingInvitesForBusyUser(res.userId, 'offline');
         void broadcastPresenceToFriends(res.userId);
       } else if (res.wasInGame) {
         void broadcastPresenceToFriends(res.userId);
