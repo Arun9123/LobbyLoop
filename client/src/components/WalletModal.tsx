@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ShoppingBag, X } from 'lucide-react';
 import { RubyIcon } from './shared/RubyIcon';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from '../utils/serverUrl';
 
 interface TransactionRow {
   id: string;

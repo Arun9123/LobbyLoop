@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, Flame, Loader2, Users, X } from 'lucide-react';
+import { AnalyticsPage } from './components/AnalyticsPage';
 import { FriendsPage } from './components/FriendsPage';
 import { GameCard } from './components/GameCard';
 import { Header } from './components/Header';
 import { ModeSelector } from './components/ModeSelector';
+import { NavBar, type MainTab } from './components/NavBar';
+import { ProfileEditPage } from './components/ProfileEditPage';
 import { ProfilePage, type AuthUserProfile } from './components/ProfilePage';
+import { ReferralPage } from './components/ReferralPage';
 import { RoomLobby } from './components/RoomLobby';
 import { Scoreboard } from './components/Scoreboard';
 import { SettingsPage, type AccentColor } from './components/SettingsPage';
 import { WalletModal } from './components/WalletModal';
+import { CodeInput } from './components/shared/CodeInput';
 import { ConfirmDialog } from './components/shared/ConfirmDialog';
 import { HowToPlayModal } from './components/shared/HowToPlayModal';
 import { RubyIcon } from './components/shared/RubyIcon';
@@ -26,7 +31,7 @@ import {
 } from './utils/identity';
 import { playTapSound, playWinSound } from './utils/sound';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from './utils/serverUrl';
 const AUTH_TOKEN_KEY = 'lobbyloop_auth_token';
 
 interface LocalSession {
@@ -169,6 +174,9 @@ function buildPlayerCards(
 
 function parsePathRoute(pathname: string) {
   const parts = pathname.split('/').filter(Boolean);
+  if (parts[0] === 'profile' && parts[1] === 'edit') {
+    return { view: 'profile-edit' as const, gameId: null, roomCode: null, mode: null };
+  }
   if (parts[0] === 'profile') {
     return { view: 'profile' as const, gameId: null, roomCode: null, mode: null };
   }
@@ -177,6 +185,12 @@ function parsePathRoute(pathname: string) {
   }
   if (parts[0] === 'settings') {
     return { view: 'settings' as const, gameId: null, roomCode: null, mode: null };
+  }
+  if (parts[0] === 'referral') {
+    return { view: 'referral' as const, gameId: null, roomCode: null, mode: null };
+  }
+  if (parts[0] === 'analytics') {
+    return { view: 'analytics' as const, gameId: null, roomCode: null, mode: null };
   }
   if (parts[0] === 'room' && parts[1]) {
     return { view: 'home' as const, gameId: null, roomCode: parts[1].toUpperCase(), mode: null };
@@ -193,9 +207,10 @@ export function App() {
   const initialRoute = useMemo(() => parsePathRoute(window.location.pathname), []);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(initialRoute.gameId);
   const [modeFilter, setModeFilter] = useState<'all' | 'solo' | 'pass-and-play' | 'room'>('all');
-  const [view, setView] = useState<'home' | 'profile' | 'friends' | 'settings'>(initialRoute.view);
+  const [view, setView] = useState<'home' | 'profile' | 'profile-edit' | 'friends' | 'settings' | 'referral' | 'analytics'>(initialRoute.view);
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [walletOpen, setWalletOpen] = useState(false);
   const [dailyStreakToast, setDailyStreakToast] = useState<{ current: number; reward: number } | null>(null);
   const [confirmLeaveDirect, setConfirmLeaveDirect] = useState(false);
@@ -299,10 +314,11 @@ export function App() {
       });
   }, []);
 
-  // Fetch unread notifications count when signed in
+  // Fetch unread notifications & pending friend requests count when signed in
   useEffect(() => {
     if (!authUser) {
       setUnreadCount(0);
+      setPendingRequestsCount(0);
       return;
     }
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
@@ -313,6 +329,14 @@ export function App() {
       .then((r) => r.json())
       .then((d) => {
         if (d.ok) setUnreadCount(d.unreadCount ?? 0);
+      })
+      .catch(() => {});
+    fetch(`${SERVER_URL}/api/friends`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok) setPendingRequestsCount((d.incoming ?? []).length);
       })
       .catch(() => {});
   }, [authUser?.id]);
@@ -447,10 +471,6 @@ export function App() {
     window.history.pushState({}, '', '/profile');
   };
 
-  const handleOpenSettings = () => {
-    setView('settings');
-    window.history.pushState({}, '', '/settings');
-  };
 
   const handleSelectGame = (gameId: string) => {
     setSelectedGameId(gameId);
@@ -646,7 +666,7 @@ export function App() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ won, gameId: room.gameId, durationSeconds: 60 }),
+        body: JSON.stringify({ won, gameId: room.gameId, durationSeconds: 60, mode: 'multiplayer' }),
       })
         .then((r) => r.json())
         .then((d) => {
@@ -668,7 +688,7 @@ export function App() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ won, gameId: localSession.gameId, durationSeconds: 60 }),
+        body: JSON.stringify({ won, gameId: localSession.gameId, durationSeconds: 60, mode: 'local' }),
       })
         .then((r) => r.json())
         .then((d) => {
@@ -734,23 +754,57 @@ export function App() {
   return (
     <div className={`min-h-dvh flex flex-col text-slate-900 transition-colors duration-300 ${activeBgClass}`}>
       <Header
-        player={player}
         connectionStatus={connectionStatus}
         isSignedIn={Boolean(authUser)}
         rubyBalance={authUser?.wallet?.balance ?? 0}
         unreadCount={unreadCount}
         onLogoClick={handleLogoClick}
-        onOpenProfile={handleOpenProfile}
-        onOpenFriends={() => {
-          setView('friends');
-          window.history.pushState({}, '', '/friends');
-        }}
         onOpenWallet={() => setWalletOpen(true)}
-        onOpenSettings={handleOpenSettings}
         onUnreadCountChange={setUnreadCount}
+        onFriendsChanged={() => {
+          const token = localStorage.getItem(AUTH_TOKEN_KEY);
+          if (!token) return;
+          fetch(`${SERVER_URL}/api/friends`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+            .then((r) => r.json())
+            .then((d) => {
+              if (d.ok) setPendingRequestsCount((d.incoming ?? []).length);
+            })
+            .catch(() => {});
+        }}
       />
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-7 space-y-5">
+      <div className="flex-1 max-w-5xl w-full mx-auto flex">
+        {!room && !localSession && (
+          <NavBar
+            activeTab={
+              (view === 'friends'
+                ? 'friends'
+                : view === 'profile' ||
+                  view === 'profile-edit' ||
+                  view === 'settings' ||
+                  view === 'referral' ||
+                  view === 'analytics'
+                ? 'profile'
+                : 'home') as MainTab
+            }
+            player={player}
+            pendingRequestsCount={pendingRequestsCount}
+            onSelectTab={(tab) => {
+              if (tab === 'home') {
+                handleLogoClick();
+              } else if (tab === 'friends') {
+                setView('friends');
+                window.history.pushState({}, '', '/friends');
+              } else {
+                handleOpenProfile();
+              }
+            }}
+          />
+        )}
+
+      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-5 sm:py-7 pb-24 md:pb-8 space-y-5">
         {showGuestPrompt && !authUser && (
           <div className="rounded-2xl bg-accent-50 border border-accent-200 text-accent-900 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium">
             <span>
@@ -798,10 +852,6 @@ export function App() {
           <ProfilePage
             player={player}
             authUser={authUser}
-            onUpdateName={handleUpdateName}
-            onUpdateAvatar={handleUpdateAvatar}
-            onUserUpdated={setAuthUser}
-            onOpenWallet={() => setWalletOpen(true)}
             onAuthSuccess={(token, user) => {
               localStorage.setItem('lobbyloop_auth_token', token);
               setAuthUser(user);
@@ -814,31 +864,69 @@ export function App() {
               setPlayer(updated);
               savePlayer(updated);
             }}
+            onOpenEditProfile={() => {
+              setView('profile-edit');
+              window.history.pushState({}, '', '/profile/edit');
+            }}
+            onOpenSettings={() => {
+              setView('settings');
+              window.history.pushState({}, '', '/settings');
+            }}
+            onOpenReferral={() => {
+              setView('referral');
+              window.history.pushState({}, '', '/referral');
+            }}
+            onOpenAnalytics={() => {
+              setView('analytics');
+              window.history.pushState({}, '', '/analytics');
+            }}
+          />
+        ) : view === 'analytics' && authUser ? (
+          <AnalyticsPage
+            authUser={authUser}
+            onBack={() => {
+              setView('profile');
+              window.history.pushState({}, '', '/profile');
+            }}
+          />
+        ) : view === 'profile-edit' ? (
+          <ProfileEditPage
+            player={player}
+            onUpdateName={handleUpdateName}
+            onUpdateAvatar={handleUpdateAvatar}
+            onBack={() => {
+              setView('profile');
+              window.history.pushState({}, '', '/profile');
+            }}
+          />
+        ) : view === 'referral' && authUser ? (
+          <ReferralPage
+            authUser={authUser}
+            onUserUpdated={setAuthUser}
+            onBack={() => {
+              setView('profile');
+              window.history.pushState({}, '', '/profile');
+            }}
+          />
+        ) : view === 'settings' ? (
+          <SettingsPage
+            authUser={authUser}
+            soundEnabled={soundEnabled}
+            accentColor={accentColor}
+            onToggleSound={handleToggleSound}
+            onChangeAccent={handleChangeAccent}
             onLogout={() => {
               localStorage.removeItem(AUTH_TOKEN_KEY);
               localStorage.removeItem('lobbyloop_player_v1');
               setAuthUser(null);
               const freshGuest = getOrCreatePlayer();
               setPlayer(freshGuest);
-            }}
-            onOpenFriends={() => {
-              setView('friends');
-              window.history.pushState({}, '', '/friends');
+              setView('profile');
+              window.history.pushState({}, '', '/profile');
             }}
             onBack={() => {
-              setView('home');
-              window.history.pushState({}, '', '/');
-            }}
-          />
-        ) : view === 'settings' ? (
-          <SettingsPage
-            soundEnabled={soundEnabled}
-            accentColor={accentColor}
-            onToggleSound={handleToggleSound}
-            onChangeAccent={handleChangeAccent}
-            onBack={() => {
-              setView('home');
-              window.history.pushState({}, '', '/');
+              setView('profile');
+              window.history.pushState({}, '', '/profile');
             }}
           />
         ) : view === 'friends' ? (
@@ -848,10 +936,7 @@ export function App() {
             pendingInvite={pendingInvite}
             onFetchPresence={fetchPresence}
             onDirectPlay={sendDirectInvite}
-            onBack={() => {
-              setView('profile');
-              window.history.pushState({}, '', '/profile');
-            }}
+            onRequestsCountChange={setPendingRequestsCount}
             onOpenProfile={handleOpenProfile}
           />
         ) : room ? (
@@ -1067,14 +1152,14 @@ export function App() {
           </div>
         ) : (
           /* 4. Home Lobby View (/) */
-          <div className="space-y-6">
+          <div className="space-y-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                 Talk big. Play bigger.
               </h1>
             </div>
 
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 space-y-3">
+            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
@@ -1103,31 +1188,27 @@ export function App() {
                     void joinRoom(homeRoomCode.trim().toUpperCase());
                   }
                 }}
-                className="flex items-center gap-2"
+                className="flex flex-col min-[360px]:flex-row items-stretch min-[360px]:items-center gap-2"
               >
-                <input
-                  type="text"
-                  value={homeRoomCode}
-                  onChange={(e) =>
-                    setHomeRoomCode(
-                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
-                    )
-                  }
-                  placeholder="Enter 6-char room code"
-                  maxLength={6}
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono uppercase placeholder:normal-case placeholder:font-sans placeholder:tracking-normal tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
+                <div className="flex-1 min-w-0">
+                  <CodeInput
+                    value={homeRoomCode}
+                    onChange={setHomeRoomCode}
+                    accent="emerald"
+                    ariaLabel="Enter 6-character room code"
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={isConnecting || homeRoomCode.trim().length < 6}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+                  className="px-4 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold transition-colors shrink-0"
                 >
                   Join
                 </button>
               </form>
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -1172,6 +1253,7 @@ export function App() {
           </div>
         )}
       </main>
+      </div>
       {authUser && (
         <WalletModal
           open={walletOpen}

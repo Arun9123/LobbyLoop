@@ -4,7 +4,7 @@ import type { Player } from '../types/player';
 import type { RoomState } from '../types/room';
 import { getStoredActiveRoom, setStoredActiveRoom } from '../utils/identity';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from '../utils/serverUrl';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'waking' | 'connected' | 'reconnecting' | 'error';
 
