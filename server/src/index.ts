@@ -641,6 +641,46 @@ io.on('connection', (socket) => {
   );
 
   socket.on(
+    'room:kick',
+    (
+      payload: { code: string; sessionId: string; targetPlayerId: string },
+      ack?: AckCallback
+    ) => {
+      const code = payload.code.trim().toUpperCase();
+      const result = roomManager.kickPlayer(
+        code,
+        payload.sessionId,
+        payload.targetPlayerId
+      );
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+
+      ack?.({ ok: true });
+
+      const kickedSocket = io.sockets.sockets.get(result.kickedSocketId);
+      if (kickedSocket) {
+        kickedSocket.emit('room:kicked', {
+          code,
+          byName: result.hostName,
+        });
+        switchSocketToRoom(kickedSocket, null);
+        const kickedUid = presenceManager.getUserIdBySocket(kickedSocket.id);
+        if (kickedUid) {
+          presenceManager.setSocketInGame(kickedSocket.id, false);
+          void broadcastPresenceToFriends(kickedUid);
+        }
+      } else if (result.kickedAuthUserId) {
+        presenceManager.clearUserRoomActivity(result.kickedAuthUserId, code);
+        void broadcastPresenceToFriends(result.kickedAuthUserId);
+      }
+
+      emitRoomState(code);
+    }
+  );
+
+  socket.on(
     'room:leave',
     (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
       const code = payload.code.trim().toUpperCase();

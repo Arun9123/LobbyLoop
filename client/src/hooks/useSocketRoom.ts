@@ -198,6 +198,15 @@ export function useSocketRoom(
         onRoomEndedRef.current?.();
       });
 
+      socket.on('room:kicked', (payload: { code?: string; byName?: string }) => {
+        setRoom(null);
+        setStoredActiveRoom(null);
+        setDirectNotice(
+          `You were removed from the room${payload.byName ? ` by ${payload.byName}` : ''}.`
+        );
+        onRoomEndedRef.current?.();
+      });
+
       socketRef.current = socket;
     }
 
@@ -324,15 +333,28 @@ export function useSocketRoom(
     return emitAck('room:back-to-lobby', { code: room.code, sessionId });
   }, [emitAck, room, sessionId]);
 
-  const leaveRoom = useCallback(async () => {
-    if (room) {
-      await emitAck('room:leave', { code: room.code, sessionId });
-    }
-    setStoredActiveRoom(null);
-    setRoom(null);
-    setError(null);
-    onRoomEndedRef.current?.();
-  }, [emitAck, room, sessionId]);
+  const kickPlayer = useCallback(
+    async (targetPlayerId: string) => {
+      if (!room) return { ok: false, error: 'No active room.' };
+      return emitAck('room:kick', { code: room.code, sessionId, targetPlayerId });
+    },
+    [emitAck, room, sessionId]
+  );
+
+  const leaveRoom = useCallback(
+    async (opts?: { skipOnEnded?: boolean }) => {
+      if (room) {
+        await emitAck('room:leave', { code: room.code, sessionId });
+      }
+      setStoredActiveRoom(null);
+      setRoom(null);
+      setError(null);
+      if (!opts?.skipOnEnded) {
+        onRoomEndedRef.current?.();
+      }
+    },
+    [emitAck, room, sessionId]
+  );
 
   useEffect(() => {
     if (!options?.isSignedIn) {
@@ -433,6 +455,7 @@ export function useSocketRoom(
     sendMove,
     playAgain,
     backToLobby,
+    kickPlayer,
     leaveRoom,
   };
 }

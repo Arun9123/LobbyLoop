@@ -604,6 +604,54 @@ export class RoomManager {
     return { ok: true, room: toRoomState(room, player.id) };
   }
 
+  kickPlayer(
+    rawCode: string,
+    hostSessionId: string,
+    targetPlayerId: string
+  ):
+    | {
+        ok: true;
+        room: RoomState;
+        kickedSocketId: string;
+        kickedPlayerName: string;
+        kickedAuthUserId?: string;
+        hostName: string;
+      }
+    | { ok: false; error: string } {
+    const code = rawCode.trim().toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: 'Room not found.' };
+    }
+    if (room.phase !== 'lobby') {
+      return { ok: false, error: 'Players can only be removed in the lobby.' };
+    }
+    const requester = room.players.find((p) => p.sessionId === hostSessionId);
+    if (!requester || requester.id !== room.hostId) {
+      return { ok: false, error: 'Only the host can remove players.' };
+    }
+    const target = room.players.find((p) => p.id === targetPlayerId);
+    if (!target) {
+      return { ok: false, error: 'Player is not in this room.' };
+    }
+    if (target.id === room.hostId) {
+      return { ok: false, error: 'Host cannot remove themselves.' };
+    }
+
+    room.players = room.players.filter((p) => p.id !== targetPlayerId);
+    room.rematchVotes = room.rematchVotes.filter((id) => id !== targetPlayerId);
+    this.touch(room);
+
+    return {
+      ok: true,
+      room: toRoomState(room),
+      kickedSocketId: target.socketId,
+      kickedPlayerName: target.name,
+      kickedAuthUserId: !target.isGuest ? target.authUserId : undefined,
+      hostName: requester.name,
+    };
+  }
+
   leaveRoom(
     rawCode: string,
     sessionId: string

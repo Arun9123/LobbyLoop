@@ -5,10 +5,12 @@ import {
   Copy,
   HelpCircle,
   LogOut,
+  MoreVertical,
   Play,
   Search,
   ShieldCheck,
   Shuffle,
+  UserX,
   Wifi,
   WifiOff,
   X,
@@ -25,6 +27,7 @@ interface RoomLobbyProps {
   onStartGame: () => Promise<void>;
   onToggleReady: () => Promise<void>;
   onSwitchGame: (gameId: string) => Promise<void>;
+  onKickPlayer?: (playerId: string) => Promise<void>;
   onLeaveRoom: () => Promise<void>;
 }
 
@@ -34,6 +37,7 @@ export function RoomLobby({
   onStartGame,
   onToggleReady,
   onSwitchGame,
+  onKickPlayer,
   onLeaveRoom,
 }: RoomLobbyProps) {
   const [copied, setCopied] = useState(false);
@@ -43,6 +47,8 @@ export function RoomLobby({
   const [search, setSearch] = useState('');
   const [pendingSwitchGameId, setPendingSwitchGameId] = useState<string | null>(null);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [openMenuPlayerId, setOpenMenuPlayerId] = useState<string | null>(null);
+  const [pendingKickPlayer, setPendingKickPlayer] = useState<{ id: string; name: string } | null>(null);
   const [gameSwitchBanner, setGameSwitchBanner] = useState<string | null>(null);
   const [hostTransferSec, setHostTransferSec] = useState<number | null>(null);
   const lastSwitchAtRef = useRef<number | undefined>(room.lastGameSwitch?.at);
@@ -71,6 +77,21 @@ export function RoomLobby({
     const t = window.setTimeout(() => setGameSwitchBanner(null), 5000);
     return () => window.clearTimeout(t);
   }, [room.lastGameSwitch, isHost]);
+
+  // Close player action menu on outside click or Escape
+  useEffect(() => {
+    if (!openMenuPlayerId) return;
+    const onPointerDown = () => setOpenMenuPlayerId(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuPlayerId(null);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenuPlayerId]);
 
   // Countdown while host is disconnected
   useEffect(() => {
@@ -342,6 +363,38 @@ export function RoomLobby({
                       {p.ready ? 'Ready' : 'Not ready'}
                     </span>
                   )}
+                  {isHost && !pIsHost && onKickPlayer && (
+                    <div
+                      className="relative"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        aria-label={`More options for ${p.name}`}
+                        onClick={() =>
+                          setOpenMenuPlayerId((prev) => (prev === p.id ? null : p.id))
+                        }
+                        className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                      {openMenuPlayerId === p.id && (
+                        <div className="absolute right-0 top-full mt-1 z-30 min-w-[150px] rounded-xl bg-white border border-slate-200 shadow-lg py-1 animate-pop-in">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuPlayerId(null);
+                              setPendingKickPlayer({ id: p.id, name: p.name });
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 inline-flex items-center gap-2 transition-colors"
+                          >
+                            <UserX className="w-3.5 h-3.5" />
+                            Remove player
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -506,6 +559,23 @@ export function RoomLobby({
         onConfirm={() => {
           setConfirmLeaveOpen(false);
           void onLeaveRoom();
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingKickPlayer)}
+        title={`Remove ${pendingKickPlayer?.name ?? 'player'}?`}
+        description="They will be removed from this room lobby."
+        confirmLabel="Remove"
+        cancelLabel="Cancel"
+        variant="danger"
+        onCancel={() => setPendingKickPlayer(null)}
+        onConfirm={() => {
+          const target = pendingKickPlayer;
+          setPendingKickPlayer(null);
+          if (target && onKickPlayer) {
+            void onKickPlayer(target.id);
+          }
         }}
       />
 
