@@ -137,6 +137,7 @@
 
 /* Explicit accent utility rules inside utilities layer so HMR & Tailwind order both work */
 @layer utilities {
+  .font-brand { font-family: 'Outfit', ui-sans-serif, system-ui, -apple-system, sans-serif; }
   .bg-accent-50 { background-color: var(--accent-50); }
   .bg-accent-50\/70 { background-color: rgb(var(--accent-50-rgb) / 0.7); }
   .bg-accent-100 { background-color: var(--accent-100); }

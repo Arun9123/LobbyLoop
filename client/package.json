@@ -11,6 +11,7 @@
     "test": "node --experimental-strip-types --test src/games/**/*.test.ts"
   },
   "dependencies": {
+    "@fontsource/outfit": "^5.3.1",
     "@rollup/wasm-node": "^4.69.3",
     "@simplewebauthn/browser": "^14.0.0",
     "lucide-react": "^0.468.0",
