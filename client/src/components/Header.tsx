@@ -145,6 +145,29 @@ export function Header({
     }
   };
 
+  const formatNotificationTime = (iso: string) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const now = new Date();
+    const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    if (d.toDateString() === now.toDateString()) return time;
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (d.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`;
+    return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+  };
+
+  const handleClearAllNotifications = async () => {
+    const token = localStorage.getItem('lobbyloop_auth_token');
+    if (!token) return;
+    setNotifications([]);
+    onUnreadCountChange?.(0);
+    await fetch(`${SERVER_URL}/api/notifications`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => {});
+  };
+
   const showWakeBanner =
     connectionStatus === 'waking' ||
     connectionStatus === 'connecting' ||
@@ -152,18 +175,19 @@ export function Header({
 
   const inboxList = (
     <>
-      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-slate-900">Inbox</span>
-        <button
-          type="button"
-          onClick={() => setInboxOpen(false)}
-          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 md:hidden"
-          aria-label="Close inbox"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        {notifications.length > 0 && (
+          <button
+            type="button"
+            onClick={() => void handleClearAllNotifications()}
+            className="text-xs font-semibold text-rose-600 hover:text-rose-700 px-1.5 py-0.5 rounded-md hover:bg-rose-50 transition-colors"
+          >
+            Clear all
+          </button>
+        )}
       </div>
-      <div className="max-h-[60dvh] md:max-h-80 overflow-y-auto divide-y divide-slate-100">
+      <div className="max-h-[60dvh] md:max-h-80 overflow-y-auto overflow-x-hidden divide-y divide-slate-100">
         {loadingInbox ? (
           <div className="p-4 text-center text-xs text-slate-400">Loading...</div>
         ) : notifications.length === 0 ? (
@@ -228,14 +252,19 @@ export function Header({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="text-xs font-bold text-slate-900">{n.title}</div>
-                <button
-                  type="button"
-                  onClick={() => void handleDismissNotification(n.id)}
-                  className="text-slate-400 hover:text-slate-600 p-1 -mr-1"
-                  aria-label="Dismiss"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                    {formatNotificationTime(n.createdAt)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleDismissNotification(n.id)}
+                    className="hidden md:inline-flex text-slate-400 hover:text-slate-600 p-1 -mr-1"
+                    aria-label="Dismiss"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <p className="text-[11px] text-slate-600 leading-snug">{n.body}</p>
               {n.type === 'friend_request' && n.actionData?.friendshipId && (

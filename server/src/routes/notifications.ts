@@ -74,6 +74,18 @@ router.post('/read', async (req: Request, res: Response) => {
   res.json({ ok: true, unreadCount });
 });
 
+// Clear all notifications
+router.delete('/', async (req: Request, res: Response) => {
+  const userId = getAuthUserId(req);
+  if (!userId) {
+    res.status(401).json({ ok: false, error: 'Unauthorized.' });
+    return;
+  }
+
+  await NotificationModel.deleteMany({ userId });
+  res.json({ ok: true, unreadCount: 0 });
+});
+
 // Dismiss a notification
 router.delete('/:id', async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
