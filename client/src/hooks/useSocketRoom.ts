@@ -29,6 +29,7 @@ export interface IncomingDirectInvite {
 interface AckResponse<T = RoomState> {
   ok: boolean;
   room?: T;
+  started?: boolean;
   error?: string;
   presence?: Record<string, FriendPresence>;
   inviteId?: string;
@@ -40,18 +41,27 @@ export function useSocketRoom(
   options?: {
     isSignedIn?: boolean;
     onDirectMatched?: (room: RoomState) => void;
+    onRoomEnded?: () => void;
     onFriendsUpdated?: () => void;
     onNotificationsUpdated?: () => void;
+    onProfileUpdated?: () => void;
   }
 ) {
   const socketRef = useRef<Socket | null>(null);
   const wakeTimerRef = useRef<number | null>(null);
+  const playerRef = useRef<Player>(player);
+  playerRef.current = player;
+
   const onDirectMatchedRef = useRef(options?.onDirectMatched);
   onDirectMatchedRef.current = options?.onDirectMatched;
+  const onRoomEndedRef = useRef(options?.onRoomEnded);
+  onRoomEndedRef.current = options?.onRoomEnded;
   const onFriendsUpdatedRef = useRef(options?.onFriendsUpdated);
   onFriendsUpdatedRef.current = options?.onFriendsUpdated;
   const onNotificationsUpdatedRef = useRef(options?.onNotificationsUpdated);
   onNotificationsUpdatedRef.current = options?.onNotificationsUpdated;
+  const onProfileUpdatedRef = useRef(options?.onProfileUpdated);
+  onProfileUpdatedRef.current = options?.onProfileUpdated;
 
   const [status, setStatus] = useState<ConnectionStatus>('idle');
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -100,12 +110,14 @@ export function useSocketRoom(
         if (activeCode) {
           socket.emit(
             'room:reconnect',
-            { code: activeCode, sessionId, player },
+            { code: activeCode, sessionId, player: playerRef.current },
             (res: AckResponse) => {
               if (res.ok && res.room) {
                 setRoom(res.room);
               } else {
                 setStoredActiveRoom(null);
+                setRoom(null);
+                onRoomEndedRef.current?.();
               }
             }
           );
@@ -175,10 +187,15 @@ export function useSocketRoom(
         onNotificationsUpdatedRef.current?.();
       });
 
+      socket.on('profile:updated', () => {
+        onProfileUpdatedRef.current?.();
+      });
+
       socket.on('direct:ended', (payload: { byDisplayName?: string }) => {
         setRoom(null);
         setStoredActiveRoom(null);
         setDirectNotice(`${payload.byDisplayName || 'Your friend'} left the match.`);
+        onRoomEndedRef.current?.();
       });
 
       socketRef.current = socket;
@@ -200,7 +217,7 @@ export function useSocketRoom(
         resolve(socket);
       });
     });
-  }, [clearWakeTimer, player, sessionId]);
+  }, [clearWakeTimer, sessionId]);
 
   useEffect(() => {
     return () => {
@@ -235,39 +252,46 @@ export function useSocketRoom(
 
   const createRoom = useCallback(
     async (gameId: string) => {
-      const res = await emitAck('room:create', { gameId, player, sessionId });
+      const res = await emitAck('room:create', { gameId, player: playerRef.current, sessionId });
       if (res.ok && res.room) {
         setRoom(res.room);
         setStoredActiveRoom(res.room.code);
       }
       return res;
     },
-    [emitAck, player, sessionId]
+    [emitAck, sessionId]
   );
 
   const joinRoom = useCallback(
     async (code: string) => {
-      const res = await emitAck('room:join', { code, player, sessionId });
+      const res = await emitAck('room:join', { code, player: playerRef.current, sessionId });
       if (res.ok && res.room) {
         setRoom(res.room);
         setStoredActiveRoom(res.room.code);
       }
       return res;
     },
-    [emitAck, player, sessionId]
+    [emitAck, sessionId]
   );
 
   const reconnectRoom = useCallback(
     async (code: string) => {
-      const res = await emitAck('room:reconnect', { code, sessionId, player });
+      const res = await emitAck('room:reconnect', { code, sessionId, player: playerRef.current });
       if (res.ok && res.room) {
         setRoom(res.room);
         setStoredActiveRoom(res.room.code);
+      } else {
+        setStoredActiveRoom(null);
       }
       return res;
     },
-    [emitAck, player, sessionId]
+    [emitAck, sessionId]
   );
+
+  const toggleReady = useCallback(async () => {
+    if (!room) return { ok: false, error: 'No active room.' };
+    return emitAck('room:ready', { code: room.code, sessionId });
+  }, [emitAck, room, sessionId]);
 
   const switchGame = useCallback(
     async (gameId: string) => {
@@ -307,6 +331,7 @@ export function useSocketRoom(
     setStoredActiveRoom(null);
     setRoom(null);
     setError(null);
+    onRoomEndedRef.current?.();
   }, [emitAck, room, sessionId]);
 
   useEffect(() => {
@@ -352,18 +377,18 @@ export function useSocketRoom(
 
   const sendDirectInvite = useCallback(
     async (toUserId: string, gameId: string) => {
-      const res = await emitAck('direct:invite', { toUserId, gameId, player, sessionId });
+      const res = await emitAck('direct:invite', { toUserId, gameId, player: playerRef.current, sessionId });
       if (res.ok) {
         setPendingInvite({ toUserId, gameId });
       }
       return res;
     },
-    [emitAck, player, sessionId]
+    [emitAck, sessionId]
   );
 
   const respondDirectInvite = useCallback(
     async (inviteId: string, accept: boolean) => {
-      const res = await emitAck('direct:respond', { inviteId, accept, player, sessionId });
+      const res = await emitAck('direct:respond', { inviteId, accept, player: playerRef.current, sessionId });
       setIncomingInvite(null);
       if (accept && res.ok && res.room) {
         setRoom(res.room);
@@ -371,7 +396,7 @@ export function useSocketRoom(
       }
       return res;
     },
-    [emitAck, player, sessionId]
+    [emitAck, sessionId]
   );
 
   const setActivity = useCallback((inGame: boolean, gameId?: string) => {
@@ -402,6 +427,7 @@ export function useSocketRoom(
     createRoom,
     joinRoom,
     reconnectRoom,
+    toggleReady,
     switchGame,
     startGame,
     sendMove,

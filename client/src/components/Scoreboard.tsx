@@ -14,6 +14,11 @@ interface ScoreboardProps {
   subtitle?: string;
   backLabel?: string;
   hidePlayerCards?: boolean;
+  rematchVotes?: string[];
+  rematchNeeded?: number;
+  hasVotedRematch?: boolean;
+  opponentLeft?: boolean;
+  opponentLeftName?: string;
   onPlayAgain: () => void;
   onBackToLobby: () => void;
   onOpenTutorial?: () => void;
@@ -31,6 +36,11 @@ export function Scoreboard({
   subtitle,
   backLabel = 'Back to Lobby',
   hidePlayerCards = false,
+  rematchVotes,
+  rematchNeeded,
+  hasVotedRematch = false,
+  opponentLeft = false,
+  opponentLeftName,
   onPlayAgain,
   onBackToLobby,
   onOpenTutorial,
@@ -176,19 +186,42 @@ export function Scoreboard({
                     : "It's a draw!"}
                 </div>
                 <div className="text-[11px] text-slate-300">
-                  Ready for round {roundNumber + 1}?
+                  {opponentLeft
+                    ? `${opponentLeftName ?? 'Opponent'} left the match.`
+                    : rematchVotes && rematchVotes.length > 0 && rematchNeeded
+                    ? `Rematch votes: ${rematchVotes.length}/${rematchNeeded}`
+                    : `Ready for round ${roundNumber + 1}?`}
                 </div>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onPlayAgain}
-              className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Play Again
-            </button>
+            {opponentLeft ? (
+              <button
+                type="button"
+                onClick={onBackToLobby}
+                className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                Leave
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onPlayAgain}
+                className={[
+                  'px-3.5 py-2 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors',
+                  hasVotedRematch
+                    ? 'bg-emerald-600 hover:bg-emerald-500'
+                    : 'bg-accent-600 hover:bg-accent-500',
+                ].join(' ')}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {hasVotedRematch
+                  ? `Waiting (${rematchVotes?.length ?? 1}/${rematchNeeded ?? 2})`
+                  : rematchVotes && rematchVotes.length > 0 && rematchNeeded
+                  ? `Accept Rematch (${rematchVotes.length}/${rematchNeeded})`
+                  : 'Play Again'}
+              </button>
+            )}
           </div>
         </div>
       )}
