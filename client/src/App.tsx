@@ -303,6 +303,10 @@ export function App() {
     description: string;
     confirmLabel: string;
     cancelLabel?: string;
+    variant?: 'primary' | 'danger';
+    secondaryLabel?: string;
+    secondaryVariant?: 'primary' | 'danger';
+    secondaryAction?: 'leave-room';
   } | null>(null);
   const guardKeyRef = useRef<string | null>(null);
   const skipNextPopStateGuardRef = useRef(false);
@@ -358,6 +362,7 @@ export function App() {
     playAgain: roomPlayAgain,
     backToLobby: roomBackToLobby,
     kickPlayer,
+    closeRoom,
     leaveRoom,
   } = useSocketRoom(player, sessionId, {
     isSignedIn: Boolean(authUser),
@@ -409,6 +414,14 @@ export function App() {
         .catch(() => {});
     },
   });
+
+  // Determine our player id inside a live room (handles multi-tab same browser & post-login)
+  const myRoomPlayerId = room
+    ? room.players.find((p) => p.id === `${player.id}-${sessionId.slice(0, 4)}`)?.id ??
+      room.players.find((p) => p.id === player.id)?.id ??
+      (authUser ? room.players.find((p) => !p.isGuest && p.id === authUser.id)?.id : undefined) ??
+      player.id
+    : player.id;
 
   const didAutoJoinRef = useRef(false);
   const lastRecordedMatchRef = useRef<string>('');
@@ -573,6 +586,7 @@ export function App() {
 
       // Guard accidental Back button/swipe out of an active room
       if (room) {
+        const isHost = room.hostId === myRoomPlayerId;
         setConfirmLeave({
           kind: 'room',
           mode: 'leave-room',
@@ -582,10 +596,13 @@ export function App() {
             room.isDirect && room.phase === 'playing'
               ? 'The current match will end for both players.'
               : room.phase === 'playing'
-              ? 'You will leave the active match and return to the previous page.'
+              ? isHost
+                ? 'Leaving ends the current match for everyone and transfers host to another player.'
+                : 'Leaving ends the current match for everyone and returns them to the lobby.'
               : 'Are you sure you want to leave this room?',
           confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
           cancelLabel: 'Stay',
+          variant: 'danger',
         });
         return;
       }
@@ -616,7 +633,7 @@ export function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [room, localSession, joinRoom]);
+  }, [room, localSession, joinRoom, myRoomPlayerId]);
 
   // Auto-join from /room/K7M2P9 or reconnect to active room in sessionStorage
   useEffect(() => {
@@ -1048,6 +1065,7 @@ export function App() {
       | { type: 'game-detail'; gameId: string }
   ) => {
     if (room) {
+      const isHost = room.hostId === myRoomPlayerId;
       setConfirmLeave({
         kind: 'room',
         mode: 'leave-room',
@@ -1057,10 +1075,13 @@ export function App() {
           room.isDirect && room.phase === 'playing'
             ? 'Leaving will end the current match for both players.'
             : room.phase === 'playing'
-            ? 'Leaving will remove you from the active game.'
+            ? isHost
+              ? 'Leaving ends the current match for everyone and transfers host to another player.'
+              : 'Leaving ends the current match for everyone and returns them to the lobby.'
             : 'Are you sure you want to leave this room?',
         confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
         cancelLabel: 'Stay',
+        variant: 'danger',
       });
       return;
     }
@@ -1133,14 +1154,6 @@ export function App() {
   const selectedGame = selectedGameId ? getGameModule(selectedGameId) : undefined;
   const isConnecting =
     connectionStatus === 'connecting' || connectionStatus === 'waking';
-
-  // Determine our player id inside a live room (handles multi-tab same browser & post-login)
-  const myRoomPlayerId = room
-    ? room.players.find((p) => p.id === `${player.id}-${sessionId.slice(0, 4)}`)?.id ??
-      room.players.find((p) => p.id === player.id)?.id ??
-      (authUser ? room.players.find((p) => !p.isGuest && p.id === authUser.id)?.id : undefined) ??
-      player.id
-    : player.id;
 
   const activeBgClass = room
     ? room.phase === 'playing' && displayActiveState
@@ -1358,6 +1371,10 @@ export function App() {
               onKickPlayer={async (targetPlayerId) => {
                 await kickPlayer(targetPlayerId);
               }}
+              onCloseRoom={async () => {
+                guardKeyRef.current = null;
+                await closeRoom();
+              }}
               onLeaveRoom={async () => {
                 guardKeyRef.current = null;
                 await leaveRoom();
@@ -1411,8 +1428,12 @@ export function App() {
                     roundNumber={room.roundNumber}
                     subtitle={room.isDirect ? 'Direct Match' : `Room ${room.code}`}
                     backLabel={
-                      room.isDirect || (outcome.status === 'ongoing' && room.hostId !== myRoomPlayerId)
-                        ? 'Leave Match'
+                      room.isDirect || room.hostId !== myRoomPlayerId
+                        ? room.isDirect || outcome.status === 'ongoing'
+                          ? 'Leave Match'
+                          : 'Leave Room'
+                        : outcome.status === 'ongoing'
+                        ? 'End Match'
                         : undefined
                     }
                     hidePlayerCards={Boolean(roomGame.uiConfig?.hideScoreboardCards)}
@@ -1444,15 +1465,27 @@ export function App() {
                           kind: 'room',
                           mode: isRoomHost ? 'back-to-lobby' : 'leave-room',
                           destination: isRoomHost ? { type: 'lobby' } : { type: 'home' },
-                          title: isRoomHost ? 'Return everyone to lobby?' : 'Leave match?',
+                          title: isRoomHost ? 'End match?' : 'Leave match?',
                           description: isRoomHost
-                            ? 'This will end the current match and return everyone in the room to the lobby.'
-                            : 'Only the host can return everyone to the lobby mid-match. Leave this room instead?',
-                          confirmLabel: isRoomHost ? 'Back to Lobby' : 'Leave Room',
+                            ? 'This will end the current match and return everyone to the lobby.'
+                            : 'Leaving ends the current match and returns everyone else to the lobby.',
+                          confirmLabel: isRoomHost ? 'End Match' : 'Leave Room',
                           cancelLabel: 'Stay',
+                          variant: isRoomHost ? 'primary' : 'danger',
                         });
-                      } else {
+                      } else if (room.hostId === myRoomPlayerId) {
                         void roomBackToLobby();
+                      } else {
+                        setConfirmLeave({
+                          kind: 'room',
+                          mode: 'leave-room',
+                          destination: { type: 'home' },
+                          title: 'Leave room?',
+                          description: 'You will leave the room while others stay on the scoreboard.',
+                          confirmLabel: 'Leave Room',
+                          cancelLabel: 'Stay',
+                          variant: 'danger',
+                        });
                       }
                     }}
                     onOpenTutorial={
@@ -1719,7 +1752,19 @@ export function App() {
         description={confirmLeave?.description}
         confirmLabel={confirmLeave?.confirmLabel ?? 'Leave'}
         cancelLabel={confirmLeave?.cancelLabel ?? 'Stay'}
-        variant="danger"
+        variant={confirmLeave?.variant ?? 'danger'}
+        secondaryLabel={confirmLeave?.secondaryLabel}
+        secondaryVariant={confirmLeave?.secondaryVariant}
+        onSecondary={
+          confirmLeave?.secondaryAction === 'leave-room'
+            ? () => {
+                setConfirmLeave(null);
+                guardKeyRef.current = null;
+                void leaveRoom({ skipOnEnded: true });
+                performDestinationNavigation({ type: 'home' });
+              }
+            : undefined
+        }
         onCancel={() => {
           const action = confirmLeave;
           setConfirmLeave(null);

@@ -26,6 +26,7 @@ interface RoomLobbyProps {
   onToggleReady: () => Promise<void>;
   onSwitchGame: (gameId: string) => Promise<void>;
   onKickPlayer?: (playerId: string) => Promise<void>;
+  onCloseRoom?: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
 }
 
@@ -36,6 +37,7 @@ export function RoomLobby({
   onToggleReady,
   onSwitchGame,
   onKickPlayer,
+  onCloseRoom,
   onLeaveRoom,
 }: RoomLobbyProps) {
   const [copied, setCopied] = useState(false);
@@ -468,12 +470,22 @@ export function RoomLobby({
         title="Leave room?"
         description={
           isHost
-            ? 'You are the host. Leaving will transfer host to another player.'
+            ? 'Leaving transfers host to another player. Closing the room ends it for everyone.'
             : 'Are you sure you want to leave this room?'
         }
         confirmLabel="Leave Room"
         cancelLabel="Stay"
         variant="danger"
+        secondaryLabel={isHost && onCloseRoom && room.players.length > 1 ? 'Close Room for Everyone' : undefined}
+        secondaryVariant="danger"
+        onSecondary={
+          isHost && onCloseRoom && room.players.length > 1
+            ? () => {
+                setConfirmLeaveOpen(false);
+                void onCloseRoom();
+              }
+            : undefined
+        }
         onCancel={() => setConfirmLeaveOpen(false)}
         onConfirm={() => {
           setConfirmLeaveOpen(false);
