@@ -310,6 +310,11 @@ export function App() {
   const [friendsRefreshKey, setFriendsRefreshKey] = useState(0);
   const [walletOpen, setWalletOpen] = useState(false);
   const [dailyStreakToast, setDailyStreakToast] = useState<{ current: number; reward: number } | null>(null);
+  const [pendingInviteAccept, setPendingInviteAccept] = useState<{
+    inviteId: string;
+    fromName: string;
+    roomCode: string;
+  } | null>(null);
   const [confirmLeave, setConfirmLeave] = useState<{
     kind: 'room' | 'local';
     mode?: 'leave-room' | 'back-to-lobby';
@@ -397,7 +402,10 @@ export function App() {
         window.history.replaceState({}, '', '/');
       }
     },
-    onProfileUpdated: () => {
+    onProfileUpdated: (payload) => {
+      if (payload?.dailyStreakAwarded) {
+        setDailyStreakToast(payload.dailyStreakAwarded);
+      }
       const token = localStorage.getItem(AUTH_TOKEN_KEY);
       if (!token) return;
       fetch(`${SERVER_URL}/api/auth/me`, {
@@ -1154,11 +1162,18 @@ export function App() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ won, gameId: localSession.gameId, durationSeconds: 60, mode: 'local' }),
+        body: JSON.stringify({
+          won,
+          gameId: localSession.gameId,
+          durationSeconds: 60,
+          mode: 'local',
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
       })
         .then((r) => r.json())
         .then((d) => {
           if (d.ok && d.user) setAuthUser(d.user);
+          if (d.ok && d.dailyStreakAwarded) setDailyStreakToast(d.dailyStreakAwarded);
         })
         .catch(() => {});
     }
@@ -2023,7 +2038,12 @@ export function App() {
                 label: 'Accept',
                 variant: 'emerald',
                 onClick: async () => {
-                  if (room && !window.confirm(`Leave room ${room.code} and start a direct match?`)) {
+                  if (room) {
+                    setPendingInviteAccept({
+                      inviteId: incomingInvite.inviteId,
+                      fromName: incomingInvite.fromUser.displayName,
+                      roomCode: room.code,
+                    });
                     return;
                   }
                   const res = await respondDirectInvite(incomingInvite.inviteId, true);
@@ -2057,6 +2077,29 @@ export function App() {
           </span>
         )}
       </Toast>
+      <ConfirmDialog
+        open={Boolean(pendingInviteAccept)}
+        title="Leave current room?"
+        description={
+          pendingInviteAccept
+            ? `You'll leave room ${pendingInviteAccept.roomCode} to play with ${pendingInviteAccept.fromName}.`
+            : undefined
+        }
+        confirmLabel="Switch Match"
+        cancelLabel="Stay"
+        variant="primary"
+        onCancel={() => setPendingInviteAccept(null)}
+        onConfirm={async () => {
+          const target = pendingInviteAccept;
+          setPendingInviteAccept(null);
+          if (!target) return;
+          const res = await respondDirectInvite(target.inviteId, true);
+          if (res.ok) {
+            setLocalSession(null);
+            setView('home');
+          }
+        }}
+      />
       <GamePickerModal
         open={createRoomPickerOpen}
         title="Create a Room"

@@ -358,7 +358,7 @@ export function DailyStreakModal({
       </div>
 
       <p className="text-[11px] text-slate-500 leading-relaxed">
-        Your streak resets at 12:00 AM local time and is claimed automatically when you open LobbyLoop.
+        Resets at 12:00 AM local time. Play at least 1 game a day to keep your streak alive.
       </p>
     </Dialog>
   );

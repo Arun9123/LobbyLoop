@@ -22,6 +22,7 @@ import {
   ECONOMY_REWARDS,
   awardBadgesAndNotify,
   awardMatchXp,
+  claimDailyStreak,
   creditRubies,
   setEconomyIO,
 } from './services/economy.js';
@@ -498,10 +499,15 @@ async function recordMultiplayerMatchResults(
         mode: 'multiplayer',
       });
       awardMatchXp(user, won, 'multiplayer');
+      const streakResult = await claimDailyStreak(user, user.timezone);
       await awardBadgesAndNotify(user);
       await user.save();
 
-      io.to(m.socketId).emit('profile:updated');
+      io.to(m.socketId).emit('profile:updated', {
+        dailyStreakAwarded: streakResult.alreadyClaimed
+          ? null
+          : { current: streakResult.current, reward: streakResult.reward },
+      });
     } catch {
       // Non-fatal stats recording failure
     }

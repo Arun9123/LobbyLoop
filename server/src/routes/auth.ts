@@ -231,7 +231,10 @@ router.post('/passkey/register-verify', async (req: Request, res: Response) => {
     await user.save();
 
     const requestedTz = typeof req.body?.timeZone === 'string' ? req.body.timeZone : undefined;
-    await claimDailyStreak(user, requestedTz);
+    if (requestedTz) {
+      user.timezone = resolveValidTimeZone(requestedTz);
+      await user.save();
+    }
 
     if (referralInput) {
       await applyReferralReward(user, referralInput);
@@ -334,15 +337,19 @@ router.get('/me', async (req: Request, res: Response) => {
   }
 
   const requestedTz = typeof req.query.timeZone === 'string' ? req.query.timeZone : undefined;
-  const streakResult = await claimDailyStreak(user, requestedTz);
+  if (requestedTz) {
+    const resolved = resolveValidTimeZone(requestedTz);
+    if (user.timezone !== resolved) {
+      user.timezone = resolved;
+      await user.save();
+    }
+  }
 
   res.json({
     ok: true,
     token: signToken(user),
     user: toPublicProfile(user),
-    dailyStreakAwarded: streakResult.alreadyClaimed
-      ? null
-      : { current: streakResult.current, reward: streakResult.reward },
+    dailyStreakAwarded: null,
   });
 });
 
@@ -437,6 +444,8 @@ router.post('/record-match', async (req: Request, res: Response) => {
   const matchMode = req.body?.mode === 'multiplayer' ? 'multiplayer' : 'local';
   const xpEarned = awardMatchXp(user, won, matchMode);
 
+  const requestedTz = typeof req.body?.timeZone === 'string' ? req.body.timeZone : undefined;
+  const streakResult = await claimDailyStreak(user, requestedTz);
   const newlyUnlockedBadges = await awardBadgesAndNotify(user);
   await user.save();
   res.json({
@@ -444,6 +453,9 @@ router.post('/record-match', async (req: Request, res: Response) => {
     token: signToken(user),
     user: toPublicProfile(user),
     xpEarned,
+    dailyStreakAwarded: streakResult.alreadyClaimed
+      ? null
+      : { current: streakResult.current, reward: streakResult.reward },
     rubiesEarned: matchRubies + newlyUnlockedBadges.reduce((s, b) => s + b.rubyReward, 0),
     newlyUnlockedBadges: newlyUnlockedBadges.map((b) => ({
       id: b.id,
@@ -517,7 +529,10 @@ router.post('/password/register', async (req: Request, res: Response) => {
     await user.save();
 
     const requestedTz = typeof req.body?.timeZone === 'string' ? req.body.timeZone : undefined;
-    await claimDailyStreak(user, requestedTz);
+    if (requestedTz) {
+      user.timezone = resolveValidTimeZone(requestedTz);
+      await user.save();
+    }
 
     if (referralInput) {
       await applyReferralReward(user, referralInput);

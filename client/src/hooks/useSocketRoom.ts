@@ -44,7 +44,7 @@ export function useSocketRoom(
     onRoomEnded?: () => void;
     onFriendsUpdated?: () => void;
     onNotificationsUpdated?: () => void;
-    onProfileUpdated?: () => void;
+    onProfileUpdated?: (payload?: { dailyStreakAwarded?: { current: number; reward: number } | null }) => void;
   }
 ) {
   const socketRef = useRef<Socket | null>(null);
@@ -216,9 +216,12 @@ export function useSocketRoom(
         onNotificationsUpdatedRef.current?.();
       });
 
-      socket.on('profile:updated', () => {
-        onProfileUpdatedRef.current?.();
-      });
+      socket.on(
+        'profile:updated',
+        (payload?: { dailyStreakAwarded?: { current: number; reward: number } | null }) => {
+          onProfileUpdatedRef.current?.(payload);
+        }
+      );
 
       socket.on('direct:ended', (payload: { byDisplayName?: string }) => {
         applyRoomState(null);
