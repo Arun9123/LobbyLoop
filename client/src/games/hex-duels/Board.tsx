@@ -2,29 +2,25 @@ import { ArrowLeftRight } from 'lucide-react';
 import type { GameBoardProps } from '../../types/game';
 import { HEX_SIZE, type HexDuelsMove, type HexDuelsState } from './rules';
 
-const HEX_R = 17.5;
+const HEX_R = 20;
 const SQRT3 = Math.sqrt(3);
 
 function hexCenter(row: number, col: number): { x: number; y: number } {
-  const dx = SQRT3 * HEX_R;
-  const dy = 1.5 * HEX_R;
-  const originX = 36;
-  const originY = 34;
+  const dx = 1.5 * HEX_R;
+  const dy = SQRT3 * HEX_R;
+  const originX = 32;
+  const originY = 30;
   return {
-    x: originX + (col + row * 0.5) * dx,
-    y: originY + row * dy,
+    x: originX + col * dx,
+    y: originY + (row + col * 0.5) * dy,
   };
 }
 
-function getHexVertices(cx: number, cy: number, r: number): Array<[number, number]> {
+function getFlatHexVertices(cx: number, cy: number, r: number): Array<[number, number]> {
   return Array.from({ length: 6 }, (_, i) => {
-    const a = (Math.PI / 180) * (60 * i - 30);
+    const a = (Math.PI / 180) * (60 * i);
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
   });
-}
-
-function midPt(a: [number, number], b: [number, number]): [number, number] {
-  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 }
 
 function ptsToStr(pts: Array<[number, number]>): string {
@@ -50,8 +46,8 @@ export function HexDuelsBoard({
 
   const winningSet = new Set(state.winningLine);
   const br = hexCenter(size - 1, size - 1);
-  const viewWidth = Math.ceil(br.x + 36);
-  const viewHeight = Math.ceil(br.y + 34);
+  const viewWidth = Math.ceil(br.x + 32);
+  const viewHeight = Math.ceil(br.y + 30);
 
   const p1 = players.find((p) => state.colors[p.id] === 'blue');
   const p2 = players.find((p) => state.colors[p.id] === 'red');
@@ -62,35 +58,32 @@ export function HexDuelsBoard({
   for (let row = 0; row < size; row++) {
     for (let col = 0; col < size; col++) {
       const { x, y } = hexCenter(row, col);
-      const v = getHexVertices(x, y, HEX_R);
+      const v = getFlatHexVertices(x, y, HEX_R);
 
       if (row === 0) {
-        const start = col === 0 ? midPt(v[4], v[5]) : v[4];
-        blueBorderPaths.push(ptsToStr([start, v[5], v[0]]));
+        const pts = col === 0 ? [v[2], v[3], v[4], v[5], v[0]] : [v[4], v[5], v[0]];
+        blueBorderPaths.push(ptsToStr(pts));
       }
       if (row === size - 1) {
-        const end = col === size - 1 ? midPt(v[2], v[1]) : v[1];
-        blueBorderPaths.push(ptsToStr([v[3], v[2], end]));
+        const pts = col === size - 1 ? [v[3], v[2], v[1], v[0], v[5]] : [v[3], v[2], v[1]];
+        blueBorderPaths.push(ptsToStr(pts));
       }
-      if (col === 0) {
-        const pts: Array<[number, number]> = [];
-        if (row === 0) pts.push(midPt(v[4], v[5]));
-        pts.push(v[4], v[3]);
+      if (col === 0 && row > 0) {
+        const pts: Array<[number, number]> = [v[4], v[3]];
         if (row < size - 1) pts.push(v[2]);
         redBorderPaths.push(ptsToStr(pts));
       }
-      if (col === size - 1) {
+      if (col === size - 1 && row < size - 1) {
         const pts: Array<[number, number]> = [];
         if (row > 0) pts.push(v[5]);
         pts.push(v[0], v[1]);
-        if (row === size - 1) pts.push(midPt(v[1], v[2]));
         redBorderPaths.push(ptsToStr(pts));
       }
     }
   }
 
   return (
-    <div className="w-full max-w-lg mx-auto space-y-3">
+    <div className="w-full max-w-sm mx-auto space-y-3">
       {/* Side connection legend + Pie Swap action */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2 text-xs font-semibold">
@@ -154,7 +147,7 @@ export function HexDuelsBoard({
                 className={clickable ? 'cursor-pointer group' : ''}
               >
                 <polygon
-                  points={ptsToStr(getHexVertices(x, y, HEX_R - 0.9))}
+                  points={ptsToStr(getFlatHexVertices(x, y, HEX_R - 0.9))}
                   fill={fill}
                   stroke={stroke}
                   strokeWidth={isWin ? 2.6 : 1.4}
@@ -167,13 +160,13 @@ export function HexDuelsBoard({
                   }
                 />
                 {isLast && cell !== null && (
-                  <circle cx={x} cy={y} r={4.2} fill="#FFFFFF" opacity={0.9} />
+                  <circle cx={x} cy={y} r={4.5} fill="#FFFFFF" opacity={0.9} />
                 )}
               </g>
             );
           })}
 
-          {/* Zig-zag outer hex edge borders */}
+          {/* Non-mixed zig-zag outer hex edge borders */}
           {blueBorderPaths.map((pts, i) => (
             <polyline
               key={`blue-edge-${i}`}
