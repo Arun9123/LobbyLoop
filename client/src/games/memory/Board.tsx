@@ -69,7 +69,8 @@ export function MemoryBoard({
       state.lastMatch !== null &&
       (state.lastMatch[0] === idx || state.lastMatch[1] === idx);
     const ownerIsBlue = owner ? state.colors[owner] === 'blue' : false;
-    const meta = MEMORY_SYMBOLS[sym % MEMORY_SYMBOLS.length];
+    const isHiddenSymbol = sym < 0;
+    const meta = isHiddenSymbol ? undefined : MEMORY_SYMBOLS[sym % MEMORY_SYMBOLS.length];
 
     return (
       <button
@@ -77,13 +78,13 @@ export function MemoryBoard({
         type="button"
         disabled={disabled || owner !== null || state.firstPick === idx}
         onClick={() => handleFlip(idx)}
-        aria-label={revealed ? meta.name : `Hidden card ${idx + 1}`}
+        aria-label={revealed && meta ? meta.name : `Hidden card ${idx + 1}`}
         className="memory-perspective relative w-[68px] h-[68px] sm:w-[74px] sm:h-[74px] shrink-0 focus:outline-none select-none cursor-pointer disabled:cursor-default"
       >
         <div
           className={[
             'memory-card-inner relative w-full h-full',
-            revealed ? 'is-flipped' : '',
+            revealed && !isHiddenSymbol ? 'is-flipped' : '',
           ].join(' ')}
         >
           {/* Back face (hidden '?') */}
@@ -99,11 +100,13 @@ export function MemoryBoard({
               isLastMatch ? 'ring-2 ring-emerald-400' : '',
               owner ? (ownerIsBlue ? 'border-indigo-400' : 'border-rose-400') : 'border-slate-200',
             ].join(' ')}
-            style={{ backgroundColor: meta.bg }}
+            style={{ backgroundColor: meta?.bg ?? '#f8fafc' }}
           >
-            <div className="w-[62%] h-[62%]">
-              <MemoryIconSvg symbolId={sym} />
-            </div>
+            {!isHiddenSymbol && (
+              <div className="w-[62%] h-[62%]">
+                <MemoryIconSvg symbolId={sym} />
+              </div>
+            )}
             {owner && (
               <span
                 className={[

@@ -360,7 +360,9 @@ export function BattleshipBoard({
         <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold text-slate-500">
           <span>
             Enemy ships left:{' '}
-            {enemyBoard.ships.filter((s) => !isShipSunk(s, enemyBoard.shots)).length}/5
+            {state.shipsRemaining?.[opponentId] ??
+              enemyBoard.ships.filter((s) => !isShipSunk(s, enemyBoard.shots)).length}
+            /5
           </span>
           {state.lastShot?.sunkShipId && (
             <span className="text-rose-600 font-bold">
