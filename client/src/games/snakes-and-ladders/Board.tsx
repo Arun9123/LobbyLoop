@@ -47,12 +47,17 @@ export function SnakesAndLaddersBoard({
   const onVisualSettledRef = useRef(onVisualSettled);
   onVisualSettledRef.current = onVisualSettled;
   const canRoll = !disabled && outcome.status === 'ongoing' && !state.winnerId;
-  const rolling = useRollAnimation(state.lastMove, 600);
+  const lastMoveKey = state.lastMove
+    ? `${state.lastMove.playerId}:${state.lastMove.from}:${state.lastMove.roll}:${state.lastMove.landed}:${state.lastMove.final}`
+    : null;
+  const rolling = useRollAnimation(lastMoveKey, 600);
   const rollSeedRef = useRef(0);
-  const lastMoveSeenRef = useRef(state.lastMove);
-  if (state.lastMove !== lastMoveSeenRef.current) {
-    lastMoveSeenRef.current = state.lastMove;
-    rollSeedRef.current += 1;
+  const lastMoveSeenRef = useRef<string | null>(lastMoveKey);
+  if (lastMoveKey !== lastMoveSeenRef.current) {
+    lastMoveSeenRef.current = lastMoveKey;
+    if (lastMoveKey !== null) {
+      rollSeedRef.current += 1;
+    }
   }
 
   // Visual resting positions (delayed for the moving player until animation reaches destination)

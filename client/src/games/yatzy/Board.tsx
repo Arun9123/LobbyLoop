@@ -215,13 +215,15 @@ export function YatzyBoard({
   const hasRolled = state.rollsLeft < 3;
   const [infoCategory, setInfoCategory] = useState<YatzyCategory | null>(null);
 
-  const rollKey = hasRolled ? state.dice : null;
+  const rollKey = hasRolled ? `${currentPlayerId}:${state.rollsLeft}` : null;
   const rolling = useRollAnimation(rollKey, 600);
   const rollSeedRef = useRef(0);
-  const prevDiceRef = useRef(state.dice);
-  if (hasRolled && state.dice !== prevDiceRef.current) {
-    prevDiceRef.current = state.dice;
-    rollSeedRef.current += 1;
+  const prevRollKeyRef = useRef<string | null>(rollKey);
+  if (rollKey !== prevRollKeyRef.current) {
+    prevRollKeyRef.current = rollKey;
+    if (rollKey !== null) {
+      rollSeedRef.current += 1;
+    }
   }
 
   const displayedPlayers = state.playerIds.slice(0, 4);

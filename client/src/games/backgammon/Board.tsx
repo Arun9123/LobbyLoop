@@ -20,12 +20,18 @@ export function BackgammonBoard({
 }: GameBoardProps<BackgammonState, BackgammonMove>) {
   const canInteract = !disabled && outcome.status === 'ongoing' && !state.winnerId;
   const [selectedFrom, setSelectedFrom] = useState<number | 'bar' | null>(null);
-  const rolling = useRollAnimation(state.lastDice, 600);
+  const rollKey =
+    state.phase === 'move' && state.lastDice
+      ? `${state.turn}:${state.lastDice[0]}-${state.lastDice[1]}`
+      : null;
+  const rolling = useRollAnimation(rollKey, 600);
   const rollSeedRef = useRef(0);
-  const prevDiceRef = useRef(state.lastDice);
-  if (state.lastDice && state.lastDice !== prevDiceRef.current) {
-    prevDiceRef.current = state.lastDice;
-    rollSeedRef.current += 1;
+  const prevRollKeyRef = useRef<string | null>(rollKey);
+  if (rollKey !== prevRollKeyRef.current) {
+    prevRollKeyRef.current = rollKey;
+    if (rollKey !== null) {
+      rollSeedRef.current += 1;
+    }
   }
 
   const legalMoves = useMemo(
