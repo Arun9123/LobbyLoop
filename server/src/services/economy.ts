@@ -16,7 +16,57 @@ export const ECONOMY_REWARDS = {
   MATCH_PLAYED: 10,
   MATCH_WON_BONUS: 15, // Total 25 Rubies on a win
   DAILY_STREAK_SCHEDULE: [10, 15, 20, 30, 40, 50, 100] as const,
+  XP_LOCAL_PLAYED: 5,
+  XP_LOCAL_WON_BONUS: 10, // Total 15 XP on a local win
+  XP_MULTI_PLAYED: 15,
+  XP_MULTI_WON_BONUS: 35, // Total 50 XP on a multiplayer win
+  XP_DAILY_CAP: 300,
 };
+
+export function getLevelInfo(totalXp: number) {
+  const safeXp = Math.max(0, Math.floor(totalXp));
+  const level = Math.floor(Math.sqrt(safeXp / 250)) + 1;
+  const currentLevelXp = (level - 1) * (level - 1) * 250;
+  const nextLevelXp = level * level * 250;
+  return {
+    total: safeXp,
+    level,
+    progressXp: safeXp - currentLevelXp,
+    neededXp: nextLevelXp - currentLevelXp,
+  };
+}
+
+export function awardMatchXp(
+  user: UserDocument,
+  won: boolean,
+  mode: 'local' | 'multiplayer' = 'local'
+): number {
+  const validTz = resolveValidTimeZone(user.timezone);
+  const today = getLocalDateString(validTz);
+
+  if (!user.xp) {
+    user.xp = { total: 0, dailyEarned: 0 };
+  }
+  if (user.xp.dailyDate !== today) {
+    user.xp.dailyDate = today;
+    user.xp.dailyEarned = 0;
+  }
+
+  const base =
+    mode === 'multiplayer' ? ECONOMY_REWARDS.XP_MULTI_PLAYED : ECONOMY_REWARDS.XP_LOCAL_PLAYED;
+  const winBonus = won
+    ? mode === 'multiplayer'
+      ? ECONOMY_REWARDS.XP_MULTI_WON_BONUS
+      : ECONOMY_REWARDS.XP_LOCAL_WON_BONUS
+    : 0;
+  const rawXp = base + winBonus;
+  const remaining = Math.max(0, ECONOMY_REWARDS.XP_DAILY_CAP - user.xp.dailyEarned);
+  const granted = Math.min(rawXp, remaining);
+
+  user.xp.total += granted;
+  user.xp.dailyEarned += granted;
+  return granted;
+}
 
 export function resolveValidTimeZone(timeZone?: string): string {
   const candidate = (timeZone || '').trim();

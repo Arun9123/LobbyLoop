@@ -39,6 +39,12 @@ export interface UserDailyStreak {
   totalDaysActive: number;
 }
 
+export interface UserXp {
+  total: number;
+  dailyEarned: number;
+  dailyDate?: string;
+}
+
 export interface UserDocument extends Document {
   username: string;
   displayName: string;
@@ -55,6 +61,7 @@ export interface UserDocument extends Document {
   passkeys: PasskeyCredential[];
   wallet: UserWallet;
   dailyStreak: UserDailyStreak;
+  xp: UserXp;
   stats: {
     totalTimeSeconds: number;
     gamesPlayed: number;
@@ -122,6 +129,11 @@ const UserSchema = new Schema<UserDocument>(
       lastClaimedDate: { type: String },
       lastClaimedAt: { type: Date },
       totalDaysActive: { type: Number, default: 0 },
+    },
+    xp: {
+      total: { type: Number, default: 0, min: 0 },
+      dailyEarned: { type: Number, default: 0, min: 0 },
+      dailyDate: { type: String },
     },
     stats: {
       totalTimeSeconds: { type: Number, default: 0 },

@@ -16,8 +16,10 @@ import {
   ECONOMY_REWARDS,
   applyReferralReward,
   awardBadgesAndNotify,
+  awardMatchXp,
   claimDailyStreak,
   creditRubies,
+  getLevelInfo,
   getLocalDateString,
   resolveValidTimeZone,
 } from '../services/economy.js';
@@ -43,10 +45,25 @@ function consumeChallenge(key: string): string | null {
   return entry.challenge;
 }
 
-function generateReferralCode(username: string): string {
+const REFERRAL_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+async function generateReferralCode(username: string): Promise<string> {
   const prefix = username.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'LLP';
-  const rand = Math.random().toString(36).slice(2, 5).toUpperCase();
-  return `${prefix}${rand}`;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    let rand = '';
+    for (let i = 0; i < 3; i++) {
+      rand += REFERRAL_ALPHABET[Math.floor(Math.random() * REFERRAL_ALPHABET.length)];
+    }
+    const candidate = `${prefix}${rand}`;
+    const exists = await UserModel.exists({ referralCode: candidate });
+    if (!exists) return candidate;
+  }
+  // Fallback: 6-char fully random code
+  let fallback = '';
+  for (let i = 0; i < 6; i++) {
+    fallback += REFERRAL_ALPHABET[Math.floor(Math.random() * REFERRAL_ALPHABET.length)];
+  }
+  return fallback;
 }
 
 function signToken(user: UserDocument): string {
@@ -68,6 +85,8 @@ function toPublicProfile(user: UserDocument) {
     referredBy: user.referredBy,
     referralCount: user.referralCount,
     wallet: user.wallet ?? { balance: 0, lifetimeEarned: 0 },
+    xp: getLevelInfo(user.xp?.total ?? 0),
+    createdAt: user.createdAt,
     dailyStreak: {
       current: dailyStreak.current ?? 0,
       best: dailyStreak.best ?? 0,
@@ -173,7 +192,7 @@ router.post('/passkey/register-verify', async (req: Request, res: Response) => {
       displayName,
       avatarId,
       authProvider: 'passkey',
-      referralCode: generateReferralCode(rawUsername),
+      referralCode: await generateReferralCode(rawUsername),
       passkeys: [
         {
           credentialID: regCred.id,
@@ -384,6 +403,8 @@ router.post('/record-match', async (req: Request, res: Response) => {
   const matchRubies =
     ECONOMY_REWARDS.MATCH_PLAYED + (won ? ECONOMY_REWARDS.MATCH_WON_BONUS : 0);
   await creditRubies(user, matchRubies, 'match_reward', undefined, { gameId, won });
+  const matchMode = req.body?.mode === 'multiplayer' ? 'multiplayer' : 'local';
+  const xpEarned = awardMatchXp(user, won, matchMode);
 
   const newlyUnlockedBadges = await awardBadgesAndNotify(user);
   await user.save();
@@ -391,6 +412,7 @@ router.post('/record-match', async (req: Request, res: Response) => {
     ok: true,
     token: signToken(user),
     user: toPublicProfile(user),
+    xpEarned,
     rubiesEarned: matchRubies + newlyUnlockedBadges.reduce((s, b) => s + b.rubyReward, 0),
     newlyUnlockedBadges: newlyUnlockedBadges.map((b) => ({
       id: b.id,
@@ -452,7 +474,7 @@ router.post('/password/register', async (req: Request, res: Response) => {
       passwordHash: hashPassword(password),
       securityQuestion,
       securityAnswerHash: hashPassword(securityAnswer),
-      referralCode: generateReferralCode(rawUsername),
+      referralCode: await generateReferralCode(rawUsername),
     });
 
     await creditRubies(
@@ -598,7 +620,7 @@ router.get('/google/callback', async (req: Request, res: Response) => {
         displayName: (gUser.name || candidate).slice(0, 20),
         authProvider: 'google',
         googleId: gUser.id,
-        referralCode: generateReferralCode(candidate),
+        referralCode: await generateReferralCode(candidate),
       });
       await creditRubies(
         user,
