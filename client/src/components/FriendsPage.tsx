@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, MoreVertical, Play, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { ConfirmDialog } from './shared/ConfirmDialog';
+import { Spinner } from './shared/Dialog';
 import { GAME_MODULES } from '../games/registry';
 import type { FriendPresence } from '../hooks/useSocketRoom';
 import { getAvatar } from '../utils/avatars';
@@ -51,6 +52,7 @@ export function FriendsPage({
   const [friends, setFriends] = useState<FriendItem[]>([]);
   const [incoming, setIncoming] = useState<FriendItem[]>([]);
   const [outgoing, setOutgoing] = useState<FriendItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(isSignedIn);
   const [showAddModal, setShowAddModal] = useState(false);
   const [usernameInput, setUsernameInput] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -60,9 +62,13 @@ export function FriendsPage({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [confirmRemoveFriend, setConfirmRemoveFriend] = useState<FriendItem | null>(null);
 
-  const fetchFriends = useCallback(async () => {
+  const fetchFriends = useCallback(async (silent = false) => {
     const token = localStorage.getItem('lobbyloop_auth_token');
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    if (!silent) setLoading(true);
     try {
       const res = await fetch(`${SERVER_URL}/api/friends`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -80,14 +86,24 @@ export function FriendsPage({
       }
     } catch {
       // Ignore network error
+    } finally {
+      if (!silent) setLoading(false);
     }
   }, [onFetchPresence]);
 
   useEffect(() => {
     if (isSignedIn) {
-      void fetchFriends();
+      void fetchFriends(false);
+    } else {
+      setLoading(false);
     }
-  }, [isSignedIn, fetchFriends, refreshKey]);
+  }, [isSignedIn, fetchFriends]);
+
+  useEffect(() => {
+    if (isSignedIn && refreshKey > 0) {
+      void fetchFriends(true);
+    }
+  }, [isSignedIn, refreshKey, fetchFriends]);
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -233,7 +249,11 @@ export function FriendsPage({
 
           {tab === 'friends' && (
             <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-3">
-              {friends.length === 0 ? (
+              {loading ? (
+                <div className="py-8 flex justify-center">
+                  <Spinner />
+                </div>
+              ) : friends.length === 0 ? (
                 <div className="text-center py-4 space-y-2">
                   <p className="text-xs text-slate-500">No friends added yet.</p>
                   <button
@@ -375,6 +395,12 @@ export function FriendsPage({
 
           {tab === 'requests' && (
             <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">
+              {loading ? (
+                <div className="py-8 flex justify-center">
+                  <Spinner />
+                </div>
+              ) : (
+                <>
               <div className="space-y-2">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Incoming ({incoming.length})
@@ -456,6 +482,8 @@ export function FriendsPage({
                     ))}
                   </div>
                 </div>
+              )}
+                </>
               )}
             </div>
           )}
