@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Loader2, Users, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Flame, Loader2, Users, X } from 'lucide-react';
 import { FriendsPage } from './components/FriendsPage';
 import { GameCard } from './components/GameCard';
 import { Header } from './components/Header';
@@ -8,7 +8,9 @@ import { ProfilePage, type AuthUserProfile } from './components/ProfilePage';
 import { RoomLobby } from './components/RoomLobby';
 import { Scoreboard } from './components/Scoreboard';
 import { SettingsPage, type AccentColor } from './components/SettingsPage';
+import { WalletModal } from './components/WalletModal';
 import { HowToPlayModal } from './components/shared/HowToPlayModal';
+import { RubyIcon } from './components/shared/RubyIcon';
 import { GAME_MODULES, getGameModule } from './games/registry';
 import { useSocketRoom } from './hooks/useSocketRoom';
 import type { GameModule, GameOutcome, PlayerCardDisplay } from './types/game';
@@ -191,6 +193,10 @@ export function App() {
   const [modeFilter, setModeFilter] = useState<'all' | 'solo' | 'pass-and-play' | 'room'>('all');
   const [view, setView] = useState<'home' | 'profile' | 'friends' | 'settings'>(initialRoute.view);
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [dailyBannerDismissed, setDailyBannerDismissed] = useState(false);
+  const [claimingDailyHome, setClaimingDailyHome] = useState(false);
   const [showGuestPrompt, setShowGuestPrompt] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     const saved = localStorage.getItem('lobbyloop_sound_enabled');
@@ -260,6 +266,24 @@ export function App() {
           };
           setPlayer(synced);
           savePlayer(synced);
+
+          // Sync browser timezone so daily streak resets at user's local midnight
+          const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          if (localTz && data.user.timezone !== localTz) {
+            fetch(`${SERVER_URL}/api/auth/me`, {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ timezone: localTz }),
+            })
+              .then((r) => r.json())
+              .then((d) => {
+                if (d.ok && d.user) setAuthUser(d.user);
+              })
+              .catch(() => {});
+          }
         } else {
           localStorage.removeItem(AUTH_TOKEN_KEY);
         }
@@ -268,6 +292,24 @@ export function App() {
         // Keep offline/guest fallback if server unreachable
       });
   }, []);
+
+  // Fetch unread notifications count when signed in
+  useEffect(() => {
+    if (!authUser) {
+      setUnreadCount(0);
+      return;
+    }
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) return;
+    fetch(`${SERVER_URL}/api/notifications`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok) setUnreadCount(d.unreadCount ?? 0);
+      })
+      .catch(() => {});
+  }, [authUser?.id]);
 
   // Sync URL with browser Back/Forward buttons
   useEffect(() => {
@@ -682,12 +724,72 @@ export function App() {
       <Header
         player={player}
         connectionStatus={connectionStatus}
+        isSignedIn={Boolean(authUser)}
+        rubyBalance={authUser?.wallet?.balance ?? 0}
+        unreadCount={unreadCount}
         onLogoClick={handleLogoClick}
         onOpenProfile={handleOpenProfile}
+        onOpenFriends={() => {
+          setView('friends');
+          window.history.pushState({}, '', '/friends');
+        }}
+        onOpenWallet={() => setWalletOpen(true)}
         onOpenSettings={handleOpenSettings}
+        onUnreadCountChange={setUnreadCount}
       />
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-7 space-y-5">
+        {authUser && !authUser.dailyStreak?.claimedToday && !dailyBannerDismissed && !room && !localSession && view === 'home' && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium">
+            <div className="flex items-center gap-2 min-w-0">
+              <Flame className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="truncate">
+                Daily Check-In ready!{' '}
+                <span className="text-amber-700 font-semibold">
+                  ({authUser.dailyStreak?.current ?? 0}d streak)
+                </span>
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={claimingDailyHome}
+                onClick={async () => {
+                  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+                  if (!token) return;
+                  setClaimingDailyHome(true);
+                  try {
+                    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                    const res = await fetch(`${SERVER_URL}/api/auth/daily-streak/claim`, {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`,
+                      },
+                      body: JSON.stringify({ timeZone }),
+                    });
+                    const d = await res.json();
+                    if (d.ok && d.user) setAuthUser(d.user);
+                  } finally {
+                    setClaimingDailyHome(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold inline-flex items-center gap-1"
+              >
+                {claimingDailyHome ? '...' : 'Claim'}
+                <RubyIcon className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDailyBannerDismissed(true)}
+                className="p-1 rounded-lg hover:bg-amber-100 text-amber-600"
+                aria-label="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
         {showGuestPrompt && !authUser && (
           <div className="rounded-2xl bg-accent-50 border border-accent-200 text-accent-900 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium">
             <span>
@@ -737,6 +839,8 @@ export function App() {
             authUser={authUser}
             onUpdateName={handleUpdateName}
             onUpdateAvatar={handleUpdateAvatar}
+            onUserUpdated={setAuthUser}
+            onOpenWallet={() => setWalletOpen(true)}
             onAuthSuccess={(token, user) => {
               localStorage.setItem('lobbyloop_auth_token', token);
               setAuthUser(user);
@@ -1092,6 +1196,14 @@ export function App() {
           </div>
         )}
       </main>
+      {authUser && (
+        <WalletModal
+          open={walletOpen}
+          balance={authUser.wallet?.balance ?? 0}
+          lifetimeEarned={authUser.wallet?.lifetimeEarned ?? 0}
+          onClose={() => setWalletOpen(false)}
+        />
+      )}
     </div>
   );
 }

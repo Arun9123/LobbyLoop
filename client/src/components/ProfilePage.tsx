@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, CloudUpload, Copy, Dices, Eye, EyeOff, Fingerprint, Link2, LogOut, ShieldCheck, User, Users } from 'lucide-react';
+import { ArrowLeft, Award, Check, CloudUpload, Copy, Dices, Eye, EyeOff, Fingerprint, Flame, Link2, LogOut, ShieldCheck, User, Users } from 'lucide-react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { AllGamesStatsModal, BadgesGalleryModal, ReferralsModal } from './ProfileModals';
+import { BadgeArt, type BadgeCategory, type BadgeLevel } from './shared/BadgeArt';
 import { ConfirmDialog } from './shared/ConfirmDialog';
 import { CustomSelect } from './shared/CustomSelect';
+import { RubyIcon } from './shared/RubyIcon';
 import { GAME_MODULES } from '../games/registry';
 import type { Player } from '../types/player';
 import { AVATARS, getAvatar } from '../utils/avatars';
@@ -15,9 +18,22 @@ export interface AuthUserProfile {
   username: string;
   displayName: string;
   avatarId?: string;
+  timezone?: string;
   authProvider?: 'google' | 'passkey' | 'password';
   referralCode: string;
+  referredBy?: string;
   referralCount: number;
+  wallet?: {
+    balance: number;
+    lifetimeEarned: number;
+  };
+  dailyStreak?: {
+    current: number;
+    best: number;
+    lastClaimedDate?: string;
+    totalDaysActive: number;
+    claimedToday: boolean;
+  };
   stats: {
     totalTimeSeconds: number;
     gamesPlayed: number;
@@ -28,8 +44,9 @@ export interface AuthUserProfile {
   };
   badges: Array<{
     id: string;
-    category: 'wins' | 'streak' | 'time' | 'referral';
-    level: 'bronze' | 'silver' | 'gold';
+    category: BadgeCategory;
+    level: BadgeLevel;
+    unlockedAt?: string;
   }>;
   preferences?: {
     soundEnabled: boolean;
@@ -44,8 +61,10 @@ interface ProfilePageProps {
   onUpdateName: (name: string) => void;
   onUpdateAvatar: (avatarId: string) => void;
   onAuthSuccess: (token: string, user: AuthUserProfile) => void;
+  onUserUpdated?: (user: AuthUserProfile) => void;
   onLogout: () => void;
   onOpenFriends: () => void;
+  onOpenWallet?: () => void;
   onBack: () => void;
 }
 
@@ -117,14 +136,22 @@ export function ProfilePage({
   onUpdateName,
   onUpdateAvatar,
   onAuthSuccess,
+  onUserUpdated,
   onLogout,
   onOpenFriends,
+  onOpenWallet,
   onBack,
 }: ProfilePageProps) {
   const [draftName, setDraftName] = useState(player.name);
   const [savedNotice, setSavedNotice] = useState(false);
   const [showAllAvatars, setShowAllAvatars] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [showBadgesModal, setShowBadgesModal] = useState(false);
+  const [showGamesModal, setShowGamesModal] = useState(false);
+  const [showReferralsModal, setShowReferralsModal] = useState(false);
+  const [claimingDaily, setClaimingDaily] = useState(false);
+  const [claimRefInput, setClaimRefInput] = useState('');
+  const [claimRefMsg, setClaimRefMsg] = useState<string | null>(null);
 
   // Auth form state
   const [authTab, setAuthTab] = useState<'register' | 'login'>('register');
@@ -404,7 +431,7 @@ export function ProfilePage({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span className="text-sm font-bold text-slate-900">Account Stats & Badges</span>
+              <span className="text-sm font-bold text-slate-900">Account Stats &amp; Badges</span>
             </div>
             <button
               type="button"
@@ -414,6 +441,73 @@ export function ProfilePage({
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
             </button>
+          </div>
+
+          {/* Rubies & Daily Streak Strip */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenWallet?.()}
+              className="rounded-2xl bg-rose-50/70 hover:bg-rose-50 border border-rose-200/80 p-3 text-left transition-colors flex items-center justify-between"
+            >
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                  Rubies
+                </div>
+                <div className="text-lg font-black text-slate-900 tabular-nums">
+                  {authUser.wallet?.balance ?? 0}
+                </div>
+              </div>
+              <RubyIcon className="w-7 h-7" />
+            </button>
+
+            <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-3 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 inline-flex items-center gap-1">
+                  <Flame className="w-3 h-3 text-amber-500" />
+                  Daily Streak
+                </div>
+                <div className="text-sm font-black text-slate-900">
+                  {authUser.dailyStreak?.current ?? 0}d{' '}
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    (Best {authUser.dailyStreak?.best ?? 0})
+                  </span>
+                </div>
+              </div>
+              {!authUser.dailyStreak?.claimedToday ? (
+                <button
+                  type="button"
+                  disabled={claimingDaily}
+                  onClick={async () => {
+                    const token = localStorage.getItem('lobbyloop_auth_token');
+                    if (!token) return;
+                    setClaimingDaily(true);
+                    try {
+                      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                      const res = await fetch(`${SERVER_URL}/api/auth/daily-streak/claim`, {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${token}`,
+                        },
+                        body: JSON.stringify({ timeZone }),
+                      });
+                      const d = await res.json();
+                      if (d.ok && d.user) onUserUpdated?.(d.user);
+                    } finally {
+                      setClaimingDaily(false);
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold shrink-0"
+                >
+                  {claimingDaily ? '...' : 'Claim'}
+                </button>
+              ) : (
+                <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200 shrink-0">
+                  Claimed
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-center">
@@ -431,28 +525,83 @@ export function ProfilePage({
             </div>
           </div>
 
-          {/* Per-Game Breakdown */}
-          {authUser.stats.perGame && Object.keys(authUser.stats.perGame).length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold text-slate-500">By Game</div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {Object.entries(authUser.stats.perGame).map(([gid, gStats]) => {
-                  const gName = GAME_MODULES.find((g) => g.id === gid)?.name ?? gid;
-                  return (
-                    <div
-                      key={gid}
-                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-xs"
-                    >
-                      <span className="font-semibold text-slate-800 truncate">{gName}</span>
-                      <span className="font-bold text-slate-600 tabular-nums">
-                        {gStats.won}/{gStats.played}
-                      </span>
-                    </div>
-                  );
-                })}
+          {/* Badges Showcase */}
+          <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                <Award className="w-4 h-4 text-amber-500" />
+                <span>Badges ({authUser.badges.length})</span>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowBadgesModal(true)}
+                className="text-[11px] font-semibold text-accent-600 hover:text-accent-700"
+              >
+                View All
+              </button>
             </div>
-          )}
+            {authUser.badges.length === 0 ? (
+              <p className="text-[11px] text-slate-500">
+                Play games, keep daily streaks, or refer friends to unlock badges &amp; Rubies!
+              </p>
+            ) : (
+              <div className="flex items-center gap-2.5 overflow-x-auto pb-0.5">
+                {authUser.badges.slice(-4).reverse().map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setShowBadgesModal(true)}
+                    className="p-1.5 rounded-xl bg-white border border-slate-200/80 hover:border-amber-300 transition-colors shrink-0"
+                    title={b.id}
+                  >
+                    <BadgeArt category={b.category} level={b.level} className="w-9 h-9" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Top 3 Games Breakdown (Decluttered) */}
+          {authUser.stats.perGame && Object.keys(authUser.stats.perGame).length > 0 && (() => {
+            const entries = Object.entries(authUser.stats.perGame).sort(
+              (a, b) => b[1].played - a[1].played
+            );
+            const topThree = entries.slice(0, 3);
+            return (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-semibold text-slate-500">Top Games</div>
+                  {entries.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowGamesModal(true)}
+                      className="text-[11px] font-semibold text-accent-600 hover:text-accent-700"
+                    >
+                      View All ({entries.length})
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {topThree.map(([gid, gStats]) => {
+                    const gName = GAME_MODULES.find((g) => g.id === gid)?.name ?? gid;
+                    return (
+                      <div
+                        key={gid}
+                        className="px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-center"
+                      >
+                        <div className="font-semibold text-slate-800 truncate text-[11px]">
+                          {gName}
+                        </div>
+                        <div className="font-black text-slate-600 tabular-nums mt-0.5">
+                          {gStats.won}/{gStats.played}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Friends Button */}
           <button
@@ -465,40 +614,104 @@ export function ProfilePage({
           </button>
 
           {/* Referral Code */}
-          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-accent-50/70 border border-accent-100">
-            <div>
-              <div className="text-[11px] font-semibold text-accent-700">Your Referral Code</div>
-              <div className="text-sm font-black font-mono tracking-wider text-accent-950">
-                {authUser.referralCode}
+          <div className="rounded-2xl bg-accent-50/70 border border-accent-100 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-semibold text-accent-700">Your Referral Code</div>
+                <div className="text-sm font-black font-mono tracking-wider text-accent-950">
+                  {authUser.referralCode}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(authUser.referralCode);
+                    setRefCopied(true);
+                    window.setTimeout(() => setRefCopied(false), 1800);
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-white text-accent-700 text-xs font-semibold inline-flex items-center gap-1 border border-accent-200"
+                >
+                  {refCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {refCopied ? 'Copied' : 'Code'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = `${window.location.origin}/profile?ref=${authUser.referralCode}`;
+                    await navigator.clipboard.writeText(url);
+                    setLinkCopied(true);
+                    window.setTimeout(() => setLinkCopied(false), 1800);
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                  {linkCopied ? 'Copied' : 'Link'}
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
+
+            <div className="flex items-center justify-between pt-1.5 border-t border-accent-100 text-[11px]">
+              <span className="text-accent-800 font-medium">
+                {authUser.referralCount} {authUser.referralCount === 1 ? 'friend' : 'friends'} referred
+              </span>
               <button
                 type="button"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(authUser.referralCode);
-                  setRefCopied(true);
-                  window.setTimeout(() => setRefCopied(false), 1800);
-                }}
-                className="px-2.5 py-1.5 rounded-xl bg-white text-accent-700 text-xs font-semibold inline-flex items-center gap-1 border border-accent-200"
+                onClick={() => setShowReferralsModal(true)}
+                className="font-bold text-accent-700 hover:text-accent-900"
               >
-                {refCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {refCopied ? 'Copied' : 'Code'}
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const url = `${window.location.origin}/profile?ref=${authUser.referralCode}`;
-                  await navigator.clipboard.writeText(url);
-                  setLinkCopied(true);
-                  window.setTimeout(() => setLinkCopied(false), 1800);
-                }}
-                className="px-2.5 py-1.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1"
-              >
-                {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                {linkCopied ? 'Copied' : 'Link'}
+                View Referrals
               </button>
             </div>
+
+            {!authUser.referredBy && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setClaimRefMsg(null);
+                  const token = localStorage.getItem('lobbyloop_auth_token');
+                  if (!token || !claimRefInput.trim()) return;
+                  const res = await fetch(`${SERVER_URL}/api/auth/referral/claim`, {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({ referralCode: claimRefInput.trim() }),
+                  });
+                  const d = await res.json();
+                  if (!d.ok) {
+                    setClaimRefMsg(d.error || 'Could not claim code.');
+                  } else if (d.user) {
+                    onUserUpdated?.(d.user);
+                    setClaimRefInput('');
+                    setClaimRefMsg(`Claimed! +150 Rubies & friends with @${d.referrerUsername}`);
+                  }
+                }}
+                className="pt-2 border-t border-accent-100 space-y-1.5"
+              >
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={claimRefInput}
+                    onChange={(e) => setClaimRefInput(e.target.value.toUpperCase())}
+                    placeholder="Have a referral code? (+150 Rubies)"
+                    maxLength={10}
+                    className="flex-1 px-2.5 py-1.5 rounded-xl bg-white border border-accent-200 text-xs font-mono uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={claimRefInput.trim().length < 3}
+                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold"
+                  >
+                    Claim
+                  </button>
+                </div>
+                {claimRefMsg && (
+                  <div className="text-[11px] font-semibold text-accent-800">{claimRefMsg}</div>
+                )}
+              </form>
+            )}
           </div>
         </div>
       ) : (
@@ -780,6 +993,25 @@ export function ProfilePage({
           onLogout();
         }}
       />
+
+      {authUser && (
+        <>
+          <BadgesGalleryModal
+            open={showBadgesModal}
+            onClose={() => setShowBadgesModal(false)}
+          />
+          <AllGamesStatsModal
+            open={showGamesModal}
+            perGame={authUser.stats.perGame}
+            onClose={() => setShowGamesModal(false)}
+          />
+          <ReferralsModal
+            open={showReferralsModal}
+            referralCode={authUser.referralCode}
+            onClose={() => setShowReferralsModal(false)}
+          />
+        </>
+      )}
     </div>
   );
 }
