@@ -35,11 +35,13 @@ const HOME_STRETCH_COORDS: Record<LudoColor, ReadonlyArray<[number, number]>> = 
 function PawnToken({
   color,
   isMovable,
+  isLastMoved = false,
   compact,
   onClick,
 }: {
   color: LudoColor;
   isMovable: boolean;
+  isLastMoved?: boolean;
   compact: boolean;
   onClick: () => void;
 }) {
@@ -56,9 +58,17 @@ function PawnToken({
         compact ? 'w-[46%] h-[46%]' : 'w-[84%] h-[84%]',
         isMovable
           ? 'scale-110 animate-bounce cursor-pointer z-30 drop-shadow-[0_0_4px_rgba(15,23,42,0.65)]'
+          : isLastMoved
+          ? 'z-30 drop-shadow-[0_0_6px_rgba(245,158,11,0.95)] animate-pop-in'
           : 'cursor-default z-20',
       ].join(' ')}
     >
+      {isLastMoved && !isMovable && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full ring-2 ring-amber-400 animate-ping opacity-60 pointer-events-none"
+        />
+      )}
       <svg viewBox="0 0 24 30" className="w-full h-full drop-shadow-sm">
         {/* White map-pin body */}
         <path
@@ -311,12 +321,16 @@ export function LudoBoard({
                       state.phase === 'move' &&
                       t.pid === activeId &&
                       movable.includes(t.idx);
+                    const isLastMoved =
+                      state.lastMoved?.playerId === t.pid &&
+                      state.lastMoved?.tokenIndex === t.idx;
 
                     return (
                       <PawnToken
                         key={`${t.pid}-${t.idx}`}
                         color={t.color}
                         isMovable={isMovable}
+                        isLastMoved={isLastMoved}
                         compact={tokensHere.length > 1}
                         onClick={() => onMove({ type: 'move', tokenIndex: t.idx })}
                       />

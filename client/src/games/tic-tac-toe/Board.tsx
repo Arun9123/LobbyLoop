@@ -55,7 +55,11 @@ export function TicTacToeBoard({
                   : canClick
                   ? 'bg-slate-50 hover:bg-indigo-50/60 active:scale-[0.96] cursor-pointer'
                   : 'bg-slate-50/70 cursor-default',
-                isLastMove && !isWinningCell ? 'ring-1 ring-slate-300' : '',
+                isLastMove && !isWinningCell
+                  ? mark === 'O'
+                    ? 'ring-2 ring-rose-300 bg-rose-50/40'
+                    : 'ring-2 ring-indigo-300 bg-indigo-50/40'
+                  : '',
               ].join(' ')}
             >
               {mark === 'X' && (

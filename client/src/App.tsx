@@ -17,6 +17,7 @@ import { CodeInput } from './components/shared/CodeInput';
 import { ConfirmDialog } from './components/shared/ConfirmDialog';
 import { HowToPlayModal } from './components/shared/HowToPlayModal';
 import { RubyIcon } from './components/shared/RubyIcon';
+import { StartCountdown } from './components/shared/StartCountdown';
 import { Toast } from './components/shared/Toast';
 import { GAME_MODULES, getGameModule } from './games/registry';
 import { useSocketRoom } from './hooks/useSocketRoom';
@@ -33,6 +34,45 @@ import { playTapSound, playWinSound } from './utils/sound';
 
 import { SERVER_URL } from './utils/serverUrl';
 const AUTH_TOKEN_KEY = 'lobbyloop_auth_token';
+const ROOM_COUNTDOWN_GAMES = new Set(['2048', 'color-sort', 'whack-a-mole', 'maze', 'word-cross']);
+const SOLO_COUNTDOWN_GAMES = new Set(['whack-a-mole']);
+
+// Realistic per-game bot pacing [minMs, maxMs] so simple placements feel snappy
+// while aiming/physics/memory turns give players time to follow the action.
+const BOT_THINK_MS: Record<string, [number, number]> = {
+  // Fast grid / placement games
+  'tic-tac-toe': [380, 580],
+  'connect-four': [420, 620],
+  'dots-and-boxes': [380, 580],
+  'othello': [450, 680],
+  'hex-duels': [420, 640],
+  'pop-it': [400, 620],
+  'color-wars': [450, 680],
+  'mancala': [480, 720],
+  'battleship': [480, 720],
+  // Tactical / trivia games
+  'chess': [650, 1000],
+  'checkers': [600, 900],
+  'google-feud': [750, 1100],
+  // Dice / multi-step turns (kept crisp so multi-action turns don't drag)
+  'ludo': [620, 820],
+  'snakes-and-ladders': [620, 820],
+  'yatzy': [550, 800],
+  'backgammon': [520, 780],
+  // Memory needs a brief beat so the player can actually see the flipped card
+  'memory': [720, 980],
+  // Physics / aiming games (added on top of previous shot's animDurationMs)
+  'cannon-duels': [950, 1350],
+  'carrom': [950, 1350],
+};
+
+function getBotThinkMs(gameId: string, gameState: any): number {
+  if (gameId === 'memory' && gameState?.mismatchPair) {
+    return 1050; // Give player a clear look at both mismatched cards
+  }
+  const [min, max] = BOT_THINK_MS[gameId] ?? [550, 850];
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
 
 interface LocalSession {
   mode: 'single' | 'pass-and-play';
@@ -216,6 +256,15 @@ export function App() {
   const [walletOpen, setWalletOpen] = useState(false);
   const [dailyStreakToast, setDailyStreakToast] = useState<{ current: number; reward: number } | null>(null);
   const [confirmLeaveDirect, setConfirmLeaveDirect] = useState(false);
+  const [confirmLeaveRoom, setConfirmLeaveRoom] = useState<{
+    mode: 'leave-room' | 'back-to-lobby' | 'go-home';
+    title: string;
+    description: string;
+    confirmLabel: string;
+  } | null>(null);
+  const [countdownKey, setCountdownKey] = useState<string | null>(null);
+  const [countdownGameName, setCountdownGameName] = useState<string | undefined>(undefined);
+  const lastRoomRoundKeyRef = useRef<string>('');
   const [showGuestPrompt, setShowGuestPrompt] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     const saved = localStorage.getItem('lobbyloop_sound_enabled');
@@ -249,6 +298,7 @@ export function App() {
     createRoom,
     joinRoom,
     reconnectRoom,
+    toggleReady,
     switchGame,
     startGame,
     sendMove,
@@ -260,7 +310,23 @@ export function App() {
     onDirectMatched: () => {
       setLocalSession(null);
       setView('home');
-      window.history.pushState({}, '', '/');
+    },
+    onRoomEnded: () => {
+      if (window.location.pathname.startsWith('/room/')) {
+        window.history.replaceState({}, '', '/');
+      }
+    },
+    onProfileUpdated: () => {
+      const token = localStorage.getItem(AUTH_TOKEN_KEY);
+      if (!token) return;
+      fetch(`${SERVER_URL}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok && d.user) setAuthUser(d.user);
+        })
+        .catch(() => {});
     },
     onFriendsUpdated: () => {
       setFriendsRefreshKey((k) => k + 1);
@@ -387,24 +453,55 @@ export function App() {
     };
   }, [room, localSession]);
 
+  // Trigger 3-2-1-GO countdown when a race/reflex room game starts or restarts
+  useEffect(() => {
+    if (!room || room.phase !== 'playing') {
+      if (!room) lastRoomRoundKeyRef.current = '';
+      return;
+    }
+    if (!ROOM_COUNTDOWN_GAMES.has(room.gameId)) return;
+    const key = `room-${room.code}-${room.gameId}-${room.roundNumber}-${room.startedAt ?? ''}`;
+    if (lastRoomRoundKeyRef.current === key) return;
+    lastRoomRoundKeyRef.current = key;
+    setCountdownGameName(getGameModule(room.gameId)?.name);
+    setCountdownKey(key);
+  }, [room]);
+
   // Sync URL with browser Back/Forward buttons
   useEffect(() => {
     const handlePopState = () => {
       const route = parsePathRoute(window.location.pathname);
+
+      // Guard accidental Back button out of an active room
+      if (!route.roomCode && room) {
+        window.history.pushState({}, '', `/room/${room.code}`);
+        setConfirmLeaveRoom({
+          mode: 'leave-room',
+          title: room.isDirect ? 'Leave match?' : 'Leave room?',
+          description:
+            room.isDirect && room.phase === 'playing'
+              ? 'The current match will end for both players.'
+              : room.phase === 'playing'
+              ? 'You will leave the active match and return home.'
+              : 'Are you sure you want to leave this room?',
+          confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
+        });
+        return;
+      }
 
       setView(route.view);
       setSelectedGameId(route.gameId);
       if (!route.mode) {
         setLocalSession(null);
       }
-      if (!route.roomCode && room) {
-        void leaveRoom();
+      if (route.roomCode && route.roomCode.length === 6 && (!room || room.code !== route.roomCode)) {
+        void joinRoom(route.roomCode);
       }
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [room, leaveRoom]);
+  }, [room, joinRoom]);
 
   // Keep /room/CODE in the URL while inside a room
   useEffect(() => {
@@ -423,7 +520,11 @@ export function App() {
 
     const route = parsePathRoute(window.location.pathname);
     if (route.roomCode && route.roomCode.length === 6) {
-      void joinRoom(route.roomCode);
+      void joinRoom(route.roomCode).then((res) => {
+        if (!res.ok) {
+          window.history.replaceState({}, '', '/');
+        }
+      });
       return;
     }
 
@@ -550,6 +651,10 @@ export function App() {
       gameState: game.createInitialState(players),
       outcome: { status: 'ongoing' },
     });
+    if (SOLO_COUNTDOWN_GAMES.has(game.id)) {
+      setCountdownGameName(game.name);
+      setCountdownKey(`solo-${game.id}-1-${Date.now()}`);
+    }
   };
 
   // Start Pass & Play
@@ -655,7 +760,7 @@ export function App() {
       typeof localSession.gameState?.lastShot?.animDurationMs === 'number'
         ? localSession.gameState.lastShot.animDurationMs
         : 0;
-    const thinkMs = 2100 + Math.floor(Math.random() * 650);
+    const thinkMs = getBotThinkMs(localSession.gameId, localSession.gameState);
 
     const timer = window.setTimeout(() => {
       const botMove = game.getBotMove!(
@@ -685,35 +790,13 @@ export function App() {
     }
   }, [authUser, room, localSession]);
 
-  // Record match stats & badges in MongoDB when a match finishes
+  // Record local match stats & badges in MongoDB when a local match finishes
+  // (Multiplayer match stats are recorded authoritatively by the server.)
   useEffect(() => {
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (!token) return;
 
-    if (room && room.phase === 'finished' && room.outcome && room.outcome.status !== 'ongoing') {
-      const matchKey = `room-${room.code}-${room.roundNumber}`;
-      if (lastRecordedMatchRef.current === matchKey) return;
-      lastRecordedMatchRef.current = matchKey;
-
-      const myId =
-        room.players.find((p) => p.id === `${player.id}-${sessionId.slice(0, 4)}`)?.id ??
-        player.id;
-      const won = room.outcome.status === 'won' && room.outcome.winnerId === myId;
-
-      fetch(`${SERVER_URL}/api/auth/record-match`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ won, gameId: room.gameId, durationSeconds: 60, mode: 'multiplayer' }),
-      })
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.ok && d.user) setAuthUser(d.user);
-        })
-        .catch(() => {});
-    } else if (localSession && localSession.outcome.status !== 'ongoing') {
+    if (localSession && localSession.outcome.status !== 'ongoing') {
       const matchKey = `local-${localSession.gameId}-${localSession.roundNumber}`;
       if (lastRecordedMatchRef.current === matchKey) return;
       lastRecordedMatchRef.current = matchKey;
@@ -736,7 +819,7 @@ export function App() {
         })
         .catch(() => {});
     }
-  }, [room, localSession, player.id, sessionId]);
+  }, [localSession, player.id]);
 
   const handleLocalPlayAgain = () => {
     setLocalSession((prev) => {
@@ -750,6 +833,11 @@ export function App() {
         ...prev.players.slice(0, nextStart),
       ];
 
+      if (prev.mode === 'single' && SOLO_COUNTDOWN_GAMES.has(prev.gameId)) {
+        setCountdownGameName(game.name);
+        setCountdownKey(`solo-${prev.gameId}-${prev.roundNumber + 1}-${Date.now()}`);
+      }
+
       return {
         ...prev,
         startingPlayerIndex: nextStart,
@@ -762,7 +850,18 @@ export function App() {
 
   const handleLogoClick = () => {
     if (room) {
-      void leaveRoom();
+      setConfirmLeaveRoom({
+        mode: 'go-home',
+        title: room.isDirect ? 'Leave match?' : 'Leave room?',
+        description:
+          room.isDirect && room.phase === 'playing'
+            ? 'Leaving will end the current match for both players.'
+            : room.phase === 'playing'
+            ? 'Leaving will remove you from the active game and return home.'
+            : 'Are you sure you want to leave this room and return home?',
+        confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
+      });
+      return;
     }
     setLocalSession(null);
     setSelectedGameId(null);
@@ -777,9 +876,11 @@ export function App() {
   const isConnecting =
     connectionStatus === 'connecting' || connectionStatus === 'waking';
 
-  // Determine our player id inside a live room (handles multi-tab same browser)
+  // Determine our player id inside a live room (handles multi-tab same browser & post-login)
   const myRoomPlayerId = room
     ? room.players.find((p) => p.id === `${player.id}-${sessionId.slice(0, 4)}`)?.id ??
+      room.players.find((p) => p.id === player.id)?.id ??
+      (authUser ? room.players.find((p) => !p.isGuest && p.id === authUser.id)?.id : undefined) ??
       player.id
     : player.id;
 
@@ -989,6 +1090,9 @@ export function App() {
               onStartGame={async () => {
                 await startGame();
               }}
+              onToggleReady={async () => {
+                await toggleReady();
+              }}
               onSwitchGame={async (gameId) => {
                 await switchGame(gameId);
               }}
@@ -1037,8 +1141,17 @@ export function App() {
                     outcome={outcome}
                     roundNumber={room.roundNumber}
                     subtitle={room.isDirect ? 'Direct Match' : `Room ${room.code}`}
-                    backLabel={room.isDirect ? 'Leave Match' : undefined}
+                    backLabel={
+                      room.isDirect || (outcome.status === 'ongoing' && room.hostId !== myRoomPlayerId)
+                        ? 'Leave Match'
+                        : undefined
+                    }
                     hidePlayerCards={Boolean(roomGame.uiConfig?.hideScoreboardCards)}
+                    rematchVotes={room.rematchVotes}
+                    rematchNeeded={room.players.filter((p) => p.connected).length}
+                    hasVotedRematch={Boolean(room.rematchVotes?.includes(myRoomPlayerId))}
+                    opponentLeft={Boolean(room.directOpponentLeft)}
+                    opponentLeftName={room.directOpponentLeftName}
                     onPlayAgain={() => void roomPlayAgain()}
                     onBackToLobby={() => {
                       if (room.isDirect) {
@@ -1047,6 +1160,16 @@ export function App() {
                         } else {
                           void leaveRoom();
                         }
+                      } else if (outcome.status === 'ongoing') {
+                        const isRoomHost = room.hostId === myRoomPlayerId;
+                        setConfirmLeaveRoom({
+                          mode: isRoomHost ? 'back-to-lobby' : 'leave-room',
+                          title: isRoomHost ? 'Return everyone to lobby?' : 'Leave match?',
+                          description: isRoomHost
+                            ? 'This will end the current match and return everyone in the room to the lobby.'
+                            : 'Only the host can return everyone to the lobby mid-match. Leave this room instead?',
+                          confirmLabel: isRoomHost ? 'Back to Lobby' : 'Leave Room',
+                        });
                       } else {
                         void roomBackToLobby();
                       }
@@ -1317,6 +1440,36 @@ export function App() {
           void leaveRoom();
         }}
       />
+      <ConfirmDialog
+        open={Boolean(confirmLeaveRoom)}
+        title={confirmLeaveRoom?.title ?? 'Leave room?'}
+        description={confirmLeaveRoom?.description}
+        confirmLabel={confirmLeaveRoom?.confirmLabel ?? 'Leave'}
+        cancelLabel="Stay"
+        variant="danger"
+        onCancel={() => setConfirmLeaveRoom(null)}
+        onConfirm={() => {
+          const action = confirmLeaveRoom;
+          setConfirmLeaveRoom(null);
+          if (!action) return;
+          if (action.mode === 'back-to-lobby') {
+            void roomBackToLobby();
+          } else {
+            void leaveRoom();
+            if (action.mode === 'go-home') {
+              setLocalSession(null);
+              setSelectedGameId(null);
+              setView('home');
+              clearError();
+              window.history.replaceState({}, '', '/');
+            }
+          }
+        }}
+      />
+      <StartCountdown
+        triggerKey={countdownKey}
+        gameName={countdownGameName}
+      />
       <Toast
         open={Boolean(dailyStreakToast)}
         tone="amber"
@@ -1360,7 +1513,6 @@ export function App() {
                   if (res.ok) {
                     setLocalSession(null);
                     setView('home');
-                    window.history.pushState({}, '', '/');
                   }
                 },
               }
