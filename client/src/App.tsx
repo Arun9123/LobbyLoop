@@ -66,7 +66,7 @@ function getTurnBackgroundClass(gameState: unknown, outcome: GameOutcome): strin
     colors?: Record<string, string>;
     marks?: Record<string, string>;
   };
-  if (state.phase === 'placement') return 'bg-slate-50';
+  if (state.phase === 'placement' || state.phase === 'simultaneous') return 'bg-slate-50';
   const pid = state.currentPlayerId;
   if (!pid) return 'bg-slate-50';
 
@@ -97,7 +97,12 @@ function getPlacementStatuses(
     solvedPuzzles?: string[];
     pinnedClues?: Array<{ byPlayerId: string }>;
     playerRuns?: Record<string, { solvedPuzzles: string[]; escapedAt: number | null }>;
+    playerStatuses?: Record<string, string>;
   } | null;
+
+  if (state?.playerStatuses) {
+    return state.playerStatuses;
+  }
 
   if (gameId === 'escape-room' && state && players) {
     const statuses: Record<string, string> = {};
@@ -438,7 +443,7 @@ export function App() {
       if (!game) return prev;
 
       let activeId = prev.gameState.currentPlayerId as string;
-      if (prev.gameId === 'escape-room') {
+      if (prev.gameId === 'escape-room' || game.uiConfig?.simultaneousInRoom) {
         activeId = prev.players[0]?.id ?? '';
       } else if (
         prev.gameId === 'battleship' &&
@@ -597,7 +602,7 @@ export function App() {
         ...prev,
         startingPlayerIndex: nextStart,
         roundNumber: prev.roundNumber + 1,
-        gameState: game.createInitialState(ordered),
+        gameState: game.createInitialState(ordered, prev.difficulty),
         outcome: { status: 'ongoing' },
       };
     });
@@ -764,10 +769,12 @@ export function App() {
                 .currentPlayerId;
               const outcome = room.outcome ?? { status: 'ongoing' as const };
               const isEscapeRoom = room.gameId === 'escape-room';
+              const isSimultaneous =
+                isEscapeRoom || Boolean(roomGame.uiConfig?.simultaneousInRoom);
               const isPlacement =
                 room.gameId === 'battleship' &&
                 (room.gameState as { phase?: string }).phase === 'placement';
-              const isMyTurn = isEscapeRoom
+              const isMyTurn = isSimultaneous
                 ? true
                 : isPlacement
                 ? !(room.gameState as { ready?: Record<string, boolean> }).ready?.[myRoomPlayerId]
@@ -808,7 +815,7 @@ export function App() {
                   <Board
                     state={room.gameState}
                     currentPlayerId={
-                      room.gameId === 'battleship' || isEscapeRoom
+                      room.gameId === 'battleship' || isSimultaneous
                         ? myRoomPlayerId
                         : currentTurnPlayerId
                     }
@@ -877,7 +884,7 @@ export function App() {
                 <Board
                   state={localSession.gameState}
                   currentPlayerId={
-                    localSession.gameId === 'escape-room'
+                    localSession.gameId === 'escape-room' || game.uiConfig?.simultaneousInRoom
                       ? localSession.players[0]?.id ?? ''
                       : currentTurnPlayerId
                   }

@@ -35,6 +35,7 @@ export interface GameUIConfig {
   singlePlayerSubtitle?: string;
   showBotDifficulty?: boolean;
   hideScoreboardCards?: boolean;
+  simultaneousInRoom?: boolean;
 }
 
 export interface GameModule<TState = any, TMove = any> {
@@ -48,7 +49,7 @@ export interface GameModule<TState = any, TMove = any> {
   supportsRoom: boolean;
   uiConfig?: GameUIConfig;
   tutorial?: TutorialSlide[];
-  createInitialState: (players: Player[]) => TState;
+  createInitialState: (players: Player[], difficulty?: Difficulty) => TState;
   applyMove: (state: TState, playerId: string, move: TMove) => MoveResult<TState>;
   evaluateOutcome: (state: TState) => GameOutcome;
   getBotMove?: (state: TState, botPlayerId: string, difficulty: Difficulty) => TMove;
