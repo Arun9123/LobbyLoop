@@ -11,7 +11,11 @@ import authRouter from './routes/auth.js';
 import friendsRouter from './routes/friends.js';
 import notificationsRouter from './routes/notifications.js';
 import { PresenceManager } from './presenceManager.js';
-import { HOST_DISCONNECT_TRANSFER_MS, RoomManager } from './roomManager.js';
+import {
+  HOST_DISCONNECT_TRANSFER_MS,
+  PLAYER_DISCONNECT_TIMEOUT_MS,
+  RoomManager,
+} from './roomManager.js';
 import {
   ECONOMY_REWARDS,
   awardBadgesAndNotify,
@@ -54,6 +58,7 @@ const roomManager = new RoomManager();
 const presenceManager = new PresenceManager();
 const socketRoomMap = new Map<string, string>();
 const hostTransferTimers = new Map<string, NodeJS.Timeout>();
+const playerDisconnectTimers = new Map<string, NodeJS.Timeout>();
 
 function verifySocketToken(token: unknown): string | null {
   if (typeof token !== 'string' || !token) return null;
@@ -139,6 +144,71 @@ function scheduleHostTransfer(code: string): void {
   }, HOST_DISCONNECT_TRANSFER_MS);
   timer.unref?.();
   hostTransferTimers.set(code, timer);
+}
+
+function clearPlayerDisconnectTimer(code: string, playerId: string): void {
+  const key = `${code}:${playerId}`;
+  const existing = playerDisconnectTimers.get(key);
+  if (existing) {
+    clearTimeout(existing);
+    playerDisconnectTimers.delete(key);
+  }
+}
+
+function clearRoomDisconnectTimers(code: string): void {
+  const prefix = `${code}:`;
+  for (const [key, timer] of playerDisconnectTimers.entries()) {
+    if (key.startsWith(prefix)) {
+      clearTimeout(timer);
+      playerDisconnectTimers.delete(key);
+    }
+  }
+}
+
+function schedulePlayerDisconnectTimeout(code: string, playerId: string): void {
+  clearPlayerDisconnectTimer(code, playerId);
+  const key = `${code}:${playerId}`;
+  const timer = setTimeout(() => {
+    playerDisconnectTimers.delete(key);
+    const outcome = roomManager.handlePlayerDisconnectTimeout(code, playerId);
+    if (!outcome) return;
+
+    if (outcome.roomDeleted) {
+      clearHostTransferTimer(code);
+      clearRoomDisconnectTimers(code);
+    }
+
+    if (outcome.directEndedByName !== undefined) {
+      io.to(code).emit('direct:ended', {
+        byDisplayName: `${outcome.directEndedByName} (disconnected)`,
+      });
+      io.in(code).socketsLeave(code);
+      for (const remUid of outcome.remainingAuthUserIds ?? []) {
+        presenceManager.clearUserRoomActivity(remUid, code);
+        void broadcastPresenceToFriends(remUid);
+      }
+    } else if (!outcome.roomDeleted && outcome.room) {
+      clearRoomDisconnectTimers(code);
+      emitRoomState(code);
+      if (outcome.leftPlayerName) {
+        io.to(code).emit('room:notice', {
+          message: outcome.hostTransferredToName
+            ? `${outcome.leftPlayerName} disconnected and was removed. ${outcome.hostTransferredToName} is now host.`
+            : `${outcome.leftPlayerName} disconnected and was removed.`,
+        });
+      }
+    }
+  }, PLAYER_DISCONNECT_TIMEOUT_MS);
+  timer.unref?.();
+  playerDisconnectTimers.set(key, timer);
+}
+
+function evictStaleSocket(evictedSocketId: string | undefined, activeSocketId: string): void {
+  if (!evictedSocketId || evictedSocketId === activeSocketId) return;
+  const oldSocket = io.sockets.sockets.get(evictedSocketId);
+  if (oldSocket) {
+    switchSocketToRoom(oldSocket, null);
+  }
 }
 
 function emitRoomState(code: string): void {
@@ -517,7 +587,13 @@ io.on('connection', (socket) => {
         return;
       }
 
-      clearHostTransferTimer(result.room.code);
+      if (!result.room.hostDisconnectDeadline) {
+        clearHostTransferTimer(result.room.code);
+      }
+      if (result.reconnectedPlayerId) {
+        clearPlayerDisconnectTimer(result.room.code, result.reconnectedPlayerId);
+      }
+      evictStaleSocket(result.evictedSocketId, socket.id);
       switchSocketToRoom(socket, result.room.code);
       ack?.(result);
       emitRoomState(result.room.code);
@@ -550,6 +626,10 @@ io.on('connection', (socket) => {
       if (!result.room.hostDisconnectDeadline) {
         clearHostTransferTimer(result.room.code);
       }
+      if (result.reconnectedPlayerId) {
+        clearPlayerDisconnectTimer(result.room.code, result.reconnectedPlayerId);
+      }
+      evictStaleSocket(result.evictedSocketId, socket.id);
       switchSocketToRoom(socket, result.room.code);
       ack?.(result);
       emitRoomState(result.room.code);
@@ -634,8 +714,40 @@ io.on('connection', (socket) => {
       const result = roomManager.backToLobby(payload.code, payload.sessionId);
       ack?.(result);
       if (result.ok) {
+        clearRoomDisconnectTimers(result.room.code);
         emitRoomState(result.room.code);
         void syncRoomPresence(result.room);
+        if (result.wasPlaying && result.endedByName) {
+          socket.to(result.room.code).emit('room:notice', {
+            message: `${result.endedByName} ended the match.`,
+          });
+        }
+      }
+    }
+  );
+
+  socket.on(
+    'room:close',
+    (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
+      const code = payload.code.trim().toUpperCase();
+      const result = roomManager.closeRoom(code, payload.sessionId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+
+      clearHostTransferTimer(code);
+      clearRoomDisconnectTimers(code);
+      ack?.({ ok: true });
+
+      socket.to(code).emit('room:closed', {
+        code,
+        byName: result.hostName,
+      });
+      io.in(code).socketsLeave(code);
+      for (const uid of result.remainingAuthUserIds) {
+        presenceManager.clearUserRoomActivity(uid, code);
+        void broadcastPresenceToFriends(uid);
       }
     }
   );
@@ -690,6 +802,9 @@ io.on('connection', (socket) => {
 
       if (outcome.roomDeleted) {
         clearHostTransferTimer(code);
+        clearRoomDisconnectTimers(code);
+      } else if (outcome.matchEndedByLeave) {
+        clearRoomDisconnectTimers(code);
       }
 
       if (outcome.directEndedByName !== undefined) {
@@ -701,6 +816,17 @@ io.on('connection', (socket) => {
         }
       } else if (!outcome.roomDeleted && outcome.room) {
         emitRoomState(code);
+        if (outcome.matchEndedByLeave && outcome.leftPlayerName) {
+          io.to(code).emit('room:notice', {
+            message: outcome.hostTransferredToName
+              ? `${outcome.leftPlayerName} left the match. ${outcome.hostTransferredToName} is now host.`
+              : `${outcome.leftPlayerName} left the match.`,
+          });
+        } else if (outcome.hostTransferredToName && outcome.leftPlayerName) {
+          io.to(code).emit('room:notice', {
+            message: `${outcome.leftPlayerName} left. ${outcome.hostTransferredToName} is now host.`,
+          });
+        }
       }
 
       const uid = presenceManager.getUserIdBySocket(socket.id);
@@ -715,8 +841,11 @@ io.on('connection', (socket) => {
     socketRoomMap.delete(socket.id);
     const affectedRooms = roomManager.handleDisconnect(socket.id);
     for (const info of affectedRooms) {
-      if (info.hostDisconnectedInLobby) {
+      if (info.hostDisconnected) {
         scheduleHostTransfer(info.code);
+      }
+      if (info.playerDisconnectedInMatch) {
+        schedulePlayerDisconnectTimeout(info.code, info.disconnectedPlayerId);
       }
       emitRoomState(info.code);
     }

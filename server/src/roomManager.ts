@@ -36,13 +36,24 @@ interface InternalRoom {
 }
 
 export type RoomActionResult<T = RoomState> =
-  | { ok: true; room: T; started?: boolean; justFinished?: boolean; matchDurationSeconds?: number }
+  | {
+      ok: true;
+      room: T;
+      started?: boolean;
+      justFinished?: boolean;
+      matchDurationSeconds?: number;
+      wasPlaying?: boolean;
+      endedByName?: string;
+      evictedSocketId?: string;
+      reconnectedPlayerId?: string;
+    }
   | { ok: false; error: string };
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DISCONNECTED_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const IDLE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const HOST_DISCONNECT_TRANSFER_MS = 20_000; // 20 seconds
+export const PLAYER_DISCONNECT_TIMEOUT_MS = 90_000; // 90 seconds
 
 function sanitizePlayer(player: PlayerInfo): PlayerInfo {
   const cleanName = (player.name || 'Guest').trim().slice(0, 20) || 'Guest';
@@ -248,6 +259,7 @@ export class RoomManager {
     const player = sanitizePlayer(rawPlayer);
     const existing = this.findExistingPlayer(room, sessionId, authUserId);
     if (existing) {
+      const evictedSocketId = existing.socketId !== socketId ? existing.socketId : undefined;
       existing.socketId = socketId;
       existing.sessionId = sessionId;
       existing.connected = true;
@@ -257,7 +269,12 @@ export class RoomManager {
         room.hostDisconnectDeadline = null;
       }
       this.touch(room);
-      return { ok: true, room: toRoomState(room, existing.id) };
+      return {
+        ok: true,
+        room: toRoomState(room, existing.id),
+        evictedSocketId,
+        reconnectedPlayerId: existing.id,
+      };
     }
 
     const game = getServerGame(room.gameId);
@@ -311,6 +328,7 @@ export class RoomManager {
       return { ok: false, error: 'Your session is not part of this room.' };
     }
 
+    const evictedSocketId = existing.socketId !== socketId ? existing.socketId : undefined;
     existing.socketId = socketId;
     existing.sessionId = sessionId;
     existing.connected = true;
@@ -325,7 +343,12 @@ export class RoomManager {
     }
 
     this.touch(room);
-    return { ok: true, room: toRoomState(room, existing.id) };
+    return {
+      ok: true,
+      room: toRoomState(room, existing.id),
+      evictedSocketId,
+      reconnectedPlayerId: existing.id,
+    };
   }
 
   toggleReady(rawCode: string, sessionId: string): RoomActionResult {
@@ -599,10 +622,11 @@ export class RoomManager {
       return { ok: false, error: 'Player not found in room.' };
     }
 
-    if (room.phase === 'playing' && player.id !== room.hostId) {
-      return { ok: false, error: 'Only the host can return everyone to the lobby mid-match.' };
+    if (player.id !== room.hostId) {
+      return { ok: false, error: 'Only the host can return everyone to the lobby.' };
     }
 
+    const wasPlaying = room.phase === 'playing';
     room.phase = 'lobby';
     room.gameState = null;
     room.outcome = null;
@@ -613,7 +637,43 @@ export class RoomManager {
     }
     this.touch(room);
 
-    return { ok: true, room: toRoomState(room, player.id) };
+    return {
+      ok: true,
+      room: toRoomState(room, player.id),
+      wasPlaying,
+      endedByName: player.name,
+    };
+  }
+
+  closeRoom(
+    rawCode: string,
+    hostSessionId: string
+  ):
+    | { ok: true; hostName: string; remainingAuthUserIds: string[] }
+    | { ok: false; error: string } {
+    const code = rawCode.trim().toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: 'Room not found.' };
+    }
+    if (room.phase !== 'lobby') {
+      return { ok: false, error: 'End the current match before closing the room.' };
+    }
+    const requester = room.players.find((p) => p.sessionId === hostSessionId);
+    if (!requester || requester.id !== room.hostId) {
+      return { ok: false, error: 'Only the host can close the room.' };
+    }
+
+    const remainingAuthUserIds = room.players
+      .filter((p) => !p.isGuest && p.authUserId)
+      .map((p) => p.authUserId!);
+    this.rooms.delete(code);
+
+    return {
+      ok: true,
+      hostName: requester.name,
+      remainingAuthUserIds,
+    };
   }
 
   kickPlayer(
@@ -674,6 +734,9 @@ export class RoomManager {
     directFinishedLeft?: boolean;
     remainingPlayers?: PublicRoomPlayer[];
     remainingAuthUserIds?: string[];
+    leftPlayerName?: string;
+    matchEndedByLeave?: boolean;
+    hostTransferredToName?: string;
   } {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
@@ -726,16 +789,20 @@ export class RoomManager {
       return { roomDeleted: true };
     }
 
+    let hostTransferredToName: string | undefined;
     if (!room.players.some((p) => p.id === room.hostId)) {
       const nextHost = room.players.find((p) => p.connected) ?? room.players[0];
       room.hostId = nextHost.id;
       nextHost.ready = true;
       room.hostDisconnectDeadline = nextHost.connected ? null : Date.now() + HOST_DISCONNECT_TRANSFER_MS;
+      hostTransferredToName = nextHost.name;
     }
 
+    let matchEndedByLeave = false;
     if (room.phase !== 'lobby') {
       const game = getServerGame(room.gameId);
       if (!game || room.players.length < game.minPlayers || room.phase === 'playing') {
+        matchEndedByLeave = room.phase === 'playing';
         room.phase = 'lobby';
         room.gameState = null;
         room.outcome = null;
@@ -748,35 +815,72 @@ export class RoomManager {
     }
 
     this.touch(room);
-    return { roomDeleted: false, room: toRoomState(room) };
+    return {
+      roomDeleted: false,
+      room: toRoomState(room),
+      leftPlayerName: leaving.name,
+      matchEndedByLeave,
+      hostTransferredToName,
+    };
   }
 
-  handleDisconnect(socketId: string): Array<{ code: string; hostDisconnectedInLobby: boolean }> {
-    const affected: Array<{ code: string; hostDisconnectedInLobby: boolean }> = [];
+  handleDisconnect(socketId: string): Array<{
+    code: string;
+    hostDisconnected: boolean;
+    playerDisconnectedInMatch: boolean;
+    disconnectedPlayerId: string;
+  }> {
+    const affected: Array<{
+      code: string;
+      hostDisconnected: boolean;
+      playerDisconnectedInMatch: boolean;
+      disconnectedPlayerId: string;
+    }> = [];
     for (const room of this.rooms.values()) {
       const player = room.players.find((p) => p.socketId === socketId);
       if (player) {
         player.connected = false;
         room.rematchVotes = room.rematchVotes.filter((id) => id !== player.id);
-        let hostDisconnectedInLobby = false;
-        if (player.id === room.hostId && room.phase === 'lobby') {
+        let hostDisconnected = false;
+        if (
+          !room.isDirect &&
+          player.id === room.hostId &&
+          (room.phase === 'lobby' || room.phase === 'playing')
+        ) {
           const hasConnectedOther = room.players.some((p) => p.connected && p.id !== player.id);
           if (hasConnectedOther) {
             room.hostDisconnectDeadline = Date.now() + HOST_DISCONNECT_TRANSFER_MS;
-            hostDisconnectedInLobby = true;
+            hostDisconnected = true;
           }
         }
+        const playerDisconnectedInMatch = room.phase === 'playing';
         this.touch(room);
-        affected.push({ code: room.code, hostDisconnectedInLobby });
+        affected.push({
+          code: room.code,
+          hostDisconnected,
+          playerDisconnectedInMatch,
+          disconnectedPlayerId: player.id,
+        });
       }
     }
     return affected;
   }
 
+  handlePlayerDisconnectTimeout(rawCode: string, playerId: string) {
+    const code = rawCode.trim().toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room || room.phase !== 'playing') return null;
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player || player.connected) return null;
+    return this.leaveRoom(code, player.sessionId);
+  }
+
   tryAutoTransferHost(rawCode: string): boolean {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
-    if (!room || room.phase !== 'lobby') return false;
+    if (!room || room.isDirect || (room.phase !== 'lobby' && room.phase !== 'playing')) {
+      return false;
+    }
     const host = room.players.find((p) => p.id === room.hostId);
     if (host?.connected) {
       room.hostDisconnectDeadline = null;

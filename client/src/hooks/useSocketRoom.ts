@@ -207,6 +207,19 @@ export function useSocketRoom(
         onRoomEndedRef.current?.();
       });
 
+      socket.on('room:closed', (payload: { code?: string; byName?: string }) => {
+        setRoom(null);
+        setStoredActiveRoom(null);
+        setDirectNotice(`${payload.byName || 'Host'} closed the room.`);
+        onRoomEndedRef.current?.();
+      });
+
+      socket.on('room:notice', (payload: { message?: string }) => {
+        if (payload.message) {
+          setDirectNotice(payload.message);
+        }
+      });
+
       socketRef.current = socket;
     }
 
@@ -341,6 +354,23 @@ export function useSocketRoom(
     [emitAck, room, sessionId]
   );
 
+  const closeRoom = useCallback(
+    async (opts?: { skipOnEnded?: boolean }) => {
+      if (!room) return { ok: false, error: 'No active room.' };
+      const res = await emitAck('room:close', { code: room.code, sessionId });
+      if (res.ok) {
+        setStoredActiveRoom(null);
+        setRoom(null);
+        setError(null);
+        if (!opts?.skipOnEnded) {
+          onRoomEndedRef.current?.();
+        }
+      }
+      return res;
+    },
+    [emitAck, room, sessionId]
+  );
+
   const leaveRoom = useCallback(
     async (opts?: { skipOnEnded?: boolean }) => {
       if (room) {
@@ -456,6 +486,7 @@ export function useSocketRoom(
     playAgain,
     backToLobby,
     kickPlayer,
+    closeRoom,
     leaveRoom,
   };
 }
