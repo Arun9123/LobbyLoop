@@ -5,7 +5,6 @@ export interface PlayerInfo {
   avatarId?: string;
 }
 
-export type SeatStatus = 'active' | 'away' | 'left';
 export type DisconnectPolicy = 'forfeit' | 'continue' | 'eliminate';
 
 export interface RoomPlayer extends PlayerInfo {
@@ -15,7 +14,6 @@ export interface RoomPlayer extends PlayerInfo {
   connected: boolean;
   ready: boolean;
   score: number;
-  status?: SeatStatus;
   disconnectDeadline?: number | null;
 }
 

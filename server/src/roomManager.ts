@@ -116,7 +116,6 @@ function toPublicPlayer(player: RoomPlayer): PublicRoomPlayer {
     connected: player.connected,
     ready: player.ready,
     score: player.score,
-    status: player.status ?? (player.connected ? 'active' : 'away'),
     disconnectDeadline: player.disconnectDeadline ?? null,
   };
 }
