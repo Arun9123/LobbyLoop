@@ -8,7 +8,7 @@ import {
 export const whackAMoleServerGame: ServerGameModule<any, any> = {
   id: 'whack-a-mole',
   name: 'Whack-A-Mole',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   createInitialState: (players) => createInitialState(players),
   applyMove: (state, playerId, move) => applyMove(state, playerId, move),

@@ -14,7 +14,7 @@ export const wordCrossGame: GameModule<WordCrossState, WordCrossMove> = {
   id: 'word-cross',
   name: 'Word Cross',
   tagline: 'Connect wheel letters to complete intersecting crosswords.',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   supportsSinglePlayer: true,
   supportsPassAndPlay: false,

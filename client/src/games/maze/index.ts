@@ -14,7 +14,7 @@ export const mazeGame: GameModule<MazeState, MazeMove> = {
   id: 'maze',
   name: 'Maze',
   tagline: 'Navigate generated labyrinths and race to the exit.',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   supportsSinglePlayer: true,
   supportsPassAndPlay: false,

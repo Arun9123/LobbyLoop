@@ -8,7 +8,7 @@ import {
 export const game2048ServerGame: ServerGameModule<any, any> = {
   id: '2048',
   name: '2048',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   createInitialState: (players) => createInitialState(players),
   applyMove: (state, playerId, move) => applyMove(state, playerId, move),

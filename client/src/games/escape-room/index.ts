@@ -12,7 +12,7 @@ export const escapeRoomGame: GameModule<EscapeRoomState, EscapeRoomMove> = {
   id: 'escape-room',
   name: 'Escape Room',
   tagline: 'Solve puzzles, uncover clues, and beat the clock.',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   supportsSinglePlayer: true,
   supportsPassAndPlay: false,

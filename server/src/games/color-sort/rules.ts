@@ -8,7 +8,7 @@ import {
 export const colorSortServerGame: ServerGameModule<any, any> = {
   id: 'color-sort',
   name: 'Color Sort',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   createInitialState: (players) => createInitialState(players),
   applyMove: (state, playerId, move) => applyMove(state, playerId, move),

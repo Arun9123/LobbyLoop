@@ -14,7 +14,7 @@ export const colorSortGame: GameModule<ColorSortState, ColorSortMove> = {
   id: 'color-sort',
   name: 'Color Sort',
   tagline: 'Sort 6 vibrant ball colors into pure test tubes.',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   supportsSinglePlayer: true,
   supportsPassAndPlay: false,

@@ -8,7 +8,7 @@ import {
 export const mazeServerGame: ServerGameModule<any, any> = {
   id: 'maze',
   name: 'Maze',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   createInitialState: (players) => createInitialState(players),
   applyMove: (state, playerId, move) => applyMove(state, playerId, move),

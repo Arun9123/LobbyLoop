@@ -14,7 +14,7 @@ export const whackAMoleGame: GameModule<WhackAMoleState, WhackAMoleMove> = {
   id: 'whack-a-mole',
   name: 'Whack-A-Mole',
   tagline: 'Smash moles & golden helmets, dodge bombs, and build ×3 combos!',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   supportsSinglePlayer: true,
   supportsPassAndPlay: false,

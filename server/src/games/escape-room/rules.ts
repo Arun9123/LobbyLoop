@@ -13,7 +13,7 @@ import type {
 export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomMove> = {
   id: 'escape-room',
   name: 'Escape Room',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   allowsPostGameMove: (move) => {
     const t = (move as { type?: string } | null)?.type;

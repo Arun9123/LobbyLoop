@@ -8,7 +8,7 @@ import {
 export const wordCrossServerGame: ServerGameModule<any, any> = {
   id: 'word-cross',
   name: 'Word Cross',
-  minPlayers: 1,
+  minPlayers: 2,
   maxPlayers: 4,
   createInitialState: (players) => createInitialState(players),
   applyMove: (state, playerId, move) => applyMove(state, playerId, move),
