@@ -3,16 +3,16 @@ import { Flame, Hammer, Trophy } from 'lucide-react';
 import type { GameBoardProps } from '../../types/game';
 import { playTapSound, triggerHaptic } from '../../utils/sound';
 import { MoleSvg } from './Art';
-import { HOLE_COUNT, TOTAL_WAVES, type HammerHitMove, type HammerHitState } from './rules';
+import { HOLE_COUNT, TOTAL_WAVES, type WhackAMoleMove, type WhackAMoleState } from './rules';
 
-export function HammerHitBoard({
+export function WhackAMoleBoard({
   state,
   viewerPlayerId,
   players,
   outcome,
   onMove,
   disabled = false,
-}: GameBoardProps<HammerHitState, HammerHitMove>) {
+}: GameBoardProps<WhackAMoleState, WhackAMoleMove>) {
   const playerId = viewerPlayerId ?? players[0]?.id ?? state.playerIds[0];
   const board = state.boards[playerId];
   const [swingHole, setSwingHole] = useState<number | null>(null);

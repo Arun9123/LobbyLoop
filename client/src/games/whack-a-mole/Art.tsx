@@ -82,7 +82,7 @@ export function MoleSvg({
   );
 }
 
-export function HammerHitCardArt({ className = 'w-full h-full' }: { className?: string }) {
+export function WhackAMoleCardArt({ className = 'w-full h-full' }: { className?: string }) {
   return (
     <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">
       <rect width="160" height="120" fill="#ECFDF5" />

@@ -1,18 +1,18 @@
 import type { GameModule } from '../../types/game';
-import { HammerHitCardArt } from './Art';
-import { HammerHitBoard } from './Board';
+import { WhackAMoleCardArt } from './Art';
+import { WhackAMoleBoard } from './Board';
 import {
   applyMove,
   createInitialState,
   evaluateOutcome,
-  type HammerHitMove,
-  type HammerHitState,
+  type WhackAMoleMove,
+  type WhackAMoleState,
 } from './rules';
-import { hammerHitTutorial } from './Tutorial';
+import { whackAMoleTutorial } from './Tutorial';
 
-export const hammerHitGame: GameModule<HammerHitState, HammerHitMove> = {
-  id: 'hammer-hit',
-  name: 'Hammer Hit',
+export const whackAMoleGame: GameModule<WhackAMoleState, WhackAMoleMove> = {
+  id: 'whack-a-mole',
+  name: 'Whack-A-Mole',
   tagline: 'Smash moles & golden helmets, dodge bombs, and build ×3 combos!',
   minPlayers: 1,
   maxPlayers: 4,
@@ -24,7 +24,7 @@ export const hammerHitGame: GameModule<HammerHitState, HammerHitMove> = {
     showBotDifficulty: true,
     simultaneousInRoom: true,
   },
-  tutorial: hammerHitTutorial,
+  tutorial: whackAMoleTutorial,
   createInitialState,
   applyMove,
   evaluateOutcome,
@@ -36,6 +36,6 @@ export const hammerHitGame: GameModule<HammerHitState, HammerHitMove> = {
       subtitle: b.finished ? `Best ×${b.maxCombo}` : `Combo ${b.combo}`,
     };
   },
-  Board: HammerHitBoard,
-  CardArt: HammerHitCardArt,
+  Board: WhackAMoleBoard,
+  CardArt: WhackAMoleCardArt,
 };

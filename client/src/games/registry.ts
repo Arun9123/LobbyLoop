@@ -16,7 +16,7 @@ import { cannonDuelsGame } from './cannon-duels';
 import { carromGame } from './carrom';
 import { chessGame } from './chess';
 import { popItGame } from './pop-it';
-import { hammerHitGame } from './hammer-hit';
+import { whackAMoleGame } from './whack-a-mole';
 import { memoryGame } from './memory';
 import { snakesAndLaddersGame } from './snakes-and-ladders';
 import { yatzyGame } from './yatzy';
@@ -43,7 +43,7 @@ export const GAME_MODULES: GameModule<any, any>[] = [
   carromGame,
   chessGame,
   popItGame,
-  hammerHitGame,
+  whackAMoleGame,
   memoryGame,
   snakesAndLaddersGame,
   yatzyGame,

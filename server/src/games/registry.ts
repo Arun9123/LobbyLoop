@@ -16,7 +16,7 @@ import { cannonDuelsServerGame } from './cannon-duels/rules.js';
 import { carromServerGame } from './carrom/rules.js';
 import { chessServerGame } from './chess/rules.js';
 import { popItServerGame } from './pop-it/rules.js';
-import { hammerHitServerGame } from './hammer-hit/rules.js';
+import { whackAMoleServerGame } from './whack-a-mole/rules.js';
 import { memoryServerGame } from './memory/rules.js';
 import { snakesAndLaddersServerGame } from './snakes-and-ladders/rules.js';
 import { yatzyServerGame } from './yatzy/rules.js';
@@ -43,7 +43,7 @@ const games: Record<string, ServerGameModule<any, any>> = {
   [carromServerGame.id]: carromServerGame,
   [chessServerGame.id]: chessServerGame,
   [popItServerGame.id]: popItServerGame,
-  [hammerHitServerGame.id]: hammerHitServerGame,
+  [whackAMoleServerGame.id]: whackAMoleServerGame,
   [memoryServerGame.id]: memoryServerGame,
   [snakesAndLaddersServerGame.id]: snakesAndLaddersServerGame,
   [yatzyServerGame.id]: yatzyServerGame,

@@ -65,10 +65,10 @@ import {
 } from './pop-it/rules.ts';
 import { getBotMove as getPopItBotMove } from './pop-it/bot.ts';
 import {
-  applyMove as applyHammerMove,
-  createInitialState as createHammerState,
-  evaluateOutcome as evaluateHammerOutcome,
-} from './hammer-hit/rules.ts';
+  applyMove as applyWhackAMoleMove,
+  createInitialState as createWhackAMoleState,
+  evaluateOutcome as evaluateWhackAMoleOutcome,
+} from './whack-a-mole/rules.ts';
 import {
   applyMove as applyMemoryMove,
   createInitialState as createMemoryState,
@@ -356,19 +356,19 @@ test('pop-it enforces connected row pops and declares last-bubble-popper the los
   }
 });
 
-test('hammer-hit validates deterministic waves, combo multiplier, and bomb penalty', () => {
-  let state = createHammerState([human], 'medium', 42);
+test('whack-a-mole validates deterministic waves, combo multiplier, and bomb penalty', () => {
+  let state = createWhackAMoleState([human], 'medium', 42);
   const w0 = state.waves[0];
   const target = w0.targets.find((t) => t.kind !== 'bomb')!;
-  const res = applyHammerMove(state, 'human', { type: 'whack', waveIndex: 0, hole: target.hole });
+  const res = applyWhackAMoleMove(state, 'human', { type: 'whack', waveIndex: 0, hole: target.hole });
   assert.equal(res.ok, true);
   if (!res.ok) return;
   state = res.state;
   assert.ok(state.boards.human.score > 0);
-  const finished = applyHammerMove(state, 'human', { type: 'finish' });
+  const finished = applyWhackAMoleMove(state, 'human', { type: 'finish' });
   assert.equal(finished.ok, true);
   if (finished.ok) {
-    assert.equal(evaluateHammerOutcome(finished.state).status, 'won');
+    assert.equal(evaluateWhackAMoleOutcome(finished.state).status, 'won');
   }
 });
 

@@ -46,7 +46,7 @@ function ComboSlideSvg({ className }: { className?: string }) {
   );
 }
 
-export const hammerHitTutorial: TutorialSlide[] = [
+export const whackAMoleTutorial: TutorialSlide[] = [
   {
     title: 'Whack the Moles Fast',
     description:

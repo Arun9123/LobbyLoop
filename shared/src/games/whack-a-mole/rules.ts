@@ -1,23 +1,24 @@
-import type { GameOutcome, MoveResult, PlayerInfo, ServerGameModule } from '../../types.js';
-type Difficulty = 'easy' | 'medium' | 'hard';
+import type { GameOutcome, MoveResult } from '../../types.ts';
+import type { Player } from '../../types.ts';
+import type { Difficulty } from '../../types.ts';
 
 export const HOLE_COUNT = 9;
 export const TOTAL_WAVES = 20;
 
 export type TargetKind = 'mole' | 'gold' | 'bomb';
 
-export interface HammerTarget {
+export interface WhackAMoleTarget {
   hole: number;
   kind: TargetKind;
 }
 
-export interface HammerWave {
+export interface WhackAMoleWave {
   index: number;
-  targets: HammerTarget[];
+  targets: WhackAMoleTarget[];
   durationMs: number;
 }
 
-export interface PlayerHammerBoard {
+export interface PlayerWhackAMoleBoard {
   score: number;
   combo: number;
   maxCombo: number;
@@ -28,20 +29,20 @@ export interface PlayerHammerBoard {
   finished: boolean;
 }
 
-export interface HammerHitState {
+export interface WhackAMoleState {
   phase: 'simultaneous';
   seed: number;
   difficulty: Difficulty;
   playerIds: string[];
-  waves: HammerWave[];
-  boards: Record<string, PlayerHammerBoard>;
+  waves: WhackAMoleWave[];
+  boards: Record<string, PlayerWhackAMoleBoard>;
   winnerId: string | null;
   isDraw: boolean;
   playerStatuses: Record<string, string>;
   currentPlayerId: string;
 }
 
-export type HammerHitMove =
+export type WhackAMoleMove =
   | { type: 'whack'; waveIndex: number; hole: number }
   | { type: 'advance_wave'; waveIndex: number }
   | { type: 'finish' };
@@ -57,15 +58,15 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-export function generateWaves(seed: number, difficulty: Difficulty = 'medium'): HammerWave[] {
+export function generateWaves(seed: number, difficulty: Difficulty = 'medium'): WhackAMoleWave[] {
   const rng = mulberry32(seed);
   const baseMs = difficulty === 'easy' ? 1650 : difficulty === 'hard' ? 1050 : 1320;
   const minMs = difficulty === 'easy' ? 1150 : difficulty === 'hard' ? 680 : 880;
-  const waves: HammerWave[] = [];
+  const waves: WhackAMoleWave[] = [];
 
   for (let i = 0; i < TOTAL_WAVES; i++) {
     const used = new Set<number>();
-    const targets: HammerTarget[] = [];
+    const targets: WhackAMoleTarget[] = [];
 
     // Primary mole
     const h1 = Math.floor(rng() * HOLE_COUNT);
@@ -97,7 +98,7 @@ export function generateWaves(seed: number, difficulty: Difficulty = 'medium'): 
   return waves;
 }
 
-function buildStatuses(boards: Record<string, PlayerHammerBoard>, playerIds: string[]): Record<string, string> {
+function buildStatuses(boards: Record<string, PlayerWhackAMoleBoard>, playerIds: string[]): Record<string, string> {
   const statuses: Record<string, string> = {};
   for (const pid of playerIds) {
     const b = boards[pid];
@@ -107,14 +108,14 @@ function buildStatuses(boards: Record<string, PlayerHammerBoard>, playerIds: str
 }
 
 export function createInitialState(
-  players: PlayerInfo[],
+  players: Player[],
   difficulty: Difficulty = 'medium',
   customSeed?: number
-): HammerHitState {
+): WhackAMoleState {
   const seed = customSeed ?? Math.floor(Math.random() * 1_000_000) + 1;
   const playerIds = players.map((p) => p.id);
   const waves = generateWaves(seed, difficulty);
-  const boards: Record<string, PlayerHammerBoard> = {};
+  const boards: Record<string, PlayerWhackAMoleBoard> = {};
 
   for (const pid of playerIds) {
     boards[pid] = {
@@ -143,7 +144,7 @@ export function createInitialState(
   };
 }
 
-function finalizeIfDone(state: HammerHitState, boards: Record<string, PlayerHammerBoard>): HammerHitState {
+function finalizeIfDone(state: WhackAMoleState, boards: Record<string, PlayerWhackAMoleBoard>): WhackAMoleState {
   const allFinished = state.playerIds.every((pid) => boards[pid].finished);
   let winnerId: string | null = null;
   let isDraw = false;
@@ -181,17 +182,17 @@ function finalizeIfDone(state: HammerHitState, boards: Record<string, PlayerHamm
 }
 
 export function applyMove(
-  state: HammerHitState,
+  state: WhackAMoleState,
   playerId: string,
-  move: HammerHitMove
-): MoveResult<HammerHitState> {
+  move: WhackAMoleMove
+): MoveResult<WhackAMoleState> {
   const board = state.boards[playerId];
   if (!board) return { ok: false, error: 'Player not found.' };
   if (state.winnerId || state.isDraw) return { ok: false, error: 'Game has already ended.' };
   if (board.finished) return { ok: false, error: 'You have already finished.' };
 
   if (move.type === 'finish') {
-    const nextBoard: PlayerHammerBoard = { ...board, finished: true, currentWave: TOTAL_WAVES };
+    const nextBoard: PlayerWhackAMoleBoard = { ...board, finished: true, currentWave: TOTAL_WAVES };
     return {
       ok: true,
       state: finalizeIfDone(state, { ...state.boards, [playerId]: nextBoard }),
@@ -208,7 +209,7 @@ export function applyMove(
     );
     const nextWave = board.currentWave + 1;
     const finished = nextWave >= TOTAL_WAVES;
-    const nextBoard: PlayerHammerBoard = {
+    const nextBoard: PlayerWhackAMoleBoard = {
       ...board,
       combo: missedPositive ? 0 : board.combo,
       currentWave: nextWave,
@@ -239,7 +240,7 @@ export function applyMove(
 
   if (!target) {
     // Empty hole miss resets combo
-    const nextBoard: PlayerHammerBoard = { ...board, combo: 0, hitHoles };
+    const nextBoard: PlayerWhackAMoleBoard = { ...board, combo: 0, hitHoles };
     return {
       ok: true,
       state: finalizeIfDone(state, { ...state.boards, [playerId]: nextBoard }),
@@ -247,7 +248,7 @@ export function applyMove(
   }
 
   if (target.kind === 'bomb') {
-    const nextBoard: PlayerHammerBoard = {
+    const nextBoard: PlayerWhackAMoleBoard = {
       ...board,
       score: Math.max(0, board.score - 20),
       combo: 0,
@@ -272,7 +273,7 @@ export function applyMove(
   const nextWave = allPositivesHit ? board.currentWave + 1 : board.currentWave;
   const finished = nextWave >= TOTAL_WAVES;
 
-  const nextBoard: PlayerHammerBoard = {
+  const nextBoard: PlayerWhackAMoleBoard = {
     ...board,
     score,
     combo,
@@ -289,18 +290,8 @@ export function applyMove(
   };
 }
 
-export function evaluateOutcome(state: HammerHitState): GameOutcome {
+export function evaluateOutcome(state: WhackAMoleState): GameOutcome {
   if (state.winnerId) return { status: 'won', winnerId: state.winnerId };
   if (state.isDraw) return { status: 'draw' };
   return { status: 'ongoing' };
 }
-
-export const hammerHitServerGame: ServerGameModule<HammerHitState, HammerHitMove> = {
-  id: 'hammer-hit',
-  name: 'Hammer Hit',
-  minPlayers: 1,
-  maxPlayers: 4,
-  createInitialState: (players) => createInitialState(players),
-  applyMove: applyMove,
-  evaluateOutcome,
-};
