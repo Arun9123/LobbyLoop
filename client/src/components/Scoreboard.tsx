@@ -11,7 +11,7 @@ const PLAYER_DOT_PALETTE = [
 ];
 
 interface ScoreboardProps {
-  players: Array<Player & { score: number; connected?: boolean }>;
+  players: Array<Player & { score: number; connected?: boolean; disconnectDeadline?: number | null }>;
   currentPlayerId: string;
   viewerPlayerId?: string;
   playerColors?: Record<string, string>;
@@ -27,6 +27,7 @@ interface ScoreboardProps {
   hasVotedRematch?: boolean;
   opponentLeft?: boolean;
   opponentLeftName?: string;
+  hostDisconnectDeadline?: number | null;
   onPlayAgain: () => void;
   onBackToLobby: () => void;
   onOpenTutorial?: () => void;
@@ -49,6 +50,7 @@ export function Scoreboard({
   hasVotedRematch = false,
   opponentLeft = false,
   opponentLeftName,
+  hostDisconnectDeadline = null,
   onPlayAgain,
   onBackToLobby,
   onOpenTutorial,
@@ -57,6 +59,21 @@ export function Scoreboard({
     outcome.status === 'won'
       ? players.find((p) => p.id === outcome.winnerId)
       : undefined;
+
+  const hasAnyDeadline =
+    Boolean(hostDisconnectDeadline) ||
+    players.some((p) => p.connected === false && Boolean(p.disconnectDeadline));
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!hasAnyDeadline) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasAnyDeadline]);
+
+  const hostTransferSec = hostDisconnectDeadline
+    ? Math.max(0, Math.ceil((hostDisconnectDeadline - nowMs) / 1000))
+    : null;
 
   const isThree = players.length === 3;
   const isFourOrMore = players.length >= 4;
@@ -120,6 +137,13 @@ export function Scoreboard({
         </div>
       </div>
 
+      {/* Host disconnect transfer countdown during active gameplay */}
+      {hostTransferSec !== null && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 px-3.5 py-2 text-xs font-semibold">
+          Host disconnected — transferring host in {hostTransferSec}s…
+        </div>
+      )}
+
       {/* Player Score Cards (hidden in solo 1-player games or when hidePlayerCards is true) */}
       {!hidePlayerCards && players.length > 1 && (
       <div className="space-y-1.5">
@@ -139,15 +163,27 @@ export function Scoreboard({
               playerColors?.[p.id] ??
               PLAYER_DOT_PALETTE[idx % PLAYER_DOT_PALETTE.length];
 
+            const disconnectSec =
+              p.connected === false && p.disconnectDeadline
+                ? Math.max(0, Math.ceil((p.disconnectDeadline - nowMs) / 1000))
+                : null;
             const line2Text =
               p.connected === false
-                ? 'Disconnected'
+                ? disconnectSec !== null
+                  ? `Disconnected (${disconnectSec}s)`
+                  : 'Disconnected'
                 : isWinner
                 ? 'Winner!'
                 : statusLine;
             const compactRightLabel =
               card?.metric ??
-              (p.connected === false ? 'Off' : isWinner ? 'Won' : statusLine);
+              (p.connected === false
+                ? disconnectSec !== null
+                  ? `Off · ${disconnectSec}s`
+                  : 'Off'
+                : isWinner
+                ? 'Won'
+                : statusLine);
             const showSecondRow =
               !isFourOrMore &&
               Boolean(card?.metric || line2Text || card?.progressPct !== undefined);

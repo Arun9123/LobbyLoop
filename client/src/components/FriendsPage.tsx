@@ -21,9 +21,10 @@ interface FriendItem {
 interface FriendsPageProps {
   isSignedIn: boolean;
   presenceMap?: Record<string, FriendPresence>;
-  pendingInvite?: { toUserId: string; gameId: string } | null;
+  pendingInvite?: { inviteId?: string; toUserId: string; gameId: string } | null;
   onFetchPresence?: (friendIds: string[]) => Promise<void>;
   onDirectPlay?: (friendId: string, gameId: string) => Promise<{ ok: boolean; error?: string }>;
+  onCancelInvite?: (inviteId?: string) => Promise<{ ok: boolean; error?: string }>;
   onRequestsCountChange?: (count: number) => void;
   onOpenProfile: () => void;
   refreshKey?: number;
@@ -35,6 +36,7 @@ export function FriendsPage({
   pendingInvite = null,
   onFetchPresence,
   onDirectPlay,
+  onCancelInvite,
   onRequestsCountChange,
   onOpenProfile,
   refreshKey = 0,
@@ -332,13 +334,19 @@ export function FriendsPage({
                         <div className="relative flex items-center gap-1.5 shrink-0">
                           {pres === 'online' && onDirectPlay && (
                             isInvited ? (
-                              <span className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-700 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-2xs">
+                              <button
+                                type="button"
+                                onClick={() => void onCancelInvite?.(pendingInvite?.inviteId)}
+                                title="Tap to cancel invite"
+                                className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-emerald-200 hover:border-rose-200 text-emerald-700 hover:text-rose-600 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+                              >
                                 <span className="relative flex h-2 w-2">
                                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                                 </span>
-                                <span className="max-w-[110px] truncate">{invitedGameName}</span>
-                              </span>
+                                <span className="max-w-[96px] truncate">{invitedGameName}</span>
+                                <X className="w-3 h-3 shrink-0 opacity-70" />
+                              </button>
                             ) : (
                               <button
                                 type="button"

@@ -117,6 +117,7 @@ function getBotThinkMs(gameId: string, gameState: any): number {
 }
 
 interface LocalSession {
+  sessionKey: string;
   mode: 'single' | 'pass-and-play';
   gameId: string;
   difficulty?: Difficulty;
@@ -371,6 +372,7 @@ export function App() {
     fetchPresence,
     setActivity,
     sendDirectInvite,
+    cancelDirectInvite,
     respondDirectInvite,
     createRoom,
     joinRoom,
@@ -627,6 +629,15 @@ export function App() {
     setActivity(Boolean(localSession), localSession?.gameId);
   }, [authUser, room, localSession, setActivity]);
 
+  // Auto-close stale leave/end confirmation dialog if the room phase changes naturally
+  const prevRoomPhaseRef = useRef<string | undefined>(room?.phase);
+  useEffect(() => {
+    if (prevRoomPhaseRef.current && room?.phase && prevRoomPhaseRef.current !== room.phase) {
+      setConfirmLeave((prev) => (prev?.kind === 'room' ? null : prev));
+    }
+    prevRoomPhaseRef.current = room?.phase;
+  }, [room?.phase]);
+
   // Disable mobile pull-to-refresh while inside any active game or room
   useEffect(() => {
     const inGame = Boolean(room || localSession);
@@ -651,6 +662,8 @@ export function App() {
       return;
     }
     if (!ROOM_COUNTDOWN_GAMES.has(room.gameId)) return;
+    // Skip 3-2-1 countdown when refreshing mid-race after countdown already elapsed
+    if (room.startedAt && Date.now() - room.startedAt > 2750) return;
     const key = `room-${room.code}-${room.gameId}-${room.roundNumber}-${room.startedAt ?? ''}`;
     if (lastRoomRoundKeyRef.current === key) return;
     lastRoomRoundKeyRef.current = key;
@@ -883,6 +896,7 @@ export function App() {
           ];
 
     setLocalSession({
+      sessionKey: `${game.id}-single-${Date.now()}`,
       mode: 'single',
       gameId: game.id,
       difficulty,
@@ -912,6 +926,7 @@ export function App() {
     ];
 
     setLocalSession({
+      sessionKey: `${game.id}-pnp-${Date.now()}`,
       mode: 'pass-and-play',
       gameId: game.id,
       players,
@@ -1125,7 +1140,7 @@ export function App() {
     if (!token) return;
 
     if (localSession && localSession.outcome.status !== 'ongoing') {
-      const matchKey = `local-${localSession.gameId}-${localSession.roundNumber}`;
+      const matchKey = `local-${localSession.sessionKey}-${localSession.roundNumber}`;
       if (lastRecordedMatchRef.current === matchKey) return;
       lastRecordedMatchRef.current = matchKey;
 
@@ -1482,6 +1497,7 @@ export function App() {
             pendingInvite={pendingInvite}
             onFetchPresence={fetchPresence}
             onDirectPlay={sendDirectInvite}
+            onCancelInvite={cancelDirectInvite}
             onRequestsCountChange={setPendingRequestsCount}
             onOpenProfile={handleOpenProfile}
           />
@@ -1573,6 +1589,7 @@ export function App() {
                     hasVotedRematch={Boolean(room.rematchVotes?.includes(myRoomPlayerId))}
                     opponentLeft={Boolean(room.directOpponentLeft)}
                     opponentLeftName={room.directOpponentLeftName}
+                    hostDisconnectDeadline={room.hostDisconnectDeadline}
                     onPlayAgain={() => void roomPlayAgain()}
                     onBackToLobby={() => {
                       if (room.isDirect) {
@@ -1612,7 +1629,10 @@ export function App() {
                           mode: 'leave-room',
                           destination: { type: 'home' },
                           title: 'Leave room?',
-                          description: 'You will leave the room while others stay on the scoreboard.',
+                          description:
+                            room.players.length <= 2
+                              ? 'Leaving will end this room and return you home.'
+                              : 'You will leave the room while others stay on the scoreboard.',
                           confirmLabel: 'Leave Room',
                           cancelLabel: 'Stay',
                           variant: 'danger',
@@ -1633,24 +1653,47 @@ export function App() {
                       onClose={() => setInGameTutorialOpen(false)}
                     />
                   )}
-                  <Board
-                    state={room.gameState}
-                    currentPlayerId={
-                      room.gameId === 'battleship' || isSimultaneous
-                        ? myRoomPlayerId
-                        : currentTurnPlayerId
-                    }
-                    viewerPlayerId={myRoomPlayerId}
-                    players={room.players}
-                    outcome={outcome}
-                    disabled={!isMyTurn || outcome.status !== 'ongoing' || Boolean(countdownKey)}
-                    onVisualSettled={handleVisualSettled}
-                    onMove={(move) => {
-                      if (!isMyTurn || countdownKey) return;
-                      if (soundEnabled) playTapSound(460);
-                      void sendMove(move);
-                    }}
-                  />
+                  <div className="relative">
+                    {(connectionStatus === 'reconnecting' || connectionStatus === 'waking') && (
+                      <div className="absolute inset-0 z-20 rounded-3xl bg-white/75 backdrop-blur-[2px] flex items-center justify-center">
+                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-900 text-white text-xs font-semibold shadow-lg">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Reconnecting to match…
+                        </div>
+                      </div>
+                    )}
+                    <Board
+                      state={room.gameState}
+                      currentPlayerId={
+                        room.gameId === 'battleship' || isSimultaneous
+                          ? myRoomPlayerId
+                          : currentTurnPlayerId
+                      }
+                      viewerPlayerId={myRoomPlayerId}
+                      players={room.players}
+                      outcome={outcome}
+                      disabled={
+                        !isMyTurn ||
+                        outcome.status !== 'ongoing' ||
+                        Boolean(countdownKey) ||
+                        connectionStatus === 'reconnecting' ||
+                        connectionStatus === 'waking'
+                      }
+                      onVisualSettled={handleVisualSettled}
+                      onMove={(move) => {
+                        if (
+                          !isMyTurn ||
+                          countdownKey ||
+                          connectionStatus === 'reconnecting' ||
+                          connectionStatus === 'waking'
+                        ) {
+                          return;
+                        }
+                        if (soundEnabled) playTapSound(460);
+                        void sendMove(move);
+                      }}
+                    />
+                  </div>
                 </div>
               );
             })()
@@ -1979,6 +2022,9 @@ export function App() {
                 label: 'Accept',
                 variant: 'emerald',
                 onClick: async () => {
+                  if (room && !window.confirm(`Leave room ${room.code} and start a direct match?`)) {
+                    return;
+                  }
                   const res = await respondDirectInvite(incomingInvite.inviteId, true);
                   if (res.ok) {
                     setLocalSession(null);

@@ -46,6 +46,8 @@ export function RoomLobby({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pendingSwitchGameId, setPendingSwitchGameId] = useState<string | null>(null);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [roomMenuOpen, setRoomMenuOpen] = useState(false);
   const [openMenuPlayerId, setOpenMenuPlayerId] = useState<string | null>(null);
   const [pendingKickPlayer, setPendingKickPlayer] = useState<{ id: string; name: string } | null>(null);
   const [gameSwitchBanner, setGameSwitchBanner] = useState<string | null>(null);
@@ -61,6 +63,7 @@ export function RoomLobby({
   const playersNeeded = Math.max(0, minPlayers - room.players.length);
   const connectedNonHosts = room.players.filter((p) => p.id !== room.hostId && p.connected);
   const unreadyNames = connectedNonHosts.filter((p) => !p.ready).map((p) => p.name);
+  const nextHostName = connectedNonHosts[0]?.name ?? null;
   const allReady = unreadyNames.length === 0;
   const canStart = Boolean(game) && playersNeeded === 0 && allReady;
   const hasScores = room.players.some((p) => p.score > 0);
@@ -77,12 +80,18 @@ export function RoomLobby({
     return () => window.clearTimeout(t);
   }, [room.lastGameSwitch, isHost]);
 
-  // Close player action menu on outside click or Escape
+  // Close player/room action menus on outside click or Escape
   useEffect(() => {
-    if (!openMenuPlayerId) return;
-    const onPointerDown = () => setOpenMenuPlayerId(null);
+    if (!openMenuPlayerId && !roomMenuOpen) return;
+    const onPointerDown = () => {
+      setOpenMenuPlayerId(null);
+      setRoomMenuOpen(false);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuPlayerId(null);
+      if (e.key === 'Escape') {
+        setOpenMenuPlayerId(null);
+        setRoomMenuOpen(false);
+      }
     };
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -90,7 +99,7 @@ export function RoomLobby({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [openMenuPlayerId]);
+  }, [openMenuPlayerId, roomMenuOpen]);
 
   // Countdown while host is disconnected
   useEffect(() => {
@@ -183,20 +192,49 @@ export function RoomLobby({
         )}
 
         {!room.isDirect && (
-          <button
-            type="button"
-            onClick={() => void copyInviteLink()}
-            className="min-w-[112px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent-50 hover:bg-accent-100 text-accent-700 text-xs font-semibold transition-colors"
-          >
-            {copied ? (
-              <span className="w-3.5 h-3.5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                <Check className="w-2.5 h-2.5" strokeWidth={3} />
-              </span>
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void copyInviteLink()}
+              className="min-w-[112px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent-50 hover:bg-accent-100 text-accent-700 text-xs font-semibold transition-colors"
+            >
+              {copied ? (
+                <span className="w-3.5 h-3.5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                </span>
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              {copied ? 'Copied!' : 'Copy Link'}
+            </button>
+            {isHost && onCloseRoom && room.players.length > 1 && (
+              <div className="relative" onPointerDown={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  aria-label="Room options"
+                  onClick={() => setRoomMenuOpen((v) => !v)}
+                  className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+                {roomMenuOpen && (
+                  <div className="absolute right-0 top-full mt-1 z-30 min-w-[160px] rounded-xl bg-white border border-slate-200 shadow-lg py-1 animate-pop-in">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRoomMenuOpen(false);
+                        setConfirmCloseOpen(true);
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 inline-flex items-center gap-2 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Close room for all
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
-            {copied ? 'Copied!' : 'Copy Link'}
-          </button>
+          </div>
         )}
       </div>
 
@@ -467,29 +505,37 @@ export function RoomLobby({
 
       <ConfirmDialog
         open={confirmLeaveOpen}
-        title="Leave room?"
+        title={room.isDirect ? 'Leave match?' : 'Leave room?'}
         description={
-          isHost
-            ? 'Leaving transfers host to another player. Closing the room ends it for everyone.'
+          room.isDirect
+            ? 'Leaving will end the room for both players.'
+            : isHost
+            ? nextHostName
+              ? `${nextHostName} will become host.`
+              : 'Host will transfer to another player.'
             : 'Are you sure you want to leave this room?'
         }
-        confirmLabel="Leave Room"
+        confirmLabel={room.isDirect ? 'Leave Match' : 'Leave Room'}
         cancelLabel="Stay"
         variant="danger"
-        secondaryLabel={isHost && onCloseRoom && room.players.length > 1 ? 'Close Room for Everyone' : undefined}
-        secondaryVariant="danger"
-        onSecondary={
-          isHost && onCloseRoom && room.players.length > 1
-            ? () => {
-                setConfirmLeaveOpen(false);
-                void onCloseRoom();
-              }
-            : undefined
-        }
         onCancel={() => setConfirmLeaveOpen(false)}
         onConfirm={() => {
           setConfirmLeaveOpen(false);
           void onLeaveRoom();
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        title="Close room for everyone?"
+        description="All players will be disconnected from this room."
+        confirmLabel="Close Room"
+        cancelLabel="Cancel"
+        variant="danger"
+        onCancel={() => setConfirmCloseOpen(false)}
+        onConfirm={() => {
+          setConfirmCloseOpen(false);
+          if (onCloseRoom) void onCloseRoom();
         }}
       />
 
