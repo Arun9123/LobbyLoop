@@ -11,6 +11,7 @@ import { mazeGame } from './maze';
 import { colorSortGame } from './color-sort';
 import { game2048 } from './2048';
 import { wordCrossGame } from './word-cross';
+import { googleFeudGame } from './google-feud';
 
 export const GAME_MODULES: GameModule<any, any>[] = [
   ticTacToeGame,
@@ -25,6 +26,7 @@ export const GAME_MODULES: GameModule<any, any>[] = [
   colorSortGame,
   game2048,
   wordCrossGame,
+  googleFeudGame,
 ];
 
 export function getGameModule(gameId: string): GameModule<any, any> | undefined {
