@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ShoppingBag, X } from 'lucide-react';
 import { RubyIcon } from './shared/RubyIcon';
 
@@ -55,7 +56,7 @@ export function WalletModal({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
@@ -156,6 +157,7 @@ export function WalletModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Award, Gamepad2, Users, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Gamepad2, Trophy, Users, X } from 'lucide-react';
 import { GAME_MODULES } from '../games/registry';
 import { getAvatar } from '../utils/avatars';
+import { getBadgeMeta } from '../utils/badgeMeta';
+import { AnimatedFlame } from './shared/AnimatedFlame';
 import { BadgeArt, type BadgeCategory, type BadgeLevel } from './shared/BadgeArt';
 import { RubyIcon } from './shared/RubyIcon';
 
@@ -62,7 +65,7 @@ export function BadgesGalleryModal({
     filter === 'all' ? true : filter === 'earned' ? b.unlocked : !b.unlocked
   );
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
@@ -72,12 +75,9 @@ export function BadgesGalleryModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Award className="w-4 h-4 text-amber-500" />
-            <h2 className="text-sm font-bold text-slate-900">
-              Badges ({earnedCount}/{badges.length})
-            </h2>
-          </div>
+          <h2 className="text-sm font-bold text-slate-900">
+            Badges ({earnedCount}/{badges.length})
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -105,7 +105,7 @@ export function BadgesGalleryModal({
           ))}
         </div>
 
-        <div className="p-5 space-y-2.5 max-h-[65dvh] overflow-y-auto">
+        <div className="p-5 space-y-2.5 h-[420px] max-h-[65dvh] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {loading ? (
             <div className="text-xs text-slate-400 py-8 text-center">Loading badges...</div>
           ) : filtered.length === 0 ? (
@@ -157,7 +157,8 @@ export function BadgesGalleryModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -174,7 +175,7 @@ export function AllGamesStatsModal({
 
   const entries = Object.entries(perGame ?? {}).sort((a, b) => b[1].played - a[1].played);
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
@@ -223,7 +224,8 @@ export function AllGamesStatsModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -257,7 +259,7 @@ export function ReferralsModal({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
@@ -332,6 +334,163 @@ export function ReferralsModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
+  );
+}
+
+export function DailyStreakModal({
+  open,
+  current,
+  best,
+  onClose,
+}: {
+  open: boolean;
+  current: number;
+  best: number;
+  onClose: () => void;
+}) {
+  if (!open) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AnimatedFlame active={current > 0} className="w-5 h-5" />
+            <h2 className="text-sm font-bold text-slate-900">Daily Streak</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 text-center">
+          <div className="rounded-3xl bg-gradient-to-b from-amber-50 to-orange-50/50 border border-amber-200/80 py-5 px-4 flex flex-col items-center">
+            <AnimatedFlame active={current > 0} className="w-20 h-20" />
+            <div className="text-3xl font-black text-slate-900 mt-1 tabular-nums">
+              {current} {current === 1 ? 'Day' : 'Days'}
+            </div>
+            <div className="text-xs font-semibold text-amber-700 mt-0.5">Current Streak</div>
+          </div>
+
+          <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 flex items-center justify-between">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <Trophy className="w-4 h-4 text-amber-500" />
+              Best Record
+            </div>
+            <div className="text-base font-black text-slate-900 tabular-nums">
+              {best} {best === 1 ? 'Day' : 'Days'}
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            Your streak resets at 12:00 AM local time and is claimed automatically when you open LobbyLoop.
+          </p>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+export function BadgeDetailModal({
+  badge,
+  onClose,
+}: {
+  badge: {
+    id: string;
+    category: BadgeCategory;
+    level: BadgeLevel;
+    unlockedAt?: string;
+  } | null;
+  onClose: () => void;
+}) {
+  if (!badge) return null;
+
+  const meta = getBadgeMeta(badge.id);
+  const title = meta?.title ?? badge.id;
+  const flavor = meta?.flavor ?? 'A special achievement unlocked on LobbyLoop!';
+  const requirement = meta?.requirement;
+  const rubyReward = meta?.rubyReward;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600">
+            {badge.level} Badge
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 text-center space-y-3.5">
+          <div className="flex justify-center">
+            <BadgeArt
+              category={badge.category}
+              level={badge.level}
+              className="w-20 h-20"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <h3 className="text-base font-black text-slate-900">{title}</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">{flavor}</p>
+          </div>
+
+          {requirement && (
+            <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-[11px] text-slate-600">
+              <span className="font-bold text-slate-800">Requirement:</span> {requirement}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-[11px] pt-1">
+            {rubyReward ? (
+              <span className="inline-flex items-center gap-1 font-bold text-rose-600">
+                +{rubyReward}
+                <RubyIcon className="w-3.5 h-3.5" />
+                earned
+              </span>
+            ) : (
+              <span />
+            )}
+            {badge.unlockedAt && (
+              <span className="text-slate-400">
+                Unlocked{' '}
+                {new Date(badge.unlockedAt).toLocaleDateString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }

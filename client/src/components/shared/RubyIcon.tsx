@@ -5,6 +5,8 @@ export function RubyIcon({ className = 'w-4 h-4' }: { className?: string }) {
   const gradMain = `ruby-main-${uid}`;
   const gradTop = `ruby-top-${uid}`;
   const gradSide = `ruby-side-${uid}`;
+  const sheenGrad = `ruby-sheen-grad-${uid}`;
+  const clipId = `ruby-clip-${uid}`;
 
   return (
     <svg
@@ -28,6 +30,30 @@ export function RubyIcon({ className = 'w-4 h-4' }: { className?: string }) {
           <stop offset="0%" stopColor="#F43F5E" />
           <stop offset="100%" stopColor="#9F1239" />
         </linearGradient>
+        <linearGradient id={sheenGrad} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id={clipId}>
+          <polygon points="9,4 23,4 29,12 16,28 3,12" />
+        </clipPath>
+        <style>{`
+          @keyframes ll-ruby-sheen-${uid} {
+            0% {
+              transform: translateX(-34px);
+            }
+            48% {
+              transform: translateX(36px);
+            }
+            100% {
+              transform: translateX(36px);
+            }
+          }
+          .ll-ruby-sheen-${uid} {
+            animation: ll-ruby-sheen-${uid} 2.1s ease-in-out infinite;
+          }
+        `}</style>
       </defs>
 
       {/* Outer Gem Silhouette */}
@@ -48,6 +74,14 @@ export function RubyIcon({ className = 'w-4 h-4' }: { className?: string }) {
       <polygon points="12,12 20,12 16,28" fill="#F43F5E" opacity="0.9" />
       {/* Specular Sparkle */}
       <polygon points="10.5,6 15,6 13.5,9.5" fill="#FFFFFF" opacity="0.7" />
+      {/* Moving Reflection Sheen */}
+      <g clipPath={`url(#${clipId})`}>
+        <polygon
+          className={`ll-ruby-sheen-${uid}`}
+          points="2,2 12,2 4,30 -6,30"
+          fill={`url(#${sheenGrad})`}
+        />
+      </g>
     </svg>
   );
 }

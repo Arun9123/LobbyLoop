@@ -1,0 +1,198 @@
+import type { BadgeCategory, BadgeLevel } from '../components/shared/BadgeArt';
+
+export interface ClientBadgeMeta {
+  id: string;
+  category: BadgeCategory;
+  level: BadgeLevel;
+  title: string;
+  requirement: string;
+  flavor: string;
+  rubyReward: number;
+}
+
+export const CLIENT_BADGE_META: Record<string, ClientBadgeMeta> = {
+  wins_5: {
+    id: 'wins_5',
+    category: 'wins',
+    level: 'bronze',
+    title: 'First Blood',
+    requirement: 'Win 5 matches across any game.',
+    flavor: 'Five victories down — you are officially warmed up and dangerous.',
+    rubyReward: 25,
+  },
+  wins_25: {
+    id: 'wins_25',
+    category: 'wins',
+    level: 'silver',
+    title: 'Contender',
+    requirement: 'Win 25 matches across any game.',
+    flavor: 'Opponents are starting to recognize your name in the lobby.',
+    rubyReward: 75,
+  },
+  wins_100: {
+    id: 'wins_100',
+    category: 'wins',
+    level: 'gold',
+    title: 'Grand Champion',
+    requirement: 'Win 100 matches across any game.',
+    flavor: 'A hundred wins! At this point, the scoreboard practically belongs to you.',
+    rubyReward: 250,
+  },
+  streak_3: {
+    id: 'streak_3',
+    category: 'streak',
+    level: 'bronze',
+    title: 'Hat Trick',
+    requirement: 'Reach a 3-win streak.',
+    flavor: 'Three in a row without breaking a sweat.',
+    rubyReward: 30,
+  },
+  streak_5: {
+    id: 'streak_5',
+    category: 'streak',
+    level: 'silver',
+    title: 'On Fire',
+    requirement: 'Reach a 5-win streak.',
+    flavor: 'Five straight wins — someone bring a fire extinguisher!',
+    rubyReward: 75,
+  },
+  streak_10: {
+    id: 'streak_10',
+    category: 'streak',
+    level: 'gold',
+    title: 'Unstoppable',
+    requirement: 'Reach a 10-win streak.',
+    flavor: 'Ten wins untouched. Truly built different.',
+    rubyReward: 200,
+  },
+  daily_3: {
+    id: 'daily_3',
+    category: 'daily_streak',
+    level: 'bronze',
+    title: 'Regular',
+    requirement: 'Check in 3 days in a row.',
+    flavor: 'Three days straight — LobbyLoop is officially part of your routine.',
+    rubyReward: 30,
+  },
+  daily_7: {
+    id: 'daily_7',
+    category: 'daily_streak',
+    level: 'silver',
+    title: 'Weekly Warrior',
+    requirement: 'Check in 7 days in a row.',
+    flavor: 'A full week of showing up! Consistency pays in Rubies.',
+    rubyReward: 100,
+  },
+  daily_30: {
+    id: 'daily_30',
+    category: 'daily_streak',
+    level: 'ruby',
+    title: 'Dedicated Legend',
+    requirement: 'Check in 30 days in a row.',
+    flavor: 'Thirty consecutive days! Your dedication shines brighter than a Ruby.',
+    rubyReward: 500,
+  },
+  played_10: {
+    id: 'played_10',
+    category: 'games_played',
+    level: 'bronze',
+    title: 'Warming Up',
+    requirement: 'Play 10 matches.',
+    flavor: 'Ten matches in the books — win or lose, you came to play.',
+    rubyReward: 25,
+  },
+  played_50: {
+    id: 'played_50',
+    category: 'games_played',
+    level: 'silver',
+    title: 'Table Regular',
+    requirement: 'Play 50 matches.',
+    flavor: 'Fifty matches played! You always have a seat at the table.',
+    rubyReward: 100,
+  },
+  played_200: {
+    id: 'played_200',
+    category: 'games_played',
+    level: 'gold',
+    title: 'Arcade Veteran',
+    requirement: 'Play 200 matches.',
+    flavor: 'Two hundred matches! A true pillar of the LobbyLoop arcade.',
+    rubyReward: 300,
+  },
+  explorer_5: {
+    id: 'explorer_5',
+    category: 'explorer',
+    level: 'bronze',
+    title: 'Curious Mind',
+    requirement: 'Try 5 different games.',
+    flavor: 'Why stick to one board when there is a whole arcade to explore?',
+    rubyReward: 40,
+  },
+  explorer_10: {
+    id: 'explorer_10',
+    category: 'explorer',
+    level: 'silver',
+    title: 'All-Rounder',
+    requirement: 'Try 10 different games.',
+    flavor: 'Strategy, puzzles, sports — you can play them all.',
+    rubyReward: 120,
+  },
+  time_1h: {
+    id: 'time_1h',
+    category: 'time',
+    level: 'bronze',
+    title: 'Hourglass',
+    requirement: 'Spend 1 hour in matches.',
+    flavor: 'Time flies when you are one more round away from victory.',
+    rubyReward: 40,
+  },
+  time_5h: {
+    id: 'time_5h',
+    category: 'time',
+    level: 'silver',
+    title: 'Night Owl',
+    requirement: 'Spend 5 hours in matches.',
+    flavor: 'Five hours of pure focus — just one more game, right?',
+    rubyReward: 150,
+  },
+  ref_1: {
+    id: 'ref_1',
+    category: 'referral',
+    level: 'bronze',
+    title: 'Squad Starter',
+    requirement: 'Refer 1 friend to LobbyLoop.',
+    flavor: 'You brought a friend into the loop — double the fun, double the Rubies!',
+    rubyReward: 50,
+  },
+  ref_5: {
+    id: 'ref_5',
+    category: 'referral',
+    level: 'gold',
+    title: 'Community Builder',
+    requirement: 'Refer 5 friends to LobbyLoop.',
+    flavor: 'Five friends recruited! You practically own your own game night.',
+    rubyReward: 250,
+  },
+  social_1: {
+    id: 'social_1',
+    category: 'social',
+    level: 'bronze',
+    title: 'Friendly Face',
+    requirement: 'Make your first friend.',
+    flavor: 'One friend in your corner — LobbyLoop is always better with company!',
+    rubyReward: 25,
+  },
+  social_5: {
+    id: 'social_5',
+    category: 'social',
+    level: 'silver',
+    title: 'Inner Circle',
+    requirement: 'Have 5 friends on LobbyLoop.',
+    flavor: 'Five friends strong — your squad is always ready for a quick match.',
+    rubyReward: 100,
+  },
+};
+
+export function getBadgeMeta(id: string): ClientBadgeMeta | undefined {
+  return CLIENT_BADGE_META[id];
+}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Award, Check, CloudUpload, Copy, Dices, Eye, EyeOff, Fingerprint, Flame, Link2, LogOut, ShieldCheck, User, Users } from 'lucide-react';
+import { ArrowLeft, Check, CloudUpload, Copy, Dices, Eye, EyeOff, Fingerprint, Link2, LogOut, User, Users } from 'lucide-react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import { AllGamesStatsModal, BadgesGalleryModal, ReferralsModal } from './ProfileModals';
+import { AllGamesStatsModal, BadgeDetailModal, BadgesGalleryModal, DailyStreakModal, ReferralsModal } from './ProfileModals';
+import { AnimatedFlame } from './shared/AnimatedFlame';
 import { BadgeArt, type BadgeCategory, type BadgeLevel } from './shared/BadgeArt';
 import { ConfirmDialog } from './shared/ConfirmDialog';
 import { CustomSelect } from './shared/CustomSelect';
@@ -9,6 +10,7 @@ import { RubyIcon } from './shared/RubyIcon';
 import { GAME_MODULES } from '../games/registry';
 import type { Player } from '../types/player';
 import { AVATARS, getAvatar } from '../utils/avatars';
+import { getBadgeMeta } from '../utils/badgeMeta';
 import { generateGuestName } from '../utils/identity';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
@@ -149,7 +151,8 @@ export function ProfilePage({
   const [showBadgesModal, setShowBadgesModal] = useState(false);
   const [showGamesModal, setShowGamesModal] = useState(false);
   const [showReferralsModal, setShowReferralsModal] = useState(false);
-  const [claimingDaily, setClaimingDaily] = useState(false);
+  const [showStreakModal, setShowStreakModal] = useState(false);
+  const [selectedBadge, setSelectedBadge] = useState<AuthUserProfile['badges'][number] | null>(null);
   const [claimRefInput, setClaimRefInput] = useState('');
   const [claimRefMsg, setClaimRefMsg] = useState<string | null>(null);
 
@@ -365,12 +368,12 @@ export function ProfilePage({
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               maxLength={20}
-              className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
             />
             <button
               type="button"
               onClick={handleReroll}
-              className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:text-accent-600 hover:bg-accent-50 transition-colors"
+              className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:text-accent-600 hover:bg-accent-50 transition-colors shrink-0"
               title="Randomize name"
               aria-label="Randomize name"
             >
@@ -378,7 +381,7 @@ export function ProfilePage({
             </button>
             <button
               type="submit"
-              className="px-3.5 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+              className="px-3.5 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors shrink-0"
             >
               {savedNotice ? <Check className="w-4 h-4" /> : 'Save'}
             </button>
@@ -399,7 +402,7 @@ export function ProfilePage({
               {showAllAvatars ? 'Show less' : `Show all (${AVATARS.length})`}
             </button>
           </div>
-          <div className="grid grid-cols-6 gap-2.5">
+          <div className="flex flex-wrap gap-2.5">
             {(showAllAvatars ? AVATARS : AVATARS.slice(0, 6)).map((av) => {
               const selected = player.avatarId === av.id;
               return (
@@ -410,7 +413,7 @@ export function ProfilePage({
                   title={av.label}
                   aria-label={`Select ${av.label} avatar`}
                   className={[
-                    'w-11 h-11 mx-auto rounded-2xl flex items-center justify-center transition-all',
+                    'w-11 h-11 rounded-2xl flex items-center justify-center transition-all shrink-0',
                     av.bg,
                     selected
                       ? 'ring-2 ring-accent-600'
@@ -428,19 +431,8 @@ export function ProfilePage({
       {/* Passkey Account / Stats & Badges */}
       {authUser ? (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span className="text-sm font-bold text-slate-900">Account Stats &amp; Badges</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setConfirmSignOut(true)}
-              className="text-xs font-semibold text-rose-600 hover:text-rose-700 inline-flex items-center gap-1"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign Out
-            </button>
+          <div className="flex items-center">
+            <span className="text-sm font-bold text-slate-900">Account Stats &amp; Badges</span>
           </div>
 
           {/* Rubies & Daily Streak Strip */}
@@ -461,53 +453,24 @@ export function ProfilePage({
               <RubyIcon className="w-7 h-7" />
             </button>
 
-            <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-3 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowStreakModal(true)}
+              className="rounded-2xl bg-amber-50/70 hover:bg-amber-50 border border-amber-200/80 p-3 text-left transition-colors flex items-center justify-between gap-2"
+            >
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 inline-flex items-center gap-1">
-                  <Flame className="w-3 h-3 text-amber-500" />
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
                   Daily Streak
                 </div>
-                <div className="text-sm font-black text-slate-900">
-                  {authUser.dailyStreak?.current ?? 0}d{' '}
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    (Best {authUser.dailyStreak?.best ?? 0})
-                  </span>
+                <div className="text-lg font-black text-slate-900 tabular-nums">
+                  {authUser.dailyStreak?.current ?? 0}d
                 </div>
               </div>
-              {!authUser.dailyStreak?.claimedToday ? (
-                <button
-                  type="button"
-                  disabled={claimingDaily}
-                  onClick={async () => {
-                    const token = localStorage.getItem('lobbyloop_auth_token');
-                    if (!token) return;
-                    setClaimingDaily(true);
-                    try {
-                      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-                      const res = await fetch(`${SERVER_URL}/api/auth/daily-streak/claim`, {
-                        method: 'POST',
-                        headers: {
-                          'Content-Type': 'application/json',
-                          Authorization: `Bearer ${token}`,
-                        },
-                        body: JSON.stringify({ timeZone }),
-                      });
-                      const d = await res.json();
-                      if (d.ok && d.user) onUserUpdated?.(d.user);
-                    } finally {
-                      setClaimingDaily(false);
-                    }
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold shrink-0"
-                >
-                  {claimingDaily ? '...' : 'Claim'}
-                </button>
-              ) : (
-                <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200 shrink-0">
-                  Claimed
-                </span>
-              )}
-            </div>
+              <AnimatedFlame
+                active={(authUser.dailyStreak?.current ?? 0) > 0}
+                className="w-8 h-8 shrink-0"
+              />
+            </button>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-center">
@@ -528,10 +491,9 @@ export function ProfilePage({
           {/* Badges Showcase */}
           <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <Award className="w-4 h-4 text-amber-500" />
-                <span>Badges ({authUser.badges.length})</span>
-              </div>
+              <span className="text-xs font-bold text-slate-800">
+                Badges ({authUser.badges.length})
+              </span>
               <button
                 type="button"
                 onClick={() => setShowBadgesModal(true)}
@@ -546,17 +508,20 @@ export function ProfilePage({
               </p>
             ) : (
               <div className="flex items-center gap-2.5 overflow-x-auto pb-0.5">
-                {authUser.badges.slice(-4).reverse().map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setShowBadgesModal(true)}
-                    className="p-1.5 rounded-xl bg-white border border-slate-200/80 hover:border-amber-300 transition-colors shrink-0"
-                    title={b.id}
-                  >
-                    <BadgeArt category={b.category} level={b.level} className="w-9 h-9" />
-                  </button>
-                ))}
+                {authUser.badges.slice(-4).reverse().map((b) => {
+                  const meta = getBadgeMeta(b.id);
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setSelectedBadge(b)}
+                      className="p-1.5 rounded-xl bg-white border border-slate-200/80 hover:border-amber-300 transition-colors shrink-0"
+                      title={meta?.title ?? b.id}
+                    >
+                      <BadgeArt category={b.category} level={b.level} className="w-9 h-9" />
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -980,6 +945,19 @@ export function ProfilePage({
           )}
         </div>
       )}
+      {authUser && (
+        <div className="pt-2 pb-4 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setConfirmSignOut(true)}
+            className="px-5 py-2.5 rounded-2xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Sign Out
+          </button>
+        </div>
+      )}
+
       <ConfirmDialog
         open={confirmSignOut}
         title="Sign out?"
@@ -1009,6 +987,16 @@ export function ProfilePage({
             open={showReferralsModal}
             referralCode={authUser.referralCode}
             onClose={() => setShowReferralsModal(false)}
+          />
+          <DailyStreakModal
+            open={showStreakModal}
+            current={authUser.dailyStreak?.current ?? 0}
+            best={authUser.dailyStreak?.best ?? 0}
+            onClose={() => setShowStreakModal(false)}
+          />
+          <BadgeDetailModal
+            badge={selectedBadge}
+            onClose={() => setSelectedBadge(null)}
           />
         </>
       )}
