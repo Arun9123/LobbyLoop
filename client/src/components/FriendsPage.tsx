@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { Check, MoreVertical, Play, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { ConfirmDialog } from './shared/ConfirmDialog';
 import { Spinner } from './shared/Dialog';
+import { GamePickerModal } from './shared/GamePickerModal';
 import { GAME_MODULES } from '../games/registry';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import type { FriendPresence } from '../hooks/useSocketRoom';
 import { getAvatar } from '../utils/avatars';
 
@@ -63,6 +65,8 @@ export function FriendsPage({
   const [sendingInvite, setSendingInvite] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [confirmRemoveFriend, setConfirmRemoveFriend] = useState<FriendItem | null>(null);
+
+  useBodyScrollLock(showAddModal);
 
   const fetchFriends = useCallback(async (silent = false) => {
     const token = localStorage.getItem('lobbyloop_auth_token');
@@ -497,11 +501,11 @@ export function FriendsPage({
 
       {showAddModal && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain touch-none"
           onClick={() => setShowAddModal(false)}
         >
           <div
-            className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
+            className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in touch-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 pt-4 pb-1 flex items-center justify-between">
@@ -544,60 +548,24 @@ export function FriendsPage({
         document.body
       )}
 
-      {inviteTarget && onDirectPlay && createPortal(
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setInviteTarget(null)}
-        >
-          <div
-            className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Play with {inviteTarget.displayName}
-                </h2>
-                <p className="text-[11px] text-slate-500">Choose a game to send a direct invite</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInviteTarget(null)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 grid grid-cols-2 gap-2 max-h-[60dvh] overflow-y-auto">
-              {GAME_MODULES.filter((g) => g.supportsRoom).map((g) => {
-                const CardArt = g.CardArt;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    disabled={sendingInvite}
-                    onClick={async () => {
-                      setSendingInvite(true);
-                      await onDirectPlay(inviteTarget.id, g.id);
-                      setSendingInvite(false);
-                      setInviteTarget(null);
-                    }}
-                    className="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-accent-50 border border-slate-200/80 hover:border-accent-300 text-left transition-colors flex items-center justify-between gap-2"
-                  >
-                    <span className="text-xs font-bold text-slate-900 truncate min-w-0 flex-1">
-                      {g.name}
-                    </span>
-                    <span className="w-10 h-7 rounded-lg overflow-hidden bg-white border border-slate-200/70 shrink-0 flex items-center justify-center">
-                      <CardArt className="w-full h-full object-cover" />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>,
-        document.body
+      {onDirectPlay && (
+        <GamePickerModal
+          open={Boolean(inviteTarget)}
+          title={inviteTarget ? `Play with ${inviteTarget.displayName}` : 'Play with Friend'}
+          subtitle="Choose a game to send a direct invite"
+          showPlayerCount={false}
+          disabled={sendingInvite}
+          onClose={() => setInviteTarget(null)}
+          onSelect={(gameId) => {
+            if (!inviteTarget) return;
+            void (async () => {
+              setSendingInvite(true);
+              await onDirectPlay(inviteTarget.id, gameId);
+              setSendingInvite(false);
+              setInviteTarget(null);
+            })();
+          }}
+        />
       )}
       <ConfirmDialog
         open={Boolean(confirmRemoveFriend)}

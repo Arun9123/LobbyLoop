@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import { GAME_MODULES } from '../../games/registry';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface GamePickerModalProps {
   open: boolean;
@@ -9,6 +10,8 @@ interface GamePickerModalProps {
   subtitle?: string;
   selectedGameId?: string;
   playerCount?: number;
+  showPlayerCount?: boolean;
+  disabled?: boolean;
   onSelect: (gameId: string) => void;
   onClose: () => void;
 }
@@ -19,14 +22,26 @@ export function GamePickerModal({
   subtitle,
   selectedGameId,
   playerCount = 0,
+  showPlayerCount = true,
+  disabled = false,
   onSelect,
   onClose,
 }: GamePickerModalProps) {
   const [search, setSearch] = useState('');
 
+  useBodyScrollLock(open);
+
   useEffect(() => {
-    if (!open) setSearch('');
-  }, [open]);
+    if (!open) {
+      setSearch('');
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   const roomGames = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -41,14 +56,14 @@ export function GamePickerModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain touch-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in flex flex-col max-h-[82dvh]"
+        className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in flex flex-col max-h-[82dvh] touch-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
           <div>
             <h2 className="text-sm font-bold text-slate-900">{title}</h2>
             {subtitle && <p className="text-[11px] text-slate-500">{subtitle}</p>}
@@ -63,7 +78,7 @@ export function GamePickerModal({
           </button>
         </div>
 
-        <div className="px-4 pt-3 pb-2">
+        <div className="px-4 pt-3 pb-2 shrink-0">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -76,35 +91,38 @@ export function GamePickerModal({
           </div>
         </div>
 
-        <div className="p-4 pt-2 grid grid-cols-2 gap-2 overflow-y-auto">
+        <div className="p-4 pt-2 grid grid-cols-2 gap-2 overflow-y-auto overscroll-contain">
           {roomGames.map((g) => {
             const active = selectedGameId ? g.id === selectedGameId : false;
-            const tooManyPlayers = playerCount > g.maxPlayers;
+            const tooManyPlayers = showPlayerCount && playerCount > g.maxPlayers;
+            const isDisabled = disabled || tooManyPlayers;
             const CardArt = g.CardArt;
             return (
               <button
                 key={g.id}
                 type="button"
-                disabled={tooManyPlayers}
+                disabled={isDisabled}
                 onClick={() => onSelect(g.id)}
                 className={[
                   'px-3 py-2 rounded-2xl border text-left transition-all flex items-center justify-between gap-2',
                   active
                     ? 'border-accent-500 bg-accent-50 text-accent-950'
-                    : tooManyPlayers
+                    : isDisabled
                     ? 'border-slate-200 bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed'
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-accent-50 hover:border-accent-200',
                 ].join(' ')}
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold truncate">{g.name}</div>
-                  <div className="text-[11px] text-slate-500 truncate">
-                    {tooManyPlayers
-                      ? `Max ${g.maxPlayers}P`
-                      : g.minPlayers === g.maxPlayers
-                      ? `${g.minPlayers} Players`
-                      : `${g.minPlayers}–${g.maxPlayers} Players`}
-                  </div>
+                  {showPlayerCount && (
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {tooManyPlayers
+                        ? `Max ${g.maxPlayers}P`
+                        : g.minPlayers === g.maxPlayers
+                        ? `${g.minPlayers} Players`
+                        : `${g.minPlayers}–${g.maxPlayers} Players`}
+                    </div>
+                  )}
                 </div>
                 <span className="w-10 h-7 rounded-lg overflow-hidden bg-white border border-slate-200/70 shrink-0 flex items-center justify-center">
                   <CardArt className="w-full h-full object-cover" />

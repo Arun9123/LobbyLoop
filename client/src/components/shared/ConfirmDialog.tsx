@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -27,15 +28,17 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  useBodyScrollLock(open);
+
   if (!open) return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 overscroll-contain touch-none"
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-xl p-5 space-y-4 animate-pop-in"
+        className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-xl p-5 space-y-4 animate-pop-in touch-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-1">

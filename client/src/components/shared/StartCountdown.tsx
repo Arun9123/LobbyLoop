@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface StartCountdownProps {
   /** Increment/change this key to replay a 3-2-1-GO countdown */
@@ -10,6 +11,8 @@ interface StartCountdownProps {
 
 export function StartCountdown({ triggerKey, gameName, onComplete }: StartCountdownProps) {
   const [step, setStep] = useState<number | 'GO' | null>(null);
+
+  useBodyScrollLock(step !== null);
 
   useEffect(() => {
     if (!triggerKey) {
@@ -39,7 +42,7 @@ export function StartCountdown({ triggerKey, gameName, onComplete }: StartCountd
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/55 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/55 backdrop-blur-xs select-none overscroll-contain touch-none"
       role="status"
       aria-live="assertive"
     >

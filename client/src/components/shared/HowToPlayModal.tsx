@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, HelpCircle, X } from 'lucide-react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import type { TutorialSlide } from '../../types/game';
 
 interface HowToPlayModalProps {
@@ -35,14 +36,7 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
     }
   }, [open, gameName]);
 
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open]);
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open || slides.length === 0) return;
@@ -102,14 +96,14 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4 overscroll-contain touch-none"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={`How to Play ${gameName}`}
     >
       <div
-        className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl p-5 space-y-4 animate-pop-in"
+        className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl p-5 space-y-4 animate-pop-in touch-auto"
         onClick={(e) => e.stopPropagation()}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}

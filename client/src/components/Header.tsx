@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { Bell, Check, Loader2, X } from 'lucide-react';
 import type { ConnectionStatus } from '../hooks/useSocketRoom';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { RubyIcon } from './shared/RubyIcon';
 
@@ -101,14 +102,7 @@ export function Header({
     }
   }, [inboxOpen, notificationsRefreshKey, fetchNotifications]);
 
-  useEffect(() => {
-    if (!inboxOpen || isDesktop) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [inboxOpen, isDesktop]);
+  useBodyScrollLock(inboxOpen && !isDesktop);
 
   const markAllRead = useCallback(async () => {
     const token = localStorage.getItem('lobbyloop_auth_token');
@@ -430,11 +424,11 @@ export function Header({
             {/* Mobile Bottom Sheet */}
             {inboxOpen && !isDesktop && createPortal(
               <div
-                className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-end overscroll-contain"
+                className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-end overscroll-contain touch-none"
                 onClick={() => setInboxOpen(false)}
               >
                 <div
-                  className="w-full bg-white rounded-t-3xl border-t border-slate-200 shadow-2xl overflow-hidden animate-pop-in"
+                  className="w-full bg-white rounded-t-3xl border-t border-slate-200 shadow-2xl overflow-hidden animate-pop-in touch-auto"
                   style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
                   onClick={(e) => e.stopPropagation()}
                 >

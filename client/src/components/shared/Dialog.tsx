@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface DialogProps {
   open: boolean;
@@ -39,11 +40,10 @@ export function Dialog({
   hideHeader = false,
   children,
 }: DialogProps) {
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
-
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -51,7 +51,6 @@ export function Dialog({
     document.addEventListener('keydown', onKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open, onClose]);
@@ -60,11 +59,11 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain touch-none"
       onClick={onClose}
     >
       <div
-        className={`w-full ${maxWidthClassName} max-h-[82dvh] md:max-h-[75dvh] bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in flex flex-col`}
+        className={`w-full ${maxWidthClassName} max-h-[82dvh] md:max-h-[75dvh] bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in flex flex-col touch-auto`}
         onClick={(e) => e.stopPropagation()}
       >
         {!hideHeader && (
