@@ -19,6 +19,7 @@ interface InternalRoom {
   hostId: string;
   origin: 'code' | 'invite';
   isDirect?: boolean;
+  technicalVictory?: boolean;
   directOpponentLeft?: boolean;
   directOpponentLeftName?: string;
   phase: RoomPhase;
@@ -136,6 +137,7 @@ function toRoomState(room: InternalRoom, viewerPlayerId?: string): RoomState {
     ...(viewerPlayerId ? { viewerId: viewerPlayerId } : {}),
     origin: room.origin,
     isDirect: room.isDirect,
+    technicalVictory: room.technicalVictory,
     directOpponentLeft: room.directOpponentLeft,
     directOpponentLeftName: room.directOpponentLeftName,
     phase: room.phase,
@@ -317,6 +319,7 @@ export class RoomManager {
       hostId: seatId,
       origin: options?.isDirect ? 'invite' : 'code',
       isDirect: Boolean(options?.isDirect),
+      technicalVictory: false,
       directOpponentLeft: false,
       phase: 'lobby',
       players: [
@@ -574,6 +577,7 @@ export class RoomManager {
     room.outcome = { status: 'ongoing' };
     room.phase = 'playing';
     room.rematchVotes = [];
+    room.technicalVictory = false;
     room.directOpponentLeft = false;
     room.directOpponentLeftName = undefined;
     room.startedAt = Date.now();
@@ -752,6 +756,9 @@ export class RoomManager {
     room.gameState = null;
     room.outcome = null;
     room.rematchVotes = [];
+    room.technicalVictory = false;
+    room.directOpponentLeft = false;
+    room.directOpponentLeftName = undefined;
     room.startedAt = undefined;
     for (const p of room.players) {
       p.ready = p.id === room.hostId;
@@ -906,29 +913,20 @@ export class RoomManager {
       }
 
       const remaining = room.players.filter((p) => p.sessionId !== sessionId);
-      if (room.phase === 'playing' && room.movesMade >= 2 && remaining.length >= 1) {
+      if (room.phase === 'playing' && remaining.length >= 1) {
         const winner = remaining[0];
-        winner.score += 1;
         room.players = remaining;
         room.outcome = { status: 'won', winnerId: winner.id };
         room.phase = 'finished';
         room.rematchVotes = [];
+        room.technicalVictory = true;
         room.directOpponentLeft = true;
         room.directOpponentLeftName = leaving.name;
         for (const p of room.players) p.disconnectDeadline = null;
-        const matchDurationSeconds = room.startedAt
-          ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
-          : 60;
         this.touch(room);
         return {
           roomDeleted: false,
           directFinishedLeft: true,
-          matchFinishedByLeave: true,
-          matchSeq: room.matchSeq,
-          matchDurationSeconds,
-          leftPlayerMeta,
-          leftPlayerName: leaving.name,
-          policyNote: `${leaving.name} left — ${winner.name} wins by forfeit!`,
           room: toRoomState(room, winner.id),
         };
       }
@@ -975,32 +973,17 @@ export class RoomManager {
       const policy = game?.disconnectPolicy ?? 'forfeit';
 
       if (room.phase === 'playing' && game && room.gameState) {
-        if (policy === 'continue' && room.players.length >= 1) {
-          // Race games: remove leaver from state and re-check completion so nobody gets softlocked
-          if (game.removePlayer) {
-            room.gameState = game.removePlayer(room.gameState, leaving.id);
-          }
-          const nextOutcome = game.evaluateOutcome(room.gameState);
-          if (nextOutcome.status === 'won' || nextOutcome.status === 'draw') {
-            room.outcome = nextOutcome;
-            room.phase = 'finished';
-            room.rematchVotes = [];
-            for (const p of room.players) p.disconnectDeadline = null;
-            matchFinishedByLeave = true;
-            matchDurationSeconds = room.startedAt
-              ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
-              : 60;
-            if (nextOutcome.status === 'won') {
-              const winner = room.players.find((p) => p.id === nextOutcome.winnerId);
-              if (winner) winner.score += 1;
-              policyNote = `${leaving.name} left — ${winner?.name ?? 'Player'} wins!`;
-            } else {
-              policyNote = `${leaving.name} left — match ended in a draw.`;
-            }
-          } else {
-            policyNote = `${leaving.name} left — match continues.`;
-          }
-        } else if (policy === 'eliminate' && room.players.length >= 2 && game.removePlayer) {
+        if (room.players.length === 1) {
+          // Universal rule: whenever only 1 player remains mid-match, award a silent Technical Victory (no stats/rewards, no rematch)
+          const winner = room.players[0];
+          room.outcome = { status: 'won', winnerId: winner.id };
+          room.phase = 'finished';
+          room.rematchVotes = [];
+          room.technicalVictory = true;
+          room.directOpponentLeft = true;
+          room.directOpponentLeftName = leaving.name;
+          winner.disconnectDeadline = null;
+        } else if ((policy === 'continue' || policy === 'eliminate') && game.removePlayer) {
           room.gameState = game.removePlayer(room.gameState, leaving.id);
           const nextOutcome = game.evaluateOutcome(room.gameState);
           if (nextOutcome.status === 'won' || nextOutcome.status === 'draw') {
@@ -1020,31 +1003,10 @@ export class RoomManager {
               policyNote = `${leaving.name} left — match ended in a draw.`;
             }
           } else {
-            policyNote = `${leaving.name} left — removed from turn order.`;
-          }
-        } else if (room.movesMade >= 2 && room.players.length >= 1 && (policy === 'forfeit' || policy === 'eliminate')) {
-          const winner = room.players[0];
-          winner.score += 1;
-          room.outcome = { status: 'won', winnerId: winner.id };
-          room.phase = 'finished';
-          room.rematchVotes = [];
-          for (const p of room.players) p.disconnectDeadline = null;
-          matchFinishedByLeave = true;
-          matchDurationSeconds = room.startedAt
-            ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
-            : 60;
-          policyNote = `${leaving.name} left — ${winner.name} wins by forfeit!`;
-        } else {
-          matchEndedByLeave = true;
-          room.phase = 'lobby';
-          room.gameState = null;
-          room.outcome = null;
-          room.rematchVotes = [];
-          room.startedAt = undefined;
-          room.movesMade = 0;
-          for (const p of room.players) {
-            p.ready = p.id === room.hostId;
-            p.disconnectDeadline = null;
+            policyNote =
+              policy === 'continue'
+                ? `${leaving.name} left — match continues.`
+                : `${leaving.name} left — removed from turn order.`;
           }
         }
       } else if (!game || room.players.length < game.minPlayers || room.phase === 'playing') {
