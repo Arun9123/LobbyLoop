@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Check, MoreVertical, Play, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, MoreVertical, Play, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { ConfirmDialog } from './shared/ConfirmDialog';
 import { GAME_MODULES } from '../games/registry';
 import type { FriendPresence } from '../hooks/useSocketRoom';
 import { getAvatar } from '../utils/avatars';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from '../utils/serverUrl';
 
 interface FriendItem {
   friendshipId: string;
@@ -23,7 +23,7 @@ interface FriendsPageProps {
   pendingInvite?: { toUserId: string; gameId: string } | null;
   onFetchPresence?: (friendIds: string[]) => Promise<void>;
   onDirectPlay?: (friendId: string, gameId: string) => Promise<{ ok: boolean; error?: string }>;
-  onBack: () => void;
+  onRequestsCountChange?: (count: number) => void;
   onOpenProfile: () => void;
 }
 
@@ -33,13 +33,23 @@ export function FriendsPage({
   pendingInvite = null,
   onFetchPresence,
   onDirectPlay,
-  onBack,
+  onRequestsCountChange,
   onOpenProfile,
 }: FriendsPageProps) {
-  const [tab, setTab] = useState<'friends' | 'requests' | 'add'>('friends');
+  const [tab, setTab] = useState<'friends' | 'requests'>(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    return t === 'requests' ? 'requests' : 'friends';
+  });
+
+  const selectTab = (next: 'friends' | 'requests') => {
+    setTab(next);
+    const url = next === 'friends' ? '/friends' : `/friends?tab=${next}`;
+    window.history.replaceState({}, '', url);
+  };
   const [friends, setFriends] = useState<FriendItem[]>([]);
   const [incoming, setIncoming] = useState<FriendItem[]>([]);
   const [outgoing, setOutgoing] = useState<FriendItem[]>([]);
+  const [showAddModal, setShowAddModal] = useState(false);
   const [usernameInput, setUsernameInput] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -61,6 +71,7 @@ export function FriendsPage({
         setFriends(list);
         setIncoming(data.incoming ?? []);
         setOutgoing(data.outgoing ?? []);
+        onRequestsCountChange?.((data.incoming ?? []).length);
         if (list.length > 0) {
           void onFetchPresence?.(list.map((f) => f.id));
         }
@@ -144,14 +155,23 @@ export function FriendsPage({
 
   return (
     <div className="max-w-md mx-auto space-y-2.5">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-      >
-        <ArrowLeft className="w-3.5 h-3.5" />
-        Back
-      </button>
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-bold text-slate-900">Friends</h1>
+        {isSignedIn && (
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMsg(null);
+              setStatusMsg(null);
+              setShowAddModal(true);
+            }}
+            className="px-3 py-1.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            Add Friend
+          </button>
+        )}
+      </div>
 
       {!isSignedIn ? (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 text-center space-y-3">
@@ -173,10 +193,10 @@ export function FriendsPage({
       ) : (
         <>
           {/* Navigation Tabs */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-1 grid grid-cols-3 gap-1">
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-1 grid grid-cols-2 gap-1">
             <button
               type="button"
-              onClick={() => setTab('friends')}
+              onClick={() => selectTab('friends')}
               className={`py-2 rounded-xl text-xs font-bold transition-colors ${
                 tab === 'friends'
                   ? 'bg-slate-900 text-white'
@@ -187,7 +207,7 @@ export function FriendsPage({
             </button>
             <button
               type="button"
-              onClick={() => setTab('requests')}
+              onClick={() => selectTab('requests')}
               className={`py-2 rounded-xl text-xs font-bold transition-colors inline-flex items-center justify-center gap-1.5 ${
                 tab === 'requests'
                   ? 'bg-slate-900 text-white'
@@ -207,21 +227,6 @@ export function FriendsPage({
                 </span>
               )}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab('add');
-                setErrorMsg(null);
-                setStatusMsg(null);
-              }}
-              className={`py-2 rounded-xl text-xs font-bold transition-colors ${
-                tab === 'add'
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Add Friend
-            </button>
           </div>
 
           {tab === 'friends' && (
@@ -231,7 +236,11 @@ export function FriendsPage({
                   <p className="text-xs text-slate-500">No friends added yet.</p>
                   <button
                     type="button"
-                    onClick={() => setTab('add')}
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setStatusMsg(null);
+                      setShowAddModal(true);
+                    }}
                     className="text-xs font-bold text-accent-600 hover:text-accent-700"
                   >
                     + Add a Friend
@@ -449,9 +458,30 @@ export function FriendsPage({
             </div>
           )}
 
-          {tab === 'add' && (
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-3">
-              <h1 className="text-base font-bold text-slate-900">Add a Friend</h1>
+        </>
+      )}
+
+      {showAddModal && createPortal(
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowAddModal(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 pt-4 pb-1 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">Add a Friend</h2>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="px-5 pb-5 pt-2 space-y-3">
               <form onSubmit={handleSendRequest} className="flex items-center gap-2">
                 <input
                   type="text"
@@ -461,12 +491,12 @@ export function FriendsPage({
                     setUsernameInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
                   }
                   placeholder="Enter @username"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
+                  className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
                 />
                 <button
                   type="submit"
                   disabled={usernameInput.length < 3}
-                  className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                  className="px-3.5 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Add
@@ -475,8 +505,9 @@ export function FriendsPage({
               {errorMsg && <div className="text-xs font-medium text-rose-600">{errorMsg}</div>}
               {statusMsg && <div className="text-xs font-medium text-emerald-600">{statusMsg}</div>}
             </div>
-          )}
-        </>
+          </div>
+        </div>,
+        document.body
       )}
 
       {inviteTarget && onDirectPlay && createPortal(
