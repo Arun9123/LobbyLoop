@@ -63,9 +63,62 @@ function isBoardSolved(tubes: SortColor[][]): boolean {
   return solvedCount === COLOR_COUNT;
 }
 
+function canonicalKey(tubes: SortColor[][]): string {
+  return tubes
+    .map((t) => t.map((c) => c[0]).join(''))
+    .sort()
+    .join('|');
+}
+
+function pourInPlace(tubes: SortColor[][], from: number, to: number): SortColor[][] {
+  const next = tubes.map((t) => [...t]);
+  const src = next[from];
+  const dst = next[to];
+  const color = src[src.length - 1];
+  while (src.length > 0 && src[src.length - 1] === color && dst.length < TUBE_CAPACITY) {
+    dst.push(src.pop()!);
+  }
+  return next;
+}
+
+/** Fast bounded DFS to guarantee every generated puzzle is solvable with the initial 2 empty tubes. */
+function isBoardSolvable(initial: SortColor[][], maxNodes = 6000): boolean {
+  const visited = new Set<string>();
+  const stack: SortColor[][][] = [initial];
+  let nodes = 0;
+
+  while (stack.length > 0 && nodes < maxNodes) {
+    const cur = stack.pop()!;
+    if (isBoardSolved(cur)) return true;
+    const key = canonicalKey(cur);
+    if (visited.has(key)) continue;
+    visited.add(key);
+    nodes++;
+
+    let usedEmptyTarget = false;
+    for (let from = 0; from < cur.length; from++) {
+      if (cur[from].length === 0 || isTubeSolved(cur[from])) continue;
+      for (let to = 0; to < cur.length; to++) {
+        if (!canPour(cur, from, to)) continue;
+        if (cur[to].length === 0) {
+          if (usedEmptyTarget) continue;
+          usedEmptyTarget = true;
+        }
+        const next = pourInPlace(cur, from, to);
+        const nKey = canonicalKey(next);
+        if (!visited.has(nKey)) {
+          stack.push(next);
+        }
+      }
+      usedEmptyTarget = false;
+    }
+  }
+  return false;
+}
+
 function generateInitialTubes(seed: number): SortColor[][] {
   const rng = mulberry32(seed);
-  for (let attempt = 0; attempt < 20; attempt++) {
+  for (let attempt = 0; attempt < 40; attempt++) {
     const pool: SortColor[] = [];
     for (const c of ALL_COLORS) {
       for (let i = 0; i < TUBE_CAPACITY; i++) {
@@ -82,7 +135,9 @@ function generateInitialTubes(seed: number): SortColor[][] {
     }
     if (!tubes.some(isTubeSolved)) {
       tubes.push([], []);
-      return tubes;
+      if (isBoardSolvable(tubes)) {
+        return tubes;
+      }
     }
   }
   return [
