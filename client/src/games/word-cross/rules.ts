@@ -1,13 +1,10 @@
 import type { GameOutcome, MoveResult } from '../../types/game';
 import type { Player } from '../../types/player';
 import type { Difficulty } from '../../types/room';
+import { generateCrosswordLayout, type WordPlacement } from './layout.ts';
+import { WORD_CROSS_SETS } from './wordSets.ts';
 
-export interface WordPlacement {
-  word: string;
-  row: number;
-  col: number;
-  dir: 'H' | 'V';
-}
+export type { WordPlacement };
 
 export interface WordCrossPuzzle {
   id: string;
@@ -42,135 +39,6 @@ export type WordCrossMove =
   | { type: 'hint' };
 
 export const MAX_HINTS = 2;
-
-export const WORD_CROSS_PUZZLES: WordCrossPuzzle[] = [
-  {
-    id: 'easy-stare',
-    difficulty: 'easy',
-    letters: ['S', 'T', 'A', 'R', 'E'],
-    rows: 5,
-    cols: 8,
-    words: [
-      { word: 'STARE', row: 1, col: 3, dir: 'H' },
-      { word: 'STAR', row: 1, col: 3, dir: 'V' },
-      { word: 'RATE', row: 0, col: 5, dir: 'V' },
-      { word: 'TEAR', row: 0, col: 7, dir: 'V' },
-      { word: 'EAST', row: 2, col: 0, dir: 'H' },
-    ],
-  },
-  {
-    id: 'easy-plane',
-    difficulty: 'easy',
-    letters: ['P', 'L', 'A', 'N', 'E'],
-    rows: 8,
-    cols: 7,
-    words: [
-      { word: 'PLANE', row: 3, col: 2, dir: 'H' },
-      { word: 'PANEL', row: 3, col: 2, dir: 'V' },
-      { word: 'PLAN', row: 1, col: 4, dir: 'V' },
-      { word: 'PANE', row: 0, col: 6, dir: 'V' },
-      { word: 'LANE', row: 5, col: 0, dir: 'H' },
-    ],
-  },
-  {
-    id: 'easy-stone',
-    difficulty: 'easy',
-    letters: ['S', 'T', 'O', 'N', 'E'],
-    rows: 8,
-    cols: 5,
-    words: [
-      { word: 'STONE', row: 4, col: 0, dir: 'H' },
-      { word: 'TONES', row: 0, col: 0, dir: 'V' },
-      { word: 'NOTES', row: 3, col: 2, dir: 'V' },
-      { word: 'NOTE', row: 1, col: 4, dir: 'V' },
-      { word: 'TONE', row: 0, col: 0, dir: 'H' },
-    ],
-  },
-  {
-    id: 'med-stream',
-    difficulty: 'medium',
-    letters: ['S', 'T', 'R', 'E', 'A', 'M'],
-    rows: 9,
-    cols: 9,
-    words: [
-      { word: 'STREAM', row: 5, col: 3, dir: 'H' },
-      { word: 'MASTER', row: 3, col: 3, dir: 'V' },
-      { word: 'STEAM', row: 3, col: 6, dir: 'V' },
-      { word: 'SMART', row: 4, col: 8, dir: 'V' },
-      { word: 'TEAMS', row: 3, col: 0, dir: 'H' },
-      { word: 'MEATS', row: 0, col: 0, dir: 'V' },
-      { word: 'RATES', row: 7, col: 0, dir: 'H' },
-    ],
-  },
-  {
-    id: 'med-garden',
-    difficulty: 'medium',
-    letters: ['G', 'A', 'R', 'D', 'E', 'N'],
-    rows: 10,
-    cols: 10,
-    words: [
-      { word: 'GARDEN', row: 4, col: 4, dir: 'H' },
-      { word: 'DANGER', row: 1, col: 4, dir: 'V' },
-      { word: 'RANGED', row: 4, col: 6, dir: 'V' },
-      { word: 'GRADE', row: 0, col: 8, dir: 'V' },
-      { word: 'GRAND', row: 1, col: 0, dir: 'H' },
-      { word: 'RANGE', row: 5, col: 0, dir: 'H' },
-      { word: 'ANGER', row: 8, col: 3, dir: 'H' },
-    ],
-  },
-  {
-    id: 'med-planet',
-    difficulty: 'medium',
-    letters: ['P', 'L', 'A', 'N', 'E', 'T'],
-    rows: 7,
-    cols: 12,
-    words: [
-      { word: 'PLANET', row: 2, col: 4, dir: 'H' },
-      { word: 'PLATE', row: 2, col: 4, dir: 'V' },
-      { word: 'PLANT', row: 0, col: 6, dir: 'V' },
-      { word: 'LEAPT', row: 1, col: 8, dir: 'V' },
-      { word: 'PLANE', row: 6, col: 0, dir: 'H' },
-      { word: 'PANEL', row: 3, col: 0, dir: 'H' },
-      { word: 'PANE', row: 4, col: 8, dir: 'H' },
-    ],
-  },
-  {
-    id: 'hard-chapter',
-    difficulty: 'hard',
-    letters: ['C', 'H', 'A', 'P', 'T', 'E', 'R'],
-    rows: 11,
-    cols: 14,
-    words: [
-      { word: 'CHAPTER', row: 6, col: 4, dir: 'H' },
-      { word: 'TEACHER', row: 3, col: 4, dir: 'V' },
-      { word: 'CARPET', row: 5, col: 6, dir: 'V' },
-      { word: 'PREACH', row: 4, col: 9, dir: 'V' },
-      { word: 'CREATE', row: 3, col: 0, dir: 'H' },
-      { word: 'TRACE', row: 8, col: 0, dir: 'H' },
-      { word: 'REACT', row: 0, col: 0, dir: 'V' },
-      { word: 'HEART', row: 9, col: 9, dir: 'H' },
-      { word: 'EARTH', row: 6, col: 1, dir: 'V' },
-    ],
-  },
-  {
-    id: 'hard-lantern',
-    difficulty: 'hard',
-    letters: ['L', 'A', 'N', 'T', 'E', 'R', 'N'],
-    rows: 11,
-    cols: 11,
-    words: [
-      { word: 'LANTERN', row: 5, col: 4, dir: 'H' },
-      { word: 'RENTAL', row: 0, col: 4, dir: 'V' },
-      { word: 'ANTLER', row: 5, col: 5, dir: 'V' },
-      { word: 'LEARN', row: 1, col: 6, dir: 'V' },
-      { word: 'LATER', row: 2, col: 8, dir: 'V' },
-      { word: 'ALERT', row: 0, col: 1, dir: 'H' },
-      { word: 'ALTER', row: 7, col: 3, dir: 'H' },
-      { word: 'TREAT', row: 3, col: 0, dir: 'H' },
-      { word: 'ENTER', row: 4, col: 10, dir: 'V' },
-    ],
-  },
-];
 
 export function cellKey(row: number, col: number): string {
   return `${row},${col}`;
@@ -222,9 +90,18 @@ export function createInitialState(
   customSeed?: number
 ): WordCrossState {
   const seed = customSeed ?? Math.floor(Math.random() * 1_000_000_000) + 1;
-  const candidates = WORD_CROSS_PUZZLES.filter((p) => p.difficulty === difficulty);
-  const pool = candidates.length > 0 ? candidates : WORD_CROSS_PUZZLES;
-  const puzzle = pool[seed % pool.length];
+  const candidates = WORD_CROSS_SETS.filter((p) => p.difficulty === difficulty);
+  const pool = candidates.length > 0 ? candidates : WORD_CROSS_SETS;
+  const wordSet = pool[seed % pool.length];
+  const layout = generateCrosswordLayout(wordSet.words, seed);
+  const puzzle: WordCrossPuzzle = {
+    id: wordSet.id,
+    difficulty: wordSet.difficulty,
+    letters: wordSet.letters,
+    rows: layout.rows,
+    cols: layout.cols,
+    words: layout.words,
+  };
   const playerIds = players.map((p) => p.id);
   const boards: Record<string, WordCrossPlayerBoard> = {};
   for (const pid of playerIds) {
