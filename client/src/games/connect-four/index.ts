@@ -9,6 +9,7 @@ import {
   type ConnectFourMove,
   type ConnectFourState,
 } from './rules';
+import { connectFourTutorial } from './Tutorial';
 
 export const connectFourGame: GameModule<ConnectFourState, ConnectFourMove> = {
   id: 'connect-four',
@@ -19,6 +20,7 @@ export const connectFourGame: GameModule<ConnectFourState, ConnectFourMove> = {
   supportsSinglePlayer: true,
   supportsPassAndPlay: true,
   supportsRoom: true,
+  tutorial: connectFourTutorial,
   createInitialState,
   applyMove,
   evaluateOutcome,

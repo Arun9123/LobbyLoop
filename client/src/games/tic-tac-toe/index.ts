@@ -3,6 +3,7 @@ import { TicTacToeCardArt } from './Art';
 import { TicTacToeBoard } from './Board';
 import { getBotMove } from './bot';
 import { applyMove, createInitialState, evaluateOutcome, type TicTacToeMove, type TicTacToeState } from './rules';
+import { ticTacToeTutorial } from './Tutorial';
 
 export const ticTacToeGame: GameModule<TicTacToeState, TicTacToeMove> = {
   id: 'tic-tac-toe',
@@ -13,6 +14,7 @@ export const ticTacToeGame: GameModule<TicTacToeState, TicTacToeMove> = {
   supportsSinglePlayer: true,
   supportsPassAndPlay: true,
   supportsRoom: true,
+  tutorial: ticTacToeTutorial,
   createInitialState,
   applyMove,
   evaluateOutcome,

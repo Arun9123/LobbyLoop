@@ -9,6 +9,7 @@ import {
   type DotsAndBoxesMove,
   type DotsAndBoxesState,
 } from './rules';
+import { dotsAndBoxesTutorial } from './Tutorial';
 
 export const dotsAndBoxesGame: GameModule<DotsAndBoxesState, DotsAndBoxesMove> = {
   id: 'dots-and-boxes',
@@ -19,6 +20,7 @@ export const dotsAndBoxesGame: GameModule<DotsAndBoxesState, DotsAndBoxesMove> =
   supportsSinglePlayer: true,
   supportsPassAndPlay: true,
   supportsRoom: true,
+  tutorial: dotsAndBoxesTutorial,
   createInitialState,
   applyMove,
   evaluateOutcome,
