@@ -15,7 +15,7 @@ export function HexDuelsCardArt({ className = 'w-full h-full' }: { className?: s
   const dx = 1.5 * r;
   const dy = Math.sqrt(3) * r;
   const ox = (160 - (size - 1) * dx) / 2;
-  const oy = 60 - ((size - 1) * 0.75) * dy;
+  const oy = 60 - (size - 1) * 0.75 * dy;
 
   const center = (row: number, col: number) => ({
     x: ox + col * dx,
@@ -34,23 +34,18 @@ export function HexDuelsCardArt({ className = 'w-full h-full' }: { className?: s
       const v = getFlatHexVertices(x, y, r);
 
       if (row === 0) {
-        const pts = col === 0 ? [v[2], v[3], v[4], v[5], v[0]] : [v[4], v[5], v[0]];
+        const pts = col < size - 1 ? [v[4], v[5], v[0]] : [v[4], v[5]];
         blueBorderPaths.push(ptsToStr(pts));
       }
       if (row === size - 1) {
-        const pts = col === size - 1 ? [v[3], v[2], v[1], v[0], v[5]] : [v[3], v[2], v[1]];
+        const pts = col === 0 ? [v[2], v[1]] : [v[3], v[2], v[1]];
         blueBorderPaths.push(ptsToStr(pts));
       }
-      if (col === 0 && row > 0) {
-        const pts: Array<[number, number]> = [v[4], v[3]];
-        if (row < size - 1) pts.push(v[2]);
-        redBorderPaths.push(ptsToStr(pts));
+      if (col === 0) {
+        redBorderPaths.push(ptsToStr([v[4], v[3], v[2]]));
       }
-      if (col === size - 1 && row < size - 1) {
-        const pts: Array<[number, number]> = [];
-        if (row > 0) pts.push(v[5]);
-        pts.push(v[0], v[1]);
-        redBorderPaths.push(ptsToStr(pts));
+      if (col === size - 1) {
+        redBorderPaths.push(ptsToStr([v[5], v[0], v[1]]));
       }
     }
   }
@@ -58,7 +53,6 @@ export function HexDuelsCardArt({ className = 'w-full h-full' }: { className?: s
   return (
     <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">
       <rect width="160" height="120" fill="#EEF2FF" />
-      <rect x="26" y="8" width="108" height="104" rx="16" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
 
       {[0, 1, 2, 3].map((row) =>
         [0, 1, 2, 3].map((col) => {
@@ -72,7 +66,7 @@ export function HexDuelsCardArt({ className = 'w-full h-full' }: { className?: s
               key={key}
               points={ptsToStr(v)}
               fill={isBlue ? '#4F46E5' : isRed ? '#F43F5E' : '#F1F5F9'}
-              stroke={isBlue ? '#FACC15' : isRed ? '#BE123C' : '#CBD5E1'}
+              stroke={isBlue ? '#3730A3' : isRed ? '#BE123C' : '#CBD5E1'}
               strokeWidth={isBlue ? 1.5 : 1}
             />
           );

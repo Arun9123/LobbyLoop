@@ -24,7 +24,7 @@ function ConnectEdgesSvg() {
           key={i}
           points={flatHexPts(h.x, h.y, 9.8)}
           fill={h.f}
-          stroke="#FACC15"
+          stroke="#3730A3"
           strokeWidth="2"
           className="animate-tut-pop"
         />

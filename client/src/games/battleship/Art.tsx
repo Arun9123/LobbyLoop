@@ -12,11 +12,23 @@ export function BattleshipCardArt({ className = 'w-full h-full' }: { className?:
       {[37, 60, 83].map((y) => (
         <line key={`h-${y}`} x1="28" y1={y} x2="132" y2={y} stroke="#334155" strokeWidth="1.5" />
       ))}
-      {/* Carrier silhouette */}
-      <rect x="34" y="25" width="70" height="14" rx="4" fill="#6366F1" />
-      <rect x="74" y="21" width="12" height="6" rx="2" fill="#818CF8" />
-      {/* Destroyer silhouette */}
-      <path d="M54 71h48l8 7-8 7H54l-6-7 6-7Z" fill="#64748B" />
+      {/* 4-tile Battleship (exact game SVG) */}
+      <g color="#6366F1">
+        <svg x="26" y="20" width="84" height="22" viewBox="0 0 84 24" fill="none">
+          <path d="M8 7h64l10 5-10 5H8l-6-5 6-5Z" fill="currentColor" />
+          <rect x="26" y="4" width="10" height="4" rx="1" fill="currentColor" />
+          <rect x="46" y="4" width="12" height="4" rx="1" fill="currentColor" />
+          <circle cx="22" cy="12" r="2.2" fill="white" opacity="0.65" />
+          <circle cx="60" cy="12" r="2.2" fill="white" opacity="0.65" />
+        </svg>
+      </g>
+      {/* 2-tile Destroyer (exact game SVG) */}
+      <g color="#38BDF8">
+        <svg x="68" y="66" width="44" height="22" viewBox="0 0 52 24" fill="none">
+          <path d="M5 8h36l9 4-9 4H5l-3-4 3-4Z" fill="currentColor" />
+          <rect x="18" y="5" width="9" height="3.5" rx="1" fill="currentColor" opacity="0.8" />
+        </svg>
+      </g>
       {/* Hit markers */}
       <circle cx="57" cy="32" r="4.5" fill="#F43F5E" />
       <circle cx="79" cy="32" r="4.5" fill="#F43F5E" />

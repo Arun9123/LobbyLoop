@@ -36,18 +36,26 @@ export function ModeSelector({
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">
-            Selected Game
-          </span>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+              Selected Game
+            </span>
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+              {game.minPlayers === game.maxPlayers
+                ? `${game.minPlayers}P`
+                : `${game.minPlayers}–${game.maxPlayers}P`}
+            </span>
+          </div>
           <h2 className="text-lg font-bold text-slate-900">{game.name}</h2>
+          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{game.tagline}</p>
         </div>
         {hasTutorial && (
           <button
             type="button"
             onClick={() => setTutorialOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-accent-50 hover:bg-accent-100 text-accent-700 text-xs font-semibold transition-colors shrink-0"
           >
             <HelpCircle className="w-3.5 h-3.5" />
             How to Play
@@ -69,7 +77,7 @@ export function ModeSelector({
           <div className="rounded-2xl border border-slate-200 p-3.5 bg-slate-50/60">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-accent-100 text-accent-600 flex items-center justify-center">
                   <Bot className="w-4 h-4" />
                 </div>
                 <div>
@@ -82,7 +90,7 @@ export function ModeSelector({
               <button
                 type="button"
                 onClick={() => onStartSingle(difficulty)}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold transition-colors"
               >
                 Play
               </button>
@@ -124,7 +132,7 @@ export function ModeSelector({
               <button
                 type="button"
                 onClick={() => onStartPassAndPlay(p2Name.trim() || 'Player 2')}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold transition-colors"
               >
                 Play
               </button>
@@ -137,7 +145,7 @@ export function ModeSelector({
                 onChange={(e) => setP2Name(e.target.value)}
                 maxLength={20}
                 placeholder="Player 2 name"
-                className="w-full pl-3 pr-9 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full pl-3 pr-9 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-accent-500"
               />
               <button
                 type="button"
@@ -146,7 +154,7 @@ export function ModeSelector({
                   p2InputRef.current?.select();
                 }}
                 aria-label="Edit Player 2 name"
-                className="p-1 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-100 absolute right-1.5 top-1/2 -translate-y-1/2 transition-colors"
+                className="p-1 rounded-lg text-slate-600 hover:text-accent-600 hover:bg-slate-100 absolute right-1.5 top-1/2 -translate-y-1/2 transition-colors"
               >
                 <Pencil className="w-3.5 h-3.5" />
               </button>
@@ -170,7 +178,7 @@ export function ModeSelector({
                 type="button"
                 disabled={isConnecting}
                 onClick={() => void onCreateRoom()}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 {isConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Create Room
