@@ -255,13 +255,23 @@ export function App() {
   const [friendsRefreshKey, setFriendsRefreshKey] = useState(0);
   const [walletOpen, setWalletOpen] = useState(false);
   const [dailyStreakToast, setDailyStreakToast] = useState<{ current: number; reward: number } | null>(null);
-  const [confirmLeaveDirect, setConfirmLeaveDirect] = useState(false);
-  const [confirmLeaveRoom, setConfirmLeaveRoom] = useState<{
-    mode: 'leave-room' | 'back-to-lobby' | 'go-home';
+  const [confirmLeave, setConfirmLeave] = useState<{
+    kind: 'room' | 'local';
+    mode?: 'leave-room' | 'back-to-lobby';
+    destination:
+      | { type: 'home' }
+      | { type: 'friends' }
+      | { type: 'profile' }
+      | { type: 'game-detail'; gameId: string }
+      | { type: 'history-back' }
+      | { type: 'lobby' };
     title: string;
     description: string;
     confirmLabel: string;
+    cancelLabel?: string;
   } | null>(null);
+  const guardKeyRef = useRef<string | null>(null);
+  const skipNextPopStateGuardRef = useRef(false);
   const [countdownKey, setCountdownKey] = useState<string | null>(null);
   const [countdownGameName, setCountdownGameName] = useState<string | undefined>(undefined);
   const lastRoomRoundKeyRef = useRef<string>('');
@@ -304,6 +314,7 @@ export function App() {
     sendMove,
     playAgain: roomPlayAgain,
     backToLobby: roomBackToLobby,
+    kickPlayer,
     leaveRoom,
   } = useSocketRoom(player, sessionId, {
     isSignedIn: Boolean(authUser),
@@ -467,51 +478,97 @@ export function App() {
     setCountdownKey(key);
   }, [room]);
 
-  // Sync URL with browser Back/Forward buttons
-  useEffect(() => {
-    const handlePopState = () => {
-      const route = parsePathRoute(window.location.pathname);
-
-      // Guard accidental Back button out of an active room
-      if (!route.roomCode && room) {
-        window.history.pushState({}, '', `/room/${room.code}`);
-        setConfirmLeaveRoom({
-          mode: 'leave-room',
-          title: room.isDirect ? 'Leave match?' : 'Leave room?',
-          description:
-            room.isDirect && room.phase === 'playing'
-              ? 'The current match will end for both players.'
-              : room.phase === 'playing'
-              ? 'You will leave the active match and return home.'
-              : 'Are you sure you want to leave this room?',
-          confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
-        });
-        return;
-      }
-
-      setView(route.view);
-      setSelectedGameId(route.gameId);
-      if (!route.mode) {
-        setLocalSession(null);
-      }
-      if (route.roomCode && route.roomCode.length === 6 && (!room || room.code !== route.roomCode)) {
-        void joinRoom(route.roomCode);
-      }
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [room, joinRoom]);
-
-  // Keep /room/CODE in the URL while inside a room
+  // Push a same-URL history guard when entering an active room or ongoing local game
+  // so mobile Back swipe pops the same URL instead of flashing the previous page first.
   useEffect(() => {
     if (room) {
       const targetPath = `/room/${room.code}`;
       if (window.location.pathname !== targetPath) {
         window.history.pushState({}, '', targetPath);
       }
+      const key = `room:${room.code}`;
+      if (guardKeyRef.current !== key) {
+        guardKeyRef.current = key;
+        window.history.pushState({ llGuard: key }, '', targetPath);
+      }
+      return;
     }
-  }, [room]);
+
+    if (localSession && localSession.outcome.status === 'ongoing') {
+      const key = `local:${localSession.gameId}:${localSession.roundNumber}`;
+      if (guardKeyRef.current !== key) {
+        guardKeyRef.current = key;
+        window.history.pushState({ llGuard: key }, '', window.location.pathname);
+      }
+      return;
+    }
+
+    guardKeyRef.current = null;
+  }, [room, localSession]);
+
+  // Sync URL with browser Back/Forward buttons
+  useEffect(() => {
+    const handlePopState = () => {
+      if (skipNextPopStateGuardRef.current) {
+        skipNextPopStateGuardRef.current = false;
+        const route = parsePathRoute(window.location.pathname);
+        setView(route.view);
+        setSelectedGameId(route.gameId);
+        if (!route.mode) {
+          setLocalSession(null);
+        }
+        if (route.roomCode && route.roomCode.length === 6 && (!room || room.code !== route.roomCode)) {
+          void joinRoom(route.roomCode);
+        }
+        return;
+      }
+
+      // Guard accidental Back button/swipe out of an active room
+      if (room) {
+        setConfirmLeave({
+          kind: 'room',
+          mode: 'leave-room',
+          destination: { type: 'history-back' },
+          title: room.isDirect ? 'Leave match?' : 'Leave room?',
+          description:
+            room.isDirect && room.phase === 'playing'
+              ? 'The current match will end for both players.'
+              : room.phase === 'playing'
+              ? 'You will leave the active match and return to the previous page.'
+              : 'Are you sure you want to leave this room?',
+          confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
+          cancelLabel: 'Stay',
+        });
+        return;
+      }
+
+      // Guard accidental Back button/swipe out of an ongoing Solo / Pass & Play game
+      if (localSession && localSession.outcome.status === 'ongoing') {
+        setConfirmLeave({
+          kind: 'local',
+          destination: { type: 'history-back' },
+          title: 'Leave match?',
+          description: 'Your current game progress will be lost.',
+          confirmLabel: 'Leave Match',
+          cancelLabel: 'Keep Playing',
+        });
+        return;
+      }
+
+      const route = parsePathRoute(window.location.pathname);
+      setView(route.view);
+      setSelectedGameId(route.gameId);
+      if (!route.mode) {
+        setLocalSession(null);
+      }
+      if (route.roomCode && route.roomCode.length === 6) {
+        void joinRoom(route.roomCode);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [room, localSession, joinRoom]);
 
   // Auto-join from /room/K7M2P9 or reconnect to active room in sessionStorage
   useEffect(() => {
@@ -848,28 +905,94 @@ export function App() {
     });
   };
 
-  const handleLogoClick = () => {
+  const requestNavigateWithGuard = (
+    destination:
+      | { type: 'home' }
+      | { type: 'friends' }
+      | { type: 'profile' }
+      | { type: 'game-detail'; gameId: string }
+  ) => {
     if (room) {
-      setConfirmLeaveRoom({
-        mode: 'go-home',
+      setConfirmLeave({
+        kind: 'room',
+        mode: 'leave-room',
+        destination,
         title: room.isDirect ? 'Leave match?' : 'Leave room?',
         description:
           room.isDirect && room.phase === 'playing'
             ? 'Leaving will end the current match for both players.'
             : room.phase === 'playing'
-            ? 'Leaving will remove you from the active game and return home.'
-            : 'Are you sure you want to leave this room and return home?',
+            ? 'Leaving will remove you from the active game.'
+            : 'Are you sure you want to leave this room?',
         confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
+        cancelLabel: 'Stay',
       });
       return;
     }
-    setLocalSession(null);
-    setSelectedGameId(null);
-    setView('home');
-    clearError();
-    if (window.location.pathname !== '/') {
-      window.history.pushState({}, '', '/');
+
+    if (localSession && localSession.outcome.status === 'ongoing') {
+      setConfirmLeave({
+        kind: 'local',
+        destination,
+        title: 'Leave match?',
+        description: 'Your current game progress will be lost.',
+        confirmLabel: 'Leave Match',
+        cancelLabel: 'Keep Playing',
+      });
+      return;
     }
+
+    performDestinationNavigation(destination);
+  };
+
+  const performDestinationNavigation = (
+    destination:
+      | { type: 'home' }
+      | { type: 'friends' }
+      | { type: 'profile' }
+      | { type: 'game-detail'; gameId: string }
+      | { type: 'history-back' }
+      | { type: 'lobby' }
+  ) => {
+    if (destination.type === 'lobby') {
+      void roomBackToLobby();
+      return;
+    }
+    if (destination.type === 'history-back') {
+      guardKeyRef.current = null;
+      skipNextPopStateGuardRef.current = true;
+      window.history.back();
+      return;
+    }
+    guardKeyRef.current = null;
+    setLocalSession(null);
+    clearError();
+    if (destination.type === 'home') {
+      setSelectedGameId(null);
+      setView('home');
+      if (window.location.pathname !== '/') {
+        window.history.replaceState({}, '', '/');
+      }
+    } else if (destination.type === 'friends') {
+      setSelectedGameId(null);
+      setView('friends');
+      if (window.location.pathname !== '/friends') {
+        window.history.pushState({}, '', '/friends');
+      }
+    } else if (destination.type === 'profile') {
+      handleOpenProfile();
+    } else if (destination.type === 'game-detail') {
+      setSelectedGameId(destination.gameId);
+      setView('home');
+      const target = `/game/${destination.gameId}`;
+      if (window.location.pathname !== target) {
+        window.history.replaceState({}, '', target);
+      }
+    }
+  };
+
+  const handleLogoClick = () => {
+    requestNavigateWithGuard({ type: 'home' });
   };
 
   const selectedGame = selectedGameId ? getGameModule(selectedGameId) : undefined;
@@ -1096,7 +1219,13 @@ export function App() {
               onSwitchGame={async (gameId) => {
                 await switchGame(gameId);
               }}
-              onLeaveRoom={leaveRoom}
+              onKickPlayer={async (targetPlayerId) => {
+                await kickPlayer(targetPlayerId);
+              }}
+              onLeaveRoom={async () => {
+                guardKeyRef.current = null;
+                await leaveRoom();
+              }}
             />
           ) : (
             (() => {
@@ -1156,19 +1285,31 @@ export function App() {
                     onBackToLobby={() => {
                       if (room.isDirect) {
                         if (outcome.status === 'ongoing') {
-                          setConfirmLeaveDirect(true);
+                          setConfirmLeave({
+                            kind: 'room',
+                            mode: 'leave-room',
+                            destination: { type: 'home' },
+                            title: 'Leave match?',
+                            description: 'The current match will end for both players.',
+                            confirmLabel: 'Leave Match',
+                            cancelLabel: 'Keep Playing',
+                          });
                         } else {
+                          guardKeyRef.current = null;
                           void leaveRoom();
                         }
                       } else if (outcome.status === 'ongoing') {
                         const isRoomHost = room.hostId === myRoomPlayerId;
-                        setConfirmLeaveRoom({
+                        setConfirmLeave({
+                          kind: 'room',
                           mode: isRoomHost ? 'back-to-lobby' : 'leave-room',
+                          destination: isRoomHost ? { type: 'lobby' } : { type: 'home' },
                           title: isRoomHost ? 'Return everyone to lobby?' : 'Leave match?',
                           description: isRoomHost
                             ? 'This will end the current match and return everyone in the room to the lobby.'
                             : 'Only the host can return everyone to the lobby mid-match. Leave this room instead?',
                           confirmLabel: isRoomHost ? 'Back to Lobby' : 'Leave Room',
+                          cancelLabel: 'Stay',
                         });
                       } else {
                         void roomBackToLobby();
@@ -1249,10 +1390,10 @@ export function App() {
                   hidePlayerCards={Boolean(game.uiConfig?.hideScoreboardCards)}
                   onPlayAgain={handleLocalPlayAgain}
                   onBackToLobby={() => {
-                    setLocalSession(null);
-                    if (selectedGameId) {
-                      window.history.pushState({}, '', `/game/${selectedGameId}`);
-                    }
+                    const dest = selectedGameId
+                      ? ({ type: 'game-detail', gameId: selectedGameId } as const)
+                      : ({ type: 'home' } as const);
+                    requestNavigateWithGuard(dest);
                   }}
                   onOpenTutorial={
                     game.tutorial?.length ? () => setInGameTutorialOpen(true) : undefined
@@ -1428,41 +1569,39 @@ export function App() {
         />
       )}
       <ConfirmDialog
-        open={confirmLeaveDirect}
-        title="Leave match?"
-        description="The current match will end for both players."
-        confirmLabel="Leave Match"
-        cancelLabel="Keep Playing"
+        open={Boolean(confirmLeave)}
+        title={confirmLeave?.title ?? 'Leave room?'}
+        description={confirmLeave?.description}
+        confirmLabel={confirmLeave?.confirmLabel ?? 'Leave'}
+        cancelLabel={confirmLeave?.cancelLabel ?? 'Stay'}
         variant="danger"
-        onCancel={() => setConfirmLeaveDirect(false)}
-        onConfirm={() => {
-          setConfirmLeaveDirect(false);
-          void leaveRoom();
+        onCancel={() => {
+          const action = confirmLeave;
+          setConfirmLeave(null);
+          // Re-arm the same-URL history guard so the next Back swipe is also caught without flashing
+          if (action?.destination.type === 'history-back' && guardKeyRef.current) {
+            window.history.pushState(
+              { llGuard: guardKeyRef.current },
+              '',
+              window.location.pathname
+            );
+          }
         }}
-      />
-      <ConfirmDialog
-        open={Boolean(confirmLeaveRoom)}
-        title={confirmLeaveRoom?.title ?? 'Leave room?'}
-        description={confirmLeaveRoom?.description}
-        confirmLabel={confirmLeaveRoom?.confirmLabel ?? 'Leave'}
-        cancelLabel="Stay"
-        variant="danger"
-        onCancel={() => setConfirmLeaveRoom(null)}
         onConfirm={() => {
-          const action = confirmLeaveRoom;
-          setConfirmLeaveRoom(null);
+          const action = confirmLeave;
+          setConfirmLeave(null);
           if (!action) return;
-          if (action.mode === 'back-to-lobby') {
-            void roomBackToLobby();
-          } else {
-            void leaveRoom();
-            if (action.mode === 'go-home') {
-              setLocalSession(null);
-              setSelectedGameId(null);
-              setView('home');
-              clearError();
-              window.history.replaceState({}, '', '/');
+          if (action.kind === 'room') {
+            if (action.mode === 'back-to-lobby') {
+              void roomBackToLobby();
+              return;
             }
+            guardKeyRef.current = null;
+            void leaveRoom({ skipOnEnded: true });
+            performDestinationNavigation(action.destination);
+          } else {
+            guardKeyRef.current = null;
+            performDestinationNavigation(action.destination);
           }
         }}
       />
