@@ -90,10 +90,12 @@ export function useSocketRoom(
         setStatus((prev) => (prev === 'connecting' || prev === 'reconnecting' ? 'waking' : prev));
       }, 1500);
 
-      const token = localStorage.getItem('lobbyloop_auth_token');
       const socket = io(SERVER_URL, {
         transports: ['polling', 'websocket'],
-        auth: token ? { token } : undefined,
+        auth: (cb) => {
+          const token = localStorage.getItem('lobbyloop_auth_token');
+          cb(token ? { token } : {});
+        },
         reconnection: true,
         reconnectionAttempts: Infinity,
         reconnectionDelay: 1000,

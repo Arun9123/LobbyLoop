@@ -158,7 +158,7 @@ export function applyEscapeRoomMove(
     if (!room) {
       return { ok: false, error: 'Unknown escape room.' };
     }
-    const seed = move.seed ?? randomSeed();
+    const seed = randomSeed();
     const effectiveMode: 'coop' | 'race' =
       state.playerIds.length <= 1 ? 'coop' : (move.mode ?? 'coop');
     return {
@@ -189,6 +189,9 @@ export function applyEscapeRoomMove(
   }
 
   if (move.type === 'back_to_selector') {
+    if (state.hostId && playerId !== state.hostId) {
+      return { ok: false, error: 'Only the host can return to room selection.' };
+    }
     return {
       ok: true,
       state: {
@@ -215,11 +218,14 @@ export function applyEscapeRoomMove(
   }
 
   if (move.type === 'play_again') {
+    if (state.hostId && playerId !== state.hostId) {
+      return { ok: false, error: 'Only the host can restart the escape room.' };
+    }
     const room = getEscapeRoom(state.roomId);
     if (!room) {
       return { ok: false, error: 'No room selected.' };
     }
-    const seed = move.seed ?? randomSeed();
+    const seed = randomSeed();
     return {
       ok: true,
       state: {
