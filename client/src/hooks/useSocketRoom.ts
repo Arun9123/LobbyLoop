@@ -246,6 +246,13 @@ export function useSocketRoom(
         onRoomEndedRef.current?.();
       });
 
+      socket.on('room:moved', (payload: { message?: string }) => {
+        applyRoomState(null);
+        setStoredActiveRoom(null);
+        setDirectNotice(payload?.message || 'Match moved to another tab or device.');
+        onRoomEndedRef.current?.();
+      });
+
       socket.on('room:notice', (payload: { message?: string }) => {
         if (payload.message) {
           setDirectNotice(payload.message);

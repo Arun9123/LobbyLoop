@@ -428,6 +428,9 @@ function evictStaleSocket(evictedSocketId: string | undefined, activeSocketId: s
   if (!evictedSocketId || evictedSocketId === activeSocketId) return;
   const oldSocket = io.sockets.sockets.get(evictedSocketId);
   if (oldSocket) {
+    oldSocket.emit('room:moved', {
+      message: 'Match moved to another tab or device.',
+    });
     setSocketSeat(oldSocket, null);
   }
 }
