@@ -748,6 +748,10 @@ export class RoomManager {
       return { ok: false, error: 'Only the host can return everyone to the lobby.' };
     }
 
+    if (room.isDirect) {
+      return { ok: false, error: 'Direct matches do not have a lobby.' };
+    }
+
     const wasPlaying = room.phase === 'playing';
     room.phase = 'lobby';
     room.gameState = null;
@@ -900,6 +904,32 @@ export class RoomManager {
       }
 
       const remaining = room.players.filter((p) => p.sessionId !== sessionId);
+      if (room.phase === 'playing' && room.movesMade >= 2 && remaining.length >= 1) {
+        const winner = remaining[0];
+        winner.score += 1;
+        room.players = remaining;
+        room.outcome = { status: 'won', winnerId: winner.id };
+        room.phase = 'finished';
+        room.rematchVotes = [];
+        room.directOpponentLeft = true;
+        room.directOpponentLeftName = leaving.name;
+        for (const p of room.players) p.disconnectDeadline = null;
+        const matchDurationSeconds = room.startedAt
+          ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
+          : 60;
+        this.touch(room);
+        return {
+          roomDeleted: false,
+          directFinishedLeft: true,
+          matchFinishedByLeave: true,
+          matchSeq: room.matchSeq,
+          matchDurationSeconds,
+          leftPlayerName: leaving.name,
+          policyNote: `${leaving.name} left — ${winner.name} wins by forfeit!`,
+          room: toRoomState(room, winner.id),
+        };
+      }
+
       const remainingPlayers = remaining.map(toPublicPlayer);
       const remainingAuthUserIds = remaining
         .filter((p) => !p.isGuest && p.authUserId)

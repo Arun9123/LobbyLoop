@@ -68,6 +68,11 @@ export class PresenceManager {
     return this.socketToUser.get(socketId);
   }
 
+  getUserSocketIds(userId: string): string[] {
+    const sockets = this.userSockets.get(userId);
+    return sockets ? Array.from(sockets) : [];
+  }
+
   setSocketInGame(socketId: string, inGame: boolean, gameId?: string, roomCode?: string): void {
     if (inGame && gameId) {
       this.socketInGame.set(socketId, { gameId, roomCode });

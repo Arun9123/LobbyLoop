@@ -816,7 +816,17 @@ io.on('connection', (socket) => {
         return;
       }
 
-      const fromSocket = io.sockets.sockets.get(invite.fromSocketId);
+      let fromSocket = io.sockets.sockets.get(invite.fromSocketId);
+      if (!fromSocket || !fromSocket.connected) {
+        const candidateIds = presenceManager.getUserSocketIds(invite.fromUserId);
+        for (const sid of candidateIds) {
+          const s = io.sockets.sockets.get(sid);
+          if (s && s.connected) {
+            fromSocket = s;
+            break;
+          }
+        }
+      }
       if (!fromSocket || !fromSocket.connected) {
         safeAck(ack, { ok: false, error: `${invite.fromDisplayName} is no longer connected.` });
         return;
@@ -856,7 +866,7 @@ io.on('connection', (socket) => {
         invite.gameId,
         invite.fromPlayer,
         invite.fromSessionId,
-        invite.fromSocketId,
+        fromSocket.id,
         { isDirect: true, authUserId: invite.fromUserId }
       );
       if (!created.ok) {
@@ -895,7 +905,7 @@ io.on('connection', (socket) => {
       const finalRoom = started.ok ? started.room : joined.room;
 
       const recipients = roomManager.getRoomRecipients(finalRoom.code);
-      const fromRecipient = recipients.find((r) => r.socketId === invite.fromSocketId);
+      const fromRecipient = recipients.find((r) => r.socketId === fromSocket!.id);
       const toRecipient = recipients.find((r) => r.socketId === socket.id);
 
       safeAck(ack, { ok: true, room: toRecipient?.state ?? finalRoom });

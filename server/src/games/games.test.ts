@@ -488,6 +488,35 @@ test('roomManager increments matchSeq across backToLobby and assigns unique seat
   assert.equal(manager.markMatchRecorded(tCode, secondSeq), true);
 });
 
+test('direct match mid-game leave awards forfeit after 2 moves and blocks backToLobby', () => {
+  const manager = new RoomManager();
+  const created = manager.createRoom('tic-tac-toe', p1, 'sess-d1', 'sock-d1', { isDirect: true });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const code = created.room.code;
+  const joined = manager.joinRoom(code, p2, 'sess-d2', 'sock-d2');
+  assert.equal(joined.ok, true);
+  if (!joined.ok) return;
+  manager.startGame(code, 'sess-d1', { skipReadyCheck: true });
+
+  // Direct rooms have no lobby
+  assert.equal(manager.backToLobby(code, 'sess-d1').ok, false);
+
+  // After 2+ moves, leaving awards forfeit win instead of deleting room
+  assert.equal(manager.makeMove(code, 'sess-d1', { index: 0 }).ok, true);
+  assert.equal(manager.makeMove(code, 'sess-d2', { index: 3 }).ok, true);
+  const left = manager.leaveRoom(code, 'sess-d2');
+  assert.equal(left.roomDeleted, false);
+  assert.equal(left.directFinishedLeft, true);
+  assert.equal(left.matchFinishedByLeave, true);
+  assert.equal(left.room?.phase, 'finished');
+  assert.equal(left.room?.directOpponentLeft, true);
+  assert.equal(left.room?.outcome?.status, 'won');
+  if (left.room?.outcome?.status === 'won') {
+    assert.equal(left.room.outcome.winnerId, created.room.viewerId);
+  }
+});
+
 test('direct match finished leave keeps opponent on scoreboard', () => {
   const manager = new RoomManager();
   const created = manager.createRoom('tic-tac-toe', p1, 'sess-1', 'sock-1', { isDirect: true });
