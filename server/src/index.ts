@@ -8,6 +8,7 @@ import { connectDB, isDBConnected } from './db.js';
 import { FriendshipModel } from './models/Friendship.js';
 import { UserModel } from './models/User.js';
 import { allowedOrigins, JWT_SECRET } from './config/env.js';
+import { getServerGame } from './games/registry.js';
 import authRouter from './routes/auth.js';
 import friendsRouter from './routes/friends.js';
 import notificationsRouter from './routes/notifications.js';
@@ -79,6 +80,53 @@ const presenceManager = new PresenceManager();
 const socketRoomMap = new Map<string, string>();
 const hostTransferTimers = new Map<string, NodeJS.Timeout>();
 const playerDisconnectTimers = new Map<string, NodeJS.Timeout>();
+const socketRateLimits = new Map<string, number[]>();
+
+interface SocketSeat {
+  code: string;
+  playerId: string;
+  sessionId: string;
+}
+
+function getSocketSeat(socket: Socket): SocketSeat | null {
+  const seat = socket.data?.seat as SocketSeat | undefined;
+  if (!seat || !seat.code || !seat.sessionId) return null;
+  return seat;
+}
+
+function setSocketSeat(socket: Socket, seat: SocketSeat | null): void {
+  if (!socket.data) socket.data = {};
+  if (seat) {
+    socket.data.seat = seat;
+    switchSocketToRoom(socket, seat.code);
+  } else {
+    delete socket.data.seat;
+    switchSocketToRoom(socket, null);
+  }
+}
+
+function allowSocketAction(socketId: string, bucket: string, max: number, windowMs: number): boolean {
+  const key = `${socketId}:${bucket}`;
+  const now = Date.now();
+  const prev = socketRateLimits.get(key) ?? [];
+  const recent = prev.filter((ts) => now - ts < windowMs);
+  if (recent.length >= max) {
+    socketRateLimits.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  socketRateLimits.set(key, recent);
+  return true;
+}
+
+function clearSocketRateLimits(socketId: string): void {
+  const prefix = `${socketId}:`;
+  for (const key of socketRateLimits.keys()) {
+    if (key.startsWith(prefix)) {
+      socketRateLimits.delete(key);
+    }
+  }
+}
 
 function verifySocketToken(token: unknown): string | null {
   if (typeof token !== 'string' || !token) return null;
@@ -154,14 +202,21 @@ function clearHostTransferTimer(code: string): void {
   }
 }
 
-function scheduleHostTransfer(code: string): void {
+function scheduleHostTransfer(code: string, delayMs = HOST_DISCONNECT_TRANSFER_MS): void {
   clearHostTransferTimer(code);
   const timer = setTimeout(() => {
     hostTransferTimers.delete(code);
-    if (roomManager.tryAutoTransferHost(code)) {
+    const res = roomManager.tryAutoTransferHost(code);
+    if (res.transferred) {
       emitRoomState(code);
+      if (res.newHostName) {
+        io.to(code).emit('room:notice', {
+          message: `${res.newHostName} is now host.`,
+        });
+      }
     }
-  }, HOST_DISCONNECT_TRANSFER_MS);
+    reconcileRoom(code);
+  }, Math.max(0, delayMs));
   timer.unref?.();
   hostTransferTimers.set(code, timer);
 }
@@ -186,8 +241,8 @@ function clearRoomDisconnectTimers(code: string): void {
 }
 
 function schedulePlayerDisconnectTimeout(code: string, playerId: string): void {
-  clearPlayerDisconnectTimer(code, playerId);
   const key = `${code}:${playerId}`;
+  if (playerDisconnectTimers.has(key)) return;
   const timer = setTimeout(() => {
     playerDisconnectTimers.delete(key);
     const outcome = roomManager.handlePlayerDisconnectTimeout(code, playerId);
@@ -202,13 +257,18 @@ function schedulePlayerDisconnectTimeout(code: string, playerId: string): void {
       io.to(code).emit('direct:ended', {
         byDisplayName: `${outcome.directEndedByName} (disconnected)`,
       });
-      io.in(code).socketsLeave(code);
+      const sockets = io.sockets.adapter.rooms.get(code);
+      if (sockets) {
+        for (const sid of sockets) {
+          const s = io.sockets.sockets.get(sid);
+          if (s) setSocketSeat(s, null);
+        }
+      }
       for (const remUid of outcome.remainingAuthUserIds ?? []) {
         presenceManager.clearUserRoomActivity(remUid, code);
         void broadcastPresenceToFriends(remUid);
       }
     } else if (!outcome.roomDeleted && outcome.room) {
-      clearRoomDisconnectTimers(code);
       emitRoomState(code);
       if (outcome.leftPlayerName) {
         io.to(code).emit('room:notice', {
@@ -217,17 +277,128 @@ function schedulePlayerDisconnectTimeout(code: string, playerId: string): void {
             : `${outcome.leftPlayerName} disconnected and was removed.`,
         });
       }
+      reconcileRoom(code);
     }
   }, PLAYER_DISCONNECT_TIMEOUT_MS);
   timer.unref?.();
   playerDisconnectTimers.set(key, timer);
 }
 
+// Single source of truth: derive all timers and synchronous presence from live room state
+function reconcileRoom(code: string): void {
+  const snap = roomManager.getRoomSnapshot(code);
+  if (!snap) {
+    clearHostTransferTimer(code);
+    clearRoomDisconnectTimers(code);
+    return;
+  }
+
+  // 1. Host disconnect transfer timer (applies across lobby, playing, and finished for non-direct rooms)
+  if (!snap.isDirect && snap.hostDisconnectDeadline !== null) {
+    const remaining = snap.hostDisconnectDeadline - Date.now();
+    scheduleHostTransfer(snap.code, remaining);
+  } else {
+    clearHostTransferTimer(snap.code);
+  }
+
+  // 2. Per-player disconnect timers (only while playing; never wipe other disconnected players' timers)
+  const shouldTime = new Set<string>();
+  if (snap.phase === 'playing') {
+    for (const p of snap.players) {
+      if (!p.connected) {
+        shouldTime.add(p.id);
+        schedulePlayerDisconnectTimeout(snap.code, p.id);
+      }
+    }
+  }
+  const prefix = `${snap.code}:`;
+  for (const [key, timer] of playerDisconnectTimers.entries()) {
+    if (key.startsWith(prefix)) {
+      const pid = key.slice(prefix.length);
+      if (!shouldTime.has(pid)) {
+        clearTimeout(timer);
+        playerDisconnectTimers.delete(key);
+      }
+    }
+  }
+
+  // 3. Presence: set synchronously first (skipping dead socket IDs), then broadcast
+  const inGame = snap.phase === 'playing';
+  const authUserIds = new Set<string>();
+  for (const p of snap.players) {
+    if (!p.isGuest && p.authUserId) {
+      authUserIds.add(p.authUserId);
+      if (p.connected) {
+        presenceManager.setSocketInGame(p.socketId, inGame, snap.gameId, snap.code);
+      }
+    }
+  }
+  for (const uid of authUserIds) {
+    if (inGame) {
+      void cancelPendingInvitesForBusyUser(uid);
+    }
+    void broadcastPresenceToFriends(uid);
+  }
+}
+
+// Single exit path for room:leave, room:create, room:join, and direct:respond
+function departCurrentRoom(socket: Socket, options?: { reason?: 'left' | 'switched' }): void {
+  const seat = getSocketSeat(socket);
+  if (!seat) {
+    switchSocketToRoom(socket, null);
+    return;
+  }
+
+  const { code, sessionId } = seat;
+  setSocketSeat(socket, null);
+  const outcome = roomManager.leaveRoom(code, sessionId);
+
+  if (outcome.roomDeleted) {
+    clearHostTransferTimer(code);
+    clearRoomDisconnectTimers(code);
+  }
+
+  if (outcome.directEndedByName !== undefined) {
+    io.to(code).emit('direct:ended', { byDisplayName: outcome.directEndedByName });
+    const sockets = io.sockets.adapter.rooms.get(code);
+    if (sockets) {
+      for (const sid of sockets) {
+        const s = io.sockets.sockets.get(sid);
+        if (s) setSocketSeat(s, null);
+      }
+    }
+    for (const remUid of outcome.remainingAuthUserIds ?? []) {
+      presenceManager.clearUserRoomActivity(remUid, code);
+      void broadcastPresenceToFriends(remUid);
+    }
+  } else if (!outcome.roomDeleted && outcome.room) {
+    emitRoomState(code);
+    if (outcome.matchEndedByLeave && outcome.leftPlayerName) {
+      io.to(code).emit('room:notice', {
+        message: outcome.hostTransferredToName
+          ? `${outcome.leftPlayerName} left the match. ${outcome.hostTransferredToName} is now host.`
+          : `${outcome.leftPlayerName} left the match.`,
+      });
+    } else if (outcome.hostTransferredToName && outcome.leftPlayerName) {
+      io.to(code).emit('room:notice', {
+        message: `${outcome.leftPlayerName} left. ${outcome.hostTransferredToName} is now host.`,
+      });
+    }
+    reconcileRoom(code);
+  }
+
+  const uid = presenceManager.getUserIdBySocket(socket.id);
+  if (uid && options?.reason !== 'switched') {
+    presenceManager.setSocketInGame(socket.id, false);
+    void broadcastPresenceToFriends(uid);
+  }
+}
+
 function evictStaleSocket(evictedSocketId: string | undefined, activeSocketId: string): void {
   if (!evictedSocketId || evictedSocketId === activeSocketId) return;
   const oldSocket = io.sockets.sockets.get(evictedSocketId);
   if (oldSocket) {
-    switchSocketToRoom(oldSocket, null);
+    setSocketSeat(oldSocket, null);
   }
 }
 
@@ -247,20 +418,6 @@ function switchSocketToRoom(socket: Socket, nextCode: string | null): void {
   if (nextCode) {
     socket.join(nextCode);
     socketRoomMap.set(socket.id, nextCode);
-  }
-}
-
-async function syncRoomPresence(room: RoomState): Promise<void> {
-  const inGame = room.phase === 'playing';
-  const metas = roomManager.getPlayerMeta(room.code);
-  for (const m of metas) {
-    if (!m.isGuest && m.authUserId) {
-      presenceManager.setSocketInGame(m.socketId, inGame, room.gameId, room.code);
-      if (inGame) {
-        await cancelPendingInvitesForBusyUser(m.authUserId);
-      }
-      await broadcastPresenceToFriends(m.authUserId);
-    }
   }
 }
 
@@ -418,6 +575,10 @@ io.on('connection', (socket) => {
   socket.on(
     'direct:invite',
     wrapSocketHandler('direct:invite', async (payload, ack) => {
+      if (!allowSocketAction(socket.id, 'direct:invite', 5, 30_000)) {
+        safeAck(ack, { ok: false, error: 'Too many invites sent. Please wait a moment.' });
+        return;
+      }
       const fromUserId = presenceManager.getUserIdBySocket(socket.id);
       if (!fromUserId) {
         safeAck(ack, { ok: false, error: 'Sign in required to invite friends.' });
@@ -433,6 +594,10 @@ io.on('connection', (socket) => {
       const player = parsePlayerInfo(payload.player);
       if (!toUserId || !gameId || !sessionId || !player) {
         safeAck(ack, { ok: false, error: 'Invalid invite payload.' });
+        return;
+      }
+      if (!getServerGame(gameId)) {
+        safeAck(ack, { ok: false, error: `Unknown game "${gameId}".` });
         return;
       }
 
@@ -538,17 +703,15 @@ io.on('connection', (socket) => {
         return;
       }
 
-      // Cleanly leave any previous room before starting the direct match
-      const fromPrevRoom = socketRoomMap.get(fromSocket.id);
-      if (fromPrevRoom) {
-        roomManager.leaveRoom(fromPrevRoom, invite.fromSessionId);
-        emitRoomState(fromPrevRoom);
+      // Validate game before leaving any previous rooms
+      if (!getServerGame(invite.gameId)) {
+        safeAck(ack, { ok: false, error: `Unknown game "${invite.gameId}".` });
+        return;
       }
-      const toPrevRoom = socketRoomMap.get(socket.id);
-      if (toPrevRoom) {
-        roomManager.leaveRoom(toPrevRoom, sessionId);
-        emitRoomState(toPrevRoom);
-      }
+
+      // Cleanly depart any previous rooms using the unified exit path
+      departCurrentRoom(fromSocket, { reason: 'switched' });
+      departCurrentRoom(socket, { reason: 'switched' });
 
       const created = roomManager.createRoom(
         invite.gameId,
@@ -570,12 +733,21 @@ io.on('connection', (socket) => {
         toUserId
       );
       if (!joined.ok) {
+        roomManager.closeRoom(created.room.code, invite.fromSessionId);
         safeAck(ack, joined);
         return;
       }
 
-      switchSocketToRoom(fromSocket, created.room.code);
-      switchSocketToRoom(socket, created.room.code);
+      setSocketSeat(fromSocket, {
+        code: created.room.code,
+        playerId: created.room.viewerId ?? created.room.hostId,
+        sessionId: invite.fromSessionId,
+      });
+      setSocketSeat(socket, {
+        code: created.room.code,
+        playerId: joined.room.viewerId ?? '',
+        sessionId,
+      });
 
       // Auto-start immediately if the game supports 2 players
       const started = roomManager.startGame(created.room.code, invite.fromSessionId, {
@@ -597,13 +769,17 @@ io.on('connection', (socket) => {
       if (toRecipient) {
         io.to(toRecipient.socketId).emit('direct:matched', { room: toRecipient.state });
       }
-      void syncRoomPresence(finalRoom);
+      reconcileRoom(finalRoom.code);
     })
   );
 
   socket.on(
     'room:create',
     wrapSocketHandler('room:create', (payload, ack) => {
+      if (!allowSocketAction(socket.id, 'room:create', 5, 30_000)) {
+        safeAck(ack, { ok: false, error: 'Too many rooms created. Please wait a moment.' });
+        return;
+      }
       if (!isRecord(payload)) {
         safeAck(ack, { ok: false, error: 'Invalid room payload.' });
         return;
@@ -615,6 +791,11 @@ io.on('connection', (socket) => {
         safeAck(ack, { ok: false, error: 'Invalid room payload.' });
         return;
       }
+      if (!getServerGame(gameId)) {
+        safeAck(ack, { ok: false, error: `Unknown game "${gameId}".` });
+        return;
+      }
+      departCurrentRoom(socket, { reason: 'switched' });
       const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
       const result = roomManager.createRoom(gameId, player, sessionId, socket.id, { authUserId });
 
@@ -623,15 +804,24 @@ io.on('connection', (socket) => {
         return;
       }
 
-      switchSocketToRoom(socket, result.room.code);
+      setSocketSeat(socket, {
+        code: result.room.code,
+        playerId: result.room.viewerId ?? result.room.hostId,
+        sessionId,
+      });
       safeAck(ack, result);
       emitRoomState(result.room.code);
+      reconcileRoom(result.room.code);
     })
   );
 
   socket.on(
     'room:join',
     wrapSocketHandler('room:join', (payload, ack) => {
+      if (!allowSocketAction(socket.id, 'room:join', 10, 30_000)) {
+        safeAck(ack, { ok: false, error: 'Too many join attempts. Please wait a moment.' });
+        return;
+      }
       if (!isRecord(payload)) {
         safeAck(ack, { ok: false, error: 'Invalid join payload.' });
         return;
@@ -643,27 +833,30 @@ io.on('connection', (socket) => {
         safeAck(ack, { ok: false, error: 'Invalid join payload.' });
         return;
       }
+      const normalized = code.trim().toUpperCase();
+      const prevSeat = getSocketSeat(socket);
       const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
-      const result = roomManager.joinRoom(code, player, sessionId, socket.id, authUserId);
+      const result = roomManager.joinRoom(normalized, player, sessionId, socket.id, authUserId);
 
       if (!result.ok) {
         safeAck(ack, result);
         return;
       }
 
-      if (!result.room.hostDisconnectDeadline) {
-        clearHostTransferTimer(result.room.code);
+      // If switching from a different room, cleanly depart the old one first
+      if (prevSeat && prevSeat.code !== result.room.code) {
+        departCurrentRoom(socket, { reason: 'switched' });
       }
-      if (result.reconnectedPlayerId) {
-        clearPlayerDisconnectTimer(result.room.code, result.reconnectedPlayerId);
-      }
+
       evictStaleSocket(result.evictedSocketId, socket.id);
-      switchSocketToRoom(socket, result.room.code);
+      setSocketSeat(socket, {
+        code: result.room.code,
+        playerId: result.room.viewerId ?? result.reconnectedPlayerId ?? '',
+        sessionId,
+      });
       safeAck(ack, result);
       emitRoomState(result.room.code);
-      if (result.room.phase === 'playing') {
-        void syncRoomPresence(result.room);
-      }
+      reconcileRoom(result.room.code);
     })
   );
 
@@ -694,36 +887,27 @@ io.on('connection', (socket) => {
         return;
       }
 
-      if (!result.room.hostDisconnectDeadline) {
-        clearHostTransferTimer(result.room.code);
-      }
-      if (result.reconnectedPlayerId) {
-        clearPlayerDisconnectTimer(result.room.code, result.reconnectedPlayerId);
-      }
       evictStaleSocket(result.evictedSocketId, socket.id);
-      switchSocketToRoom(socket, result.room.code);
+      setSocketSeat(socket, {
+        code: result.room.code,
+        playerId: result.room.viewerId ?? result.reconnectedPlayerId ?? '',
+        sessionId,
+      });
       safeAck(ack, result);
       emitRoomState(result.room.code);
-      if (result.room.phase === 'playing') {
-        void syncRoomPresence(result.room);
-      }
+      reconcileRoom(result.room.code);
     })
   );
 
   socket.on(
     'room:ready',
-    wrapSocketHandler('room:ready', (payload, ack) => {
-      if (!isRecord(payload)) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+    wrapSocketHandler('room:ready', (_payload, ack) => {
+      const seat = getSocketSeat(socket);
+      if (!seat) {
+        safeAck(ack, { ok: false, error: 'You are not in a room.' });
         return;
       }
-      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      if (!code || !sessionId) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
-        return;
-      }
-      const result = roomManager.toggleReady(code, sessionId);
+      const result = roomManager.toggleReady(seat.code, seat.sessionId);
       safeAck(ack, result);
       if (result.ok) {
         emitRoomState(result.room.code);
@@ -734,18 +918,17 @@ io.on('connection', (socket) => {
   socket.on(
     'room:switch-game',
     wrapSocketHandler('room:switch-game', (payload, ack) => {
-      if (!isRecord(payload)) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+      const seat = getSocketSeat(socket);
+      if (!seat) {
+        safeAck(ack, { ok: false, error: 'You are not in a room.' });
         return;
       }
-      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      const gameId = isNonEmptyString(payload.gameId, 60) ? payload.gameId : null;
-      if (!code || !sessionId || !gameId) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+      const gameId = isRecord(payload) && isNonEmptyString(payload.gameId, 60) ? payload.gameId : null;
+      if (!gameId) {
+        safeAck(ack, { ok: false, error: 'Invalid gameId.' });
         return;
       }
-      const result = roomManager.switchGame(code, sessionId, gameId);
+      const result = roomManager.switchGame(seat.code, seat.sessionId, gameId);
       safeAck(ack, result);
       if (result.ok) {
         emitRoomState(result.room.code);
@@ -755,23 +938,17 @@ io.on('connection', (socket) => {
 
   socket.on(
     'room:start',
-    wrapSocketHandler('room:start', (payload, ack) => {
-      if (!isRecord(payload)) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+    wrapSocketHandler('room:start', (_payload, ack) => {
+      const seat = getSocketSeat(socket);
+      if (!seat) {
+        safeAck(ack, { ok: false, error: 'You are not in a room.' });
         return;
       }
-      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      if (!code || !sessionId) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
-        return;
-      }
-      const result = roomManager.startGame(code, sessionId);
+      const result = roomManager.startGame(seat.code, seat.sessionId);
       safeAck(ack, result);
       if (result.ok) {
-        clearHostTransferTimer(result.room.code);
         emitRoomState(result.room.code);
-        void syncRoomPresence(result.room);
+        reconcileRoom(result.room.code);
       }
     })
   );
@@ -779,23 +956,20 @@ io.on('connection', (socket) => {
   socket.on(
     'room:move',
     wrapSocketHandler('room:move', (payload, ack) => {
+      const seat = getSocketSeat(socket);
+      if (!seat) {
+        safeAck(ack, { ok: false, error: 'You are not in a room.' });
+        return;
+      }
       if (!isRecord(payload)) {
         safeAck(ack, { ok: false, error: 'Invalid move payload.' });
         return;
       }
-      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      if (!code || !sessionId) {
-        safeAck(ack, { ok: false, error: 'Invalid move payload.' });
-        return;
-      }
-      const result = roomManager.makeMove(code, sessionId, payload.move);
+      const result = roomManager.makeMove(seat.code, seat.sessionId, payload.move);
       safeAck(ack, result);
       if (result.ok) {
         emitRoomState(result.room.code);
-        if (result.room.phase !== 'playing') {
-          void syncRoomPresence(result.room);
-        }
+        reconcileRoom(result.room.code);
         if (result.justFinished && result.matchSeq !== undefined) {
           void recordMultiplayerMatchResults(
             result.room,
@@ -809,23 +983,18 @@ io.on('connection', (socket) => {
 
   socket.on(
     'room:play-again',
-    wrapSocketHandler('room:play-again', (payload, ack) => {
-      if (!isRecord(payload)) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+    wrapSocketHandler('room:play-again', (_payload, ack) => {
+      const seat = getSocketSeat(socket);
+      if (!seat) {
+        safeAck(ack, { ok: false, error: 'You are not in a room.' });
         return;
       }
-      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      if (!code || !sessionId) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
-        return;
-      }
-      const result = roomManager.playAgain(code, sessionId);
+      const result = roomManager.playAgain(seat.code, seat.sessionId);
       safeAck(ack, result);
       if (result.ok) {
         emitRoomState(result.room.code);
         if (result.started) {
-          void syncRoomPresence(result.room);
+          reconcileRoom(result.room.code);
         }
       }
     })
@@ -833,23 +1002,17 @@ io.on('connection', (socket) => {
 
   socket.on(
     'room:back-to-lobby',
-    wrapSocketHandler('room:back-to-lobby', (payload, ack) => {
-      if (!isRecord(payload)) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+    wrapSocketHandler('room:back-to-lobby', (_payload, ack) => {
+      const seat = getSocketSeat(socket);
+      if (!seat) {
+        safeAck(ack, { ok: false, error: 'You are not in a room.' });
         return;
       }
-      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      if (!code || !sessionId) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
-        return;
-      }
-      const result = roomManager.backToLobby(code, sessionId);
+      const result = roomManager.backToLobby(seat.code, seat.sessionId);
       safeAck(ack, result);
       if (result.ok) {
-        clearRoomDisconnectTimers(result.room.code);
         emitRoomState(result.room.code);
-        void syncRoomPresence(result.room);
+        reconcileRoom(result.room.code);
         if (result.wasPlaying && result.endedByName) {
           socket.to(result.room.code).emit('room:notice', {
             message: `${result.endedByName} ended the match.`,
@@ -861,19 +1024,14 @@ io.on('connection', (socket) => {
 
   socket.on(
     'room:close',
-    wrapSocketHandler('room:close', (payload, ack) => {
-      if (!isRecord(payload)) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+    wrapSocketHandler('room:close', (_payload, ack) => {
+      const seat = getSocketSeat(socket);
+      if (!seat) {
+        safeAck(ack, { ok: false, error: 'You are not in a room.' });
         return;
       }
-      const rawCode = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      if (!rawCode || !sessionId) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
-        return;
-      }
-      const code = rawCode.trim().toUpperCase();
-      const result = roomManager.closeRoom(code, sessionId);
+      const code = seat.code;
+      const result = roomManager.closeRoom(code, seat.sessionId);
       if (!result.ok) {
         safeAck(ack, { ok: false, error: result.error });
         return;
@@ -887,7 +1045,14 @@ io.on('connection', (socket) => {
         code,
         byName: result.hostName,
       });
-      io.in(code).socketsLeave(code);
+      const sockets = io.sockets.adapter.rooms.get(code);
+      if (sockets) {
+        for (const sid of sockets) {
+          const s = io.sockets.sockets.get(sid);
+          if (s) setSocketSeat(s, null);
+        }
+      }
+      setSocketSeat(socket, null);
       for (const uid of result.remainingAuthUserIds) {
         presenceManager.clearUserRoomActivity(uid, code);
         void broadcastPresenceToFriends(uid);
@@ -898,19 +1063,21 @@ io.on('connection', (socket) => {
   socket.on(
     'room:kick',
     wrapSocketHandler('room:kick', (payload, ack) => {
-      if (!isRecord(payload)) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+      const seat = getSocketSeat(socket);
+      if (!seat) {
+        safeAck(ack, { ok: false, error: 'You are not in a room.' });
         return;
       }
-      const rawCode = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      const targetPlayerId = isNonEmptyString(payload.targetPlayerId, 100) ? payload.targetPlayerId : null;
-      if (!rawCode || !sessionId || !targetPlayerId) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+      const targetPlayerId =
+        isRecord(payload) && isNonEmptyString(payload.targetPlayerId, 100)
+          ? payload.targetPlayerId
+          : null;
+      if (!targetPlayerId) {
+        safeAck(ack, { ok: false, error: 'Invalid targetPlayerId.' });
         return;
       }
-      const code = rawCode.trim().toUpperCase();
-      const result = roomManager.kickPlayer(code, sessionId, targetPlayerId);
+      const code = seat.code;
+      const result = roomManager.kickPlayer(code, seat.sessionId, targetPlayerId);
       if (!result.ok) {
         safeAck(ack, { ok: false, error: result.error });
         return;
@@ -924,7 +1091,7 @@ io.on('connection', (socket) => {
           code,
           byName: result.hostName,
         });
-        switchSocketToRoom(kickedSocket, null);
+        setSocketSeat(kickedSocket, null);
         const kickedUid = presenceManager.getUserIdBySocket(kickedSocket.id);
         if (kickedUid) {
           presenceManager.setSocketInGame(kickedSocket.id, false);
@@ -936,75 +1103,26 @@ io.on('connection', (socket) => {
       }
 
       emitRoomState(code);
+      reconcileRoom(code);
     })
   );
 
   socket.on(
     'room:leave',
-    wrapSocketHandler('room:leave', (payload, ack) => {
-      if (!isRecord(payload)) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
-        return;
-      }
-      const rawCode = isNonEmptyString(payload.code, 16) ? payload.code : null;
-      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
-      if (!rawCode || !sessionId) {
-        safeAck(ack, { ok: false, error: 'Invalid payload.' });
-        return;
-      }
-      const code = rawCode.trim().toUpperCase();
-      switchSocketToRoom(socket, null);
-      const outcome = roomManager.leaveRoom(code, sessionId);
+    wrapSocketHandler('room:leave', (_payload, ack) => {
+      departCurrentRoom(socket, { reason: 'left' });
       safeAck(ack, { ok: true });
-
-      if (outcome.roomDeleted) {
-        clearHostTransferTimer(code);
-        clearRoomDisconnectTimers(code);
-      } else if (outcome.matchEndedByLeave) {
-        clearRoomDisconnectTimers(code);
-      }
-
-      if (outcome.directEndedByName !== undefined) {
-        io.to(code).emit('direct:ended', { byDisplayName: outcome.directEndedByName });
-        io.in(code).socketsLeave(code);
-        for (const remUid of outcome.remainingAuthUserIds ?? []) {
-          presenceManager.clearUserRoomActivity(remUid, code);
-          void broadcastPresenceToFriends(remUid);
-        }
-      } else if (!outcome.roomDeleted && outcome.room) {
-        emitRoomState(code);
-        if (outcome.matchEndedByLeave && outcome.leftPlayerName) {
-          io.to(code).emit('room:notice', {
-            message: outcome.hostTransferredToName
-              ? `${outcome.leftPlayerName} left the match. ${outcome.hostTransferredToName} is now host.`
-              : `${outcome.leftPlayerName} left the match.`,
-          });
-        } else if (outcome.hostTransferredToName && outcome.leftPlayerName) {
-          io.to(code).emit('room:notice', {
-            message: `${outcome.leftPlayerName} left. ${outcome.hostTransferredToName} is now host.`,
-          });
-        }
-      }
-
-      const uid = presenceManager.getUserIdBySocket(socket.id);
-      if (uid) {
-        presenceManager.setSocketInGame(socket.id, false);
-        void broadcastPresenceToFriends(uid);
-      }
     })
   );
 
   socket.on('disconnect', () => {
+    clearSocketRateLimits(socket.id);
     socketRoomMap.delete(socket.id);
+    if (socket.data) delete socket.data.seat;
     const affectedRooms = roomManager.handleDisconnect(socket.id);
     for (const info of affectedRooms) {
-      if (info.hostDisconnected) {
-        scheduleHostTransfer(info.code);
-      }
-      if (info.playerDisconnectedInMatch) {
-        schedulePlayerDisconnectTimeout(info.code, info.disconnectedPlayerId);
-      }
       emitRoomState(info.code);
+      reconcileRoom(info.code);
     }
 
     const res = presenceManager.unregisterSocket(socket.id);
@@ -1021,7 +1139,20 @@ io.on('connection', (socket) => {
 
 // Auto-cleanup empty or stale rooms every 60 seconds
 const cleanupTimer = setInterval(() => {
-  roomManager.cleanupStaleRooms();
+  const removed = roomManager.cleanupStaleRooms();
+  for (const r of removed) {
+    clearHostTransferTimer(r.code);
+    clearRoomDisconnectTimers(r.code);
+    io.to(r.code).emit('room:closed', { code: r.code, byName: 'Server (inactive)' });
+    for (const sid of r.socketIds) {
+      const s = io.sockets.sockets.get(sid);
+      if (s) setSocketSeat(s, null);
+    }
+    for (const uid of r.authUserIds) {
+      presenceManager.clearUserRoomActivity(uid, r.code);
+      void broadcastPresenceToFriends(uid);
+    }
+  }
 }, 60_000);
 cleanupTimer.unref();
 
