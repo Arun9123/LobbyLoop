@@ -211,6 +211,9 @@ router.post('/passkey/register-verify', async (req: Request, res: Response) => {
     );
     await user.save();
 
+    const requestedTz = typeof req.body?.timeZone === 'string' ? req.body.timeZone : undefined;
+    await claimDailyStreak(user, requestedTz);
+
     if (referralInput) {
       await applyReferralReward(user, referralInput);
     }
@@ -484,6 +487,9 @@ router.post('/password/register', async (req: Request, res: Response) => {
       `signup:${String(user._id)}`
     );
     await user.save();
+
+    const requestedTz = typeof req.body?.timeZone === 'string' ? req.body.timeZone : undefined;
+    await claimDailyStreak(user, requestedTz);
 
     if (referralInput) {
       await applyReferralReward(user, referralInput);
