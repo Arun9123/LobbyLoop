@@ -9,16 +9,18 @@ import {
   type OthelloMove,
   type OthelloState,
 } from './rules';
+import { othelloTutorial } from './Tutorial';
 
 export const othelloGame: GameModule<OthelloState, OthelloMove> = {
   id: 'othello',
   name: 'Othello',
-  tagline: 'Flank opponent discs on a 6×6 board to flip them.',
+  tagline: 'Flank opponent discs on an 8×8 board to flip them.',
   minPlayers: 2,
   maxPlayers: 2,
   supportsSinglePlayer: true,
   supportsPassAndPlay: true,
   supportsRoom: true,
+  tutorial: othelloTutorial,
   createInitialState,
   applyMove,
   evaluateOutcome,

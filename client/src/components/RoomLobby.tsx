@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Check, Copy, LogOut, Play, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import { Check, Copy, HelpCircle, LogOut, Play, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { GAME_MODULES, getGameModule } from '../games/registry';
 import type { RoomState } from '../types/room';
+import { HowToPlayModal } from './shared/HowToPlayModal';
 
 interface RoomLobbyProps {
   room: RoomState;
@@ -20,7 +21,9 @@ export function RoomLobby({
 }: RoomLobbyProps) {
   const [copied, setCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const game = getGameModule(room.gameId);
+  const hasTutorial = Boolean(game?.tutorial && game.tutorial.length > 0);
   const isHost = room.hostId === currentPlayerId;
   const canStart = game ? room.players.length >= game.minPlayers : false;
 
@@ -93,9 +96,21 @@ export function RoomLobby({
 
       {/* Game selector (host can switch in lobby) */}
       <div>
-        <label className="block text-xs font-semibold text-slate-500 mb-2">
-          Game {isHost ? '(Host can switch)' : ''}
-        </label>
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <label className="block text-xs font-semibold text-slate-500">
+            Game {isHost ? '(Host can switch)' : ''}
+          </label>
+          {hasTutorial && game && (
+            <button
+              type="button"
+              onClick={() => setTutorialOpen(true)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 transition-colors"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              How to Play {game.name}
+            </button>
+          )}
+        </div>
         <div className="grid grid-cols-2 gap-2">
           {GAME_MODULES.filter((g) => g.supportsRoom).map((g) => {
             const active = g.id === room.gameId;
@@ -198,6 +213,15 @@ export function RoomLobby({
           </div>
         )}
       </div>
+
+      {hasTutorial && game && (
+        <HowToPlayModal
+          open={tutorialOpen}
+          gameName={game.name}
+          slides={game.tutorial!}
+          onClose={() => setTutorialOpen(false)}
+        />
+      )}
     </div>
   );
 }

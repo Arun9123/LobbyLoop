@@ -1,4 +1,4 @@
-import { ArrowLeft, Handshake, RotateCcw, Trophy } from 'lucide-react';
+import { ArrowLeft, Handshake, HelpCircle, RotateCcw, Trophy } from 'lucide-react';
 import type { GameOutcome } from '../types/game';
 import type { Player } from '../types/player';
 
@@ -14,6 +14,7 @@ interface ScoreboardProps {
   hidePlayerCards?: boolean;
   onPlayAgain: () => void;
   onBackToLobby: () => void;
+  onOpenTutorial?: () => void;
 }
 
 export function Scoreboard({
@@ -28,6 +29,7 @@ export function Scoreboard({
   hidePlayerCards = false,
   onPlayAgain,
   onBackToLobby,
+  onOpenTutorial,
 }: ScoreboardProps) {
   const winner =
     outcome.status === 'won'
@@ -45,10 +47,23 @@ export function Scoreboard({
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to Lobby
         </button>
-        <span className="text-xs font-semibold text-slate-500">
-          Round {roundNumber}
-          {subtitle ? ` · ${subtitle}` : ''}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-500">
+            Round {roundNumber}
+            {subtitle ? ` · ${subtitle}` : ''}
+          </span>
+          {onOpenTutorial && (
+            <button
+              type="button"
+              onClick={onOpenTutorial}
+              aria-label="How to Play"
+              title="How to Play"
+              className="p-1 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Player Score Cards (hidden in solo 1-player games or when hidePlayerCards is true) */}

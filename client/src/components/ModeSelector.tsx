@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { Bot, Loader2, Pencil, Smartphone, Users } from 'lucide-react';
+import { Bot, HelpCircle, Loader2, Pencil, Smartphone, Users } from 'lucide-react';
 import type { GameModule } from '../types/game';
 import type { Difficulty } from '../types/room';
+import { HowToPlayModal } from './shared/HowToPlayModal';
 
 interface ModeSelectorProps {
   game: GameModule;
@@ -29,18 +30,39 @@ export function ModeSelector({
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [p2Name, setP2Name] = useState('Player 2');
   const [roomCode, setRoomCode] = useState('');
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const p2InputRef = useRef<HTMLInputElement>(null);
+  const hasTutorial = Boolean(game.tutorial && game.tutorial.length > 0);
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div>
           <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">
             Selected Game
           </span>
           <h2 className="text-lg font-bold text-slate-900">{game.name}</h2>
         </div>
+        {hasTutorial && (
+          <button
+            type="button"
+            onClick={() => setTutorialOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors shrink-0"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            How to Play
+          </button>
+        )}
       </div>
+
+      {hasTutorial && (
+        <HowToPlayModal
+          open={tutorialOpen}
+          gameName={game.name}
+          slides={game.tutorial!}
+          onClose={() => setTutorialOpen(false)}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-3">
         {game.supportsSinglePlayer && (

@@ -1,0 +1,176 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronLeft, ChevronRight, HelpCircle, X } from 'lucide-react';
+import type { TutorialSlide } from '../../types/game';
+
+interface HowToPlayModalProps {
+  open: boolean;
+  gameName: string;
+  slides: TutorialSlide[];
+  onClose: () => void;
+}
+
+/**
+ * Reusable paged tutorial modal with keyboard arrows, mobile swipe, and SVG stage.
+ */
+export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayModalProps) {
+  const [step, setStep] = useState(0);
+  const touchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setStep(0);
+    }
+  }, [open, gameName]);
+
+  useEffect(() => {
+    if (!open || slides.length === 0) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === 'ArrowRight') {
+        setStep((prev) => Math.min(slides.length - 1, prev + 1));
+      } else if (e.key === 'ArrowLeft') {
+        setStep((prev) => Math.max(0, prev - 1));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, slides.length, onClose]);
+
+  if (!open || slides.length === 0) return null;
+
+  const safeStep = Math.min(step, slides.length - 1);
+  const current = slides[safeStep];
+  const Illustration = current.Illustration;
+  const isFirst = safeStep === 0;
+  const isLast = safeStep === slides.length - 1;
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    touchStartX.current = null;
+
+    if (delta < -40 && !isLast) {
+      setStep((s) => Math.min(slides.length - 1, s + 1));
+    } else if (delta > 40 && !isFirst) {
+      setStep((s) => Math.max(0, s - 1));
+    }
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`How to Play ${gameName}`}
+    >
+      <div
+        className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl p-5 space-y-4 animate-pop-in"
+        onClick={(e) => e.stopPropagation()}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <HelpCircle className="w-4 h-4" />
+            </div>
+            <div>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 block leading-none mb-0.5">
+                How to Play
+              </span>
+              <h3 className="text-base font-bold text-slate-900 leading-tight">{gameName}</h3>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close tutorial"
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {Illustration && (
+          <div className="relative h-44 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center p-3 overflow-hidden select-none">
+            <Illustration className="w-full h-full max-w-[240px] max-h-[152px]" />
+            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-semibold text-slate-500 tabular-nums">
+              {safeStep + 1} / {slides.length}
+            </span>
+          </div>
+        )}
+
+        <div className="space-y-1">
+          <h4 className="text-sm font-bold text-slate-900">{current.title}</h4>
+          <p className="text-xs leading-relaxed text-slate-600 min-h-[60px]">
+            {current.description}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            disabled={isFirst}
+            aria-label="Previous step"
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-slate-700 inline-flex items-center gap-1 transition-colors"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            Back
+          </button>
+
+          <div className="flex items-center gap-1.5" role="tablist" aria-label="Tutorial steps">
+            {slides.map((slide, idx) => (
+              <button
+                key={slide.title}
+                type="button"
+                role="tab"
+                aria-selected={idx === safeStep}
+                aria-label={`Step ${idx + 1}: ${slide.title}`}
+                onClick={() => setStep(idx)}
+                className={[
+                  'h-1.5 rounded-full transition-all',
+                  idx === safeStep
+                    ? 'w-5 bg-indigo-600'
+                    : 'w-1.5 bg-slate-200 hover:bg-slate-300',
+                ].join(' ')}
+              />
+            ))}
+          </div>
+
+          {isLast ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+            >
+              Got it!
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.min(slides.length - 1, s + 1))}
+              aria-label="Next step"
+              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+            >
+              Next
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

@@ -25,6 +25,12 @@ export interface GameBoardProps<TState, TMove> {
   disabled?: boolean;
 }
 
+export interface TutorialSlide {
+  title: string;
+  description: string;
+  Illustration?: ComponentType<{ className?: string }>;
+}
+
 export interface GameUIConfig {
   singlePlayerSubtitle?: string;
   showBotDifficulty?: boolean;
@@ -41,6 +47,7 @@ export interface GameModule<TState = any, TMove = any> {
   supportsPassAndPlay: boolean;
   supportsRoom: boolean;
   uiConfig?: GameUIConfig;
+  tutorial?: TutorialSlide[];
   createInitialState: (players: Player[]) => TState;
   applyMove: (state: TState, playerId: string, move: TMove) => MoveResult<TState>;
   evaluateOutcome: (state: TState) => GameOutcome;

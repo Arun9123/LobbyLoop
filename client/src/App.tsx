@@ -8,6 +8,7 @@ import { ProfilePage, type AuthUserProfile } from './components/ProfilePage';
 import { RoomLobby } from './components/RoomLobby';
 import { Scoreboard } from './components/Scoreboard';
 import { SettingsPage, type AccentColor } from './components/SettingsPage';
+import { HowToPlayModal } from './components/shared/HowToPlayModal';
 import { GAME_MODULES, getGameModule } from './games/registry';
 import { useSocketRoom } from './hooks/useSocketRoom';
 import type { GameOutcome } from './types/game';
@@ -167,6 +168,7 @@ export function App() {
   }, [accentColor]);
   const [localSession, setLocalSession] = useState<LocalSession | null>(null);
   const [homeRoomCode, setHomeRoomCode] = useState('');
+  const [inGameTutorialOpen, setInGameTutorialOpen] = useState(false);
 
   const {
     status: connectionStatus,
@@ -789,7 +791,20 @@ export function App() {
                     hidePlayerCards={Boolean(roomGame.uiConfig?.hideScoreboardCards)}
                     onPlayAgain={() => void roomPlayAgain()}
                     onBackToLobby={() => void roomBackToLobby()}
+                    onOpenTutorial={
+                      roomGame.tutorial?.length
+                        ? () => setInGameTutorialOpen(true)
+                        : undefined
+                    }
                   />
+                  {roomGame.tutorial && roomGame.tutorial.length > 0 && (
+                    <HowToPlayModal
+                      open={inGameTutorialOpen}
+                      gameName={roomGame.name}
+                      slides={roomGame.tutorial}
+                      onClose={() => setInGameTutorialOpen(false)}
+                    />
+                  )}
                   <Board
                     state={room.gameState}
                     currentPlayerId={
@@ -847,7 +862,18 @@ export function App() {
                       window.history.pushState({}, '', `/game/${selectedGameId}`);
                     }
                   }}
+                  onOpenTutorial={
+                    game.tutorial?.length ? () => setInGameTutorialOpen(true) : undefined
+                  }
                 />
+                {game.tutorial && game.tutorial.length > 0 && (
+                  <HowToPlayModal
+                    open={inGameTutorialOpen}
+                    gameName={game.name}
+                    slides={game.tutorial}
+                    onClose={() => setInGameTutorialOpen(false)}
+                  />
+                )}
                 <Board
                   state={localSession.gameState}
                   currentPlayerId={
