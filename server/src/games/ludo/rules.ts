@@ -9,7 +9,7 @@ export const ludoServerGame: ServerGameModule<any, any> = {
   id: 'ludo',
   name: 'Ludo',
   minPlayers: 2,
-  maxPlayers: 2,
+  maxPlayers: 4,
   createInitialState: (players) => createInitialState(players),
   applyMove: (state, playerId, move) => applyMove(state, playerId, move),
   evaluateOutcome,

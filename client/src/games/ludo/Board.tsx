@@ -29,7 +29,16 @@ const TRACK_COORDS: ReadonlyArray<[number, number]> = [
 
 const HOME_STRETCH_COORDS: Record<LudoColor, ReadonlyArray<[number, number]>> = {
   blue: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+  green: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
   red: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+  amber: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
+};
+
+const PAWN_DOT_COLORS: Record<LudoColor, string> = {
+  blue: '#4F46E5',
+  green: '#10B981',
+  red: '#F43F5E',
+  amber: '#F59E0B',
 };
 
 function PawnToken({
@@ -45,7 +54,7 @@ function PawnToken({
   compact: boolean;
   onClick: () => void;
 }) {
-  const dotColor = color === 'blue' ? '#4F46E5' : '#F43F5E';
+  const dotColor = PAWN_DOT_COLORS[color];
 
   return (
     <button
@@ -120,7 +129,7 @@ export function LudoBoard({
 
   // Map track & home-stretch cells -> tokens
   const cellTokens = new Map<string, Array<{ pid: string; color: LudoColor; idx: number }>>();
-  const finishedTokens: Record<LudoColor, number> = { blue: 0, red: 0 };
+  const finishedTokens: Record<LudoColor, number> = { blue: 0, green: 0, red: 0, amber: 0 };
 
   for (const pid of state.players) {
     const color = state.colors[pid];
@@ -146,14 +155,8 @@ export function LudoBoard({
     });
   }
 
-  const renderYard = (
-    color: LudoColor | 'green' | 'amber',
-    gridArea: string
-  ) => {
-    const pid =
-      color === 'green' || color === 'amber'
-        ? undefined
-        : state.players.find((id) => state.colors[id] === color);
+  const renderYard = (color: LudoColor, gridArea: string) => {
+    const pid = state.players.find((id) => state.colors[id] === color);
     const yardBg =
       color === 'blue'
         ? 'bg-indigo-600'
@@ -193,7 +196,7 @@ export function LudoBoard({
                     : 'bg-amber-100 border-amber-400',
                 ].join(' ')}
               >
-                {inBase && (color === 'blue' || color === 'red') && (
+                {inBase && (
                   <div className="w-7 h-7 sm:w-8 sm:h-8 -mt-2.5 flex items-center justify-center">
                     <PawnToken
                       color={color}
@@ -242,6 +245,26 @@ export function LudoBoard({
               {/* Right Red triangle */}
               <polygon points="100,0 50,50 100,100" fill="#F43F5E" stroke="#9F1239" strokeWidth="1" />
             </svg>
+
+            {/* Finished Green tokens inside Top triangle */}
+            <div className="absolute top-1 left-1/2 -translate-x-1/2 flex gap-0.5">
+              {Array.from({ length: finishedTokens.green }).map((_, i) => (
+                <span
+                  key={`fg-${i}`}
+                  className="w-2.5 h-2.5 rounded-full bg-emerald-600 border border-white shadow-xs"
+                />
+              ))}
+            </div>
+
+            {/* Finished Amber tokens inside Bottom triangle */}
+            <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-0.5">
+              {Array.from({ length: finishedTokens.amber }).map((_, i) => (
+                <span
+                  key={`fa-${i}`}
+                  className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white shadow-xs"
+                />
+              ))}
+            </div>
 
             {/* Finished Blue tokens inside Left triangle */}
             <div className="absolute left-1 top-1/2 -translate-y-1/2 flex flex-col gap-0.5">

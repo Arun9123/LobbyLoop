@@ -15,6 +15,7 @@ import { SettingsPage, type AccentColor } from './components/SettingsPage';
 import { WalletModal } from './components/WalletModal';
 import { CodeInput } from './components/shared/CodeInput';
 import { ConfirmDialog } from './components/shared/ConfirmDialog';
+import { GamePickerModal } from './components/shared/GamePickerModal';
 import { HowToPlayModal } from './components/shared/HowToPlayModal';
 import { RubyIcon } from './components/shared/RubyIcon';
 import { StartCountdown } from './components/shared/StartCountdown';
@@ -330,6 +331,7 @@ export function App() {
   }, [accentColor]);
   const [localSession, setLocalSession] = useState<LocalSession | null>(null);
   const [homeRoomCode, setHomeRoomCode] = useState('');
+  const [createRoomPickerOpen, setCreateRoomPickerOpen] = useState(false);
   const [inGameTutorialOpen, setInGameTutorialOpen] = useState(false);
 
   const {
@@ -1622,7 +1624,7 @@ export function App() {
                 <button
                   type="button"
                   disabled={isConnecting}
-                  onClick={() => void createRoom(GAME_MODULES[0].id)}
+                  onClick={() => setCreateRoomPickerOpen(true)}
                   className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
                 >
                   {isConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -1823,6 +1825,16 @@ export function App() {
           </span>
         )}
       </Toast>
+      <GamePickerModal
+        open={createRoomPickerOpen}
+        title="Create a Room"
+        subtitle="Pick a game to start your room lobby."
+        onSelect={(gameId) => {
+          setCreateRoomPickerOpen(false);
+          void createRoom(gameId);
+        }}
+        onClose={() => setCreateRoomPickerOpen(false)}
+      />
     </div>
   );
 }

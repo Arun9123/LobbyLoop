@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -7,18 +6,17 @@ import {
   LogOut,
   MoreVertical,
   Play,
-  Search,
-  ShieldCheck,
   Shuffle,
   UserX,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
-import { GAME_MODULES, getGameModule } from '../games/registry';
+import { getGameModule } from '../games/registry';
 import type { RoomState } from '../types/room';
 import { getAvatar } from '../utils/avatars';
 import { ConfirmDialog } from './shared/ConfirmDialog';
+import { GamePickerModal } from './shared/GamePickerModal';
 import { HowToPlayModal } from './shared/HowToPlayModal';
 
 interface RoomLobbyProps {
@@ -44,7 +42,6 @@ export function RoomLobby({
   const [codeCopied, setCodeCopied] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [search, setSearch] = useState('');
   const [pendingSwitchGameId, setPendingSwitchGameId] = useState<string | null>(null);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [openMenuPlayerId, setOpenMenuPlayerId] = useState<string | null>(null);
@@ -107,15 +104,6 @@ export function RoomLobby({
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [room.hostDisconnectDeadline]);
-
-  const roomGames = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return GAME_MODULES.filter((g) => {
-      if (!g.supportsRoom) return false;
-      if (!q) return true;
-      return g.name.toLowerCase().includes(q) || g.tagline.toLowerCase().includes(q);
-    });
-  }, [search]);
 
   const copyRoomCode = async () => {
     try {
@@ -269,10 +257,7 @@ export function RoomLobby({
             {isHost && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearch('');
-                  setPickerOpen(true);
-                }}
+                onClick={() => setPickerOpen(true)}
                 className="flex-1 py-2 px-3 rounded-xl bg-white hover:bg-accent-100 border border-accent-200 text-accent-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Shuffle className="w-3.5 h-3.5" />
@@ -296,15 +281,20 @@ export function RoomLobby({
           )}
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-3 pt-1">
           {room.players.map((p) => {
             const av = getAvatar(p.avatarId);
             const pIsHost = p.id === room.hostId;
             return (
               <div
                 key={p.id}
-                className="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 gap-2"
+                className="relative flex items-center justify-between px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 gap-2"
               >
+                {pIsHost && (
+                  <span className="pointer-events-none absolute -top-2.5 left-3 px-2 py-0.5 rounded-full bg-accent-600 text-white text-[9px] font-bold uppercase tracking-wider leading-none shadow-xs ring-2 ring-white">
+                    Host
+                  </span>
+                )}
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="relative shrink-0">
                     <div
@@ -333,12 +323,6 @@ export function RoomLobby({
                         {p.name}
                         {p.id === currentPlayerId ? ' (You)' : ''}
                       </span>
-                      {pIsHost && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-50 text-accent-700 shrink-0">
-                          <ShieldCheck className="w-3 h-3" />
-                          Host
-                        </span>
-                      )}
                     </div>
                     {!p.connected && (
                       <div className="text-[10px] font-semibold text-rose-500">Reconnecting…</div>
@@ -455,80 +439,15 @@ export function RoomLobby({
         )}
       </div>
 
-      {/* Change Game Modal */}
-      {pickerOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => setPickerOpen(false)}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in flex flex-col max-h-[82dvh]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">Change Room Game</h2>
-                  <p className="text-[11px] text-slate-500">
-                    Switching games un-readies everyone in the lobby.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPickerOpen(false)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                  aria-label="Close"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="px-4 pt-3 pb-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search games…"
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
-                  />
-                </div>
-              </div>
-              <div className="p-4 pt-2 grid grid-cols-2 gap-2 overflow-y-auto">
-                {roomGames.map((g) => {
-                  const active = g.id === room.gameId;
-                  const tooManyPlayers = room.players.length > g.maxPlayers;
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      disabled={tooManyPlayers}
-                      onClick={() => handleRequestSwitchGame(g.id)}
-                      className={[
-                        'px-3 py-2.5 rounded-2xl border text-left transition-all',
-                        active
-                          ? 'border-accent-500 bg-accent-50 text-accent-950'
-                          : tooManyPlayers
-                          ? 'border-slate-200 bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-accent-50 hover:border-accent-200',
-                      ].join(' ')}
-                    >
-                      <div className="text-xs font-bold truncate">{g.name}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {tooManyPlayers
-                          ? `Max ${g.maxPlayers}P`
-                          : g.minPlayers === g.maxPlayers
-                          ? `${g.minPlayers} Players`
-                          : `${g.minPlayers}–${g.maxPlayers} Players`}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <GamePickerModal
+        open={pickerOpen}
+        title="Change Room Game"
+        subtitle="Switching games un-readies everyone in the lobby."
+        selectedGameId={room.gameId}
+        playerCount={room.players.length}
+        onSelect={handleRequestSwitchGame}
+        onClose={() => setPickerOpen(false)}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingSwitchGameId)}

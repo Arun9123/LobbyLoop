@@ -14,9 +14,9 @@ import { ludoTutorial } from './Tutorial';
 export const ludoGame: GameModule<LudoState, LudoMove> = {
   id: 'ludo',
   name: 'Ludo',
-  tagline: 'Classic 2-player dice race to bring all 4 tokens home.',
+  tagline: 'Classic dice race to bring all 4 tokens home.',
   minPlayers: 2,
-  maxPlayers: 2,
+  maxPlayers: 4,
   supportsSinglePlayer: true,
   supportsPassAndPlay: true,
   supportsRoom: true,

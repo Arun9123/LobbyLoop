@@ -1,12 +1,15 @@
 import type { GameOutcome, MoveResult } from '../../types.ts';
 import type { Player } from '../../types.ts';
 
-export type LudoColor = 'blue' | 'red';
-const COLORS: LudoColor[] = ['blue', 'red'];
+export type LudoColor = 'blue' | 'green' | 'red' | 'amber';
+const TWO_PLAYER_COLORS: LudoColor[] = ['blue', 'red'];
+const MULTI_PLAYER_COLORS: LudoColor[] = ['blue', 'green', 'red', 'amber'];
 
 const START_OFFSET: Record<LudoColor, number> = {
   blue: 0,
+  green: 13,
   red: 26,
+  amber: 39,
 };
 
 export const SAFE_GLOBAL_TILES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
@@ -50,9 +53,10 @@ export function getMovableTokens(
 export function createInitialState(players: Player[]): LudoState {
   const colors: Record<string, LudoColor> = {};
   const tokens: Record<string, [number, number, number, number]> = {};
+  const palette = players.length <= 2 ? TWO_PLAYER_COLORS : MULTI_PLAYER_COLORS;
 
   players.forEach((p, idx) => {
-    colors[p.id] = COLORS[idx % COLORS.length];
+    colors[p.id] = palette[idx % palette.length];
     tokens[p.id] = [-1, -1, -1, -1];
   });
 
