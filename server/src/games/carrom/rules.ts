@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/dist/games/carrom/rules.js';
 
 export const carromServerGame: ServerGameModule<any, any> = {
-  id: 'queen',
+  id: 'carrom',
   name: 'Carrom',
   minPlayers: 2,
   maxPlayers: 2,
