@@ -61,8 +61,8 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DISCONNECTED_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const IDLE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const MAX_ROOMS = 500;
-export const HOST_DISCONNECT_TRANSFER_MS = 20_000; // 20 seconds
-export const PLAYER_DISCONNECT_TIMEOUT_MS = 90_000; // 90 seconds
+export const HOST_DISCONNECT_TRANSFER_MS = 30_000; // 30 seconds
+export const PLAYER_DISCONNECT_TIMEOUT_MS = 60_000; // 60 seconds
 
 export interface RoomSnapshot {
   code: string;
