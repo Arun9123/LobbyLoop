@@ -2,6 +2,12 @@ import { useState } from 'react';
 import { ESCAPE_ROOMS } from '../rooms';
 import type { RoomId } from '../types';
 
+const DIFFICULTY_STYLES: Record<'Easy' | 'Medium' | 'Hard', string> = {
+  Easy: 'bg-emerald-100 text-emerald-700',
+  Medium: 'bg-amber-100 text-amber-700',
+  Hard: 'bg-rose-100 text-rose-700',
+};
+
 interface RoomSelectorProps {
   playerCount?: number;
   isHost?: boolean;
@@ -79,11 +85,7 @@ export function RoomSelector({
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                  style={{
-                    backgroundColor: `${room.themeColor}18`,
-                    color: room.themeColor,
-                  }}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${DIFFICULTY_STYLES[room.difficulty]}`}
                 >
                   {room.difficulty}
                 </span>

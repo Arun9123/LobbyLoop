@@ -1,3 +1,5 @@
+import { Trophy, Unlock } from 'lucide-react';
+
 interface RaceStanding {
   id: string;
   name: string;
@@ -36,8 +38,8 @@ export function VictorySummary({
 }: VictorySummaryProps) {
   return (
     <div className="mx-auto w-full max-w-md rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-lg">
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-2xl">
-        {mode === 'race' ? '🏆' : '🔓'}
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+        {mode === 'race' ? <Trophy className="h-7 w-7 text-amber-500" /> : <Unlock className="h-7 w-7" />}
       </div>
       <h2 className="mt-3 text-2xl font-extrabold text-slate-900">
         {mode === 'race' && winnerName ? `${winnerName} Escaped First!` : 'Room Escaped!'}
@@ -71,8 +73,8 @@ export function VictorySummary({
                   : 'border-slate-200 bg-slate-50 text-slate-700'
               }`}
             >
-              <span>
-                {p.isWinner ? '🏆 ' : ''}
+              <span className="inline-flex items-center gap-1.5">
+                {p.isWinner && <Trophy className="h-3.5 w-3.5 text-amber-500" />}
                 {p.name}
               </span>
               <span className="font-mono">

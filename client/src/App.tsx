@@ -426,7 +426,12 @@ export function App() {
   // Apply move in local mode
   const handleLocalMove = (move: unknown) => {
     setLocalSession((prev) => {
-      if (!prev || prev.outcome.status !== 'ongoing') return prev;
+      if (!prev) return prev;
+      const moveType = (move as { type?: string } | null)?.type;
+      const isEscapePostGameReset =
+        prev.gameId === 'escape-room' &&
+        (moveType === 'back_to_selector' || moveType === 'play_again');
+      if (prev.outcome.status !== 'ongoing' && !isEscapePostGameReset) return prev;
       const game = getGameModule(prev.gameId);
       if (!game) return prev;
 

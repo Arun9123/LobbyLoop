@@ -292,7 +292,13 @@ export class RoomManager {
       return { ok: false, error: 'Room not found.' };
     }
 
-    if (room.phase !== 'playing' || !room.gameState) {
+    const moveType = (move as { type?: string } | null)?.type;
+    const isEscapePostGameReset =
+      room.gameId === 'escape-room' &&
+      room.phase === 'finished' &&
+      (moveType === 'back_to_selector' || moveType === 'play_again');
+
+    if ((room.phase !== 'playing' && !isEscapePostGameReset) || !room.gameState) {
       return { ok: false, error: 'Game is not currently active.' };
     }
 
@@ -323,6 +329,11 @@ export class RoomManager {
       }
     } else if (outcome.status === 'draw') {
       room.phase = 'finished';
+    } else if (isEscapePostGameReset) {
+      room.phase = 'playing';
+      if (moveType === 'play_again') {
+        room.roundNumber += 1;
+      }
     }
 
     this.touch(room);
