@@ -36,6 +36,7 @@ import { SERVER_URL } from './utils/serverUrl';
 const AUTH_TOKEN_KEY = 'lobbyloop_auth_token';
 const ROOM_COUNTDOWN_GAMES = new Set(['2048', 'color-sort', 'whack-a-mole', 'maze', 'word-cross']);
 const SOLO_COUNTDOWN_GAMES = new Set(['whack-a-mole']);
+const ANIMATED_SETTLE_GAMES = new Set(['carrom', 'snakes-and-ladders', 'cannon-duels']);
 
 // Realistic per-game bot pacing [minMs, maxMs] so simple placements feel snappy
 // while aiming/physics/memory turns give players time to follow the action.
@@ -85,13 +86,9 @@ function getBotThinkMs(gameId: string, gameState: any): number {
     }
   }
   if (gameId === 'snakes-and-ladders') {
-    const lm = gameState?.lastMove;
-    if (lm && lm.playerId === 'bot' && lm.event !== 'overshoot') {
-      const steps = Math.max(0, (lm.landed ?? 0) - (lm.from ?? 0));
-      const slideMs = lm.event === 'ladder' || lm.event === 'snake' ? 300 + 950 : 0;
-      // Wait for die settle (480ms) + square-by-square hops + slide + natural pause
-      return 480 + steps * 210 + slideMs + randBetween(680, 880);
-    }
+    // Full roll/hop/slide animation is already gated by isWaitingForSettle in App.tsx,
+    // so only a clean natural beat is needed after the previous turn finishes.
+    return randBetween(780, 980);
   }
   if (gameId === 'backgammon') {
     if (gameState?.phase === 'move') {
@@ -310,7 +307,13 @@ export function App() {
   const skipNextPopStateGuardRef = useRef(false);
   const [countdownKey, setCountdownKey] = useState<string | null>(null);
   const [countdownGameName, setCountdownGameName] = useState<string | undefined>(undefined);
-  const [boardVisualBusy, setBoardVisualBusy] = useState(false);
+  const [settledAnimKey, setSettledAnimKey] = useState<string | null>(null);
+  const animObjIdMapRef = useRef(new WeakMap<object, number>());
+  const nextAnimObjIdRef = useRef(1);
+  const lastSessionAnimRef = useRef<{ sessionKey: string; initialAnimKey: string | null }>({
+    sessionKey: '',
+    initialAnimKey: null,
+  });
   const lastRoomRoundKeyRef = useRef<string>('');
   const lastWinSoundKeyRef = useRef<string>('');
   const [showGuestPrompt, setShowGuestPrompt] = useState(false);
@@ -833,9 +836,8 @@ export function App() {
         nextPlayers = prev.players.map((p) =>
           p.id === nextOutcome.winnerId ? { ...p, score: p.score + 1 } : p
         );
-        // Defer win chime for animated boards (Carrom, Snakes & Ladders) until visual finishes
-        const defersWin = prev.gameId === 'carrom' || prev.gameId === 'snakes-and-ladders';
-        if (soundEnabled && !defersWin) playWinSound();
+        // Defer win chime for animated boards until their final visual frame settles
+        if (soundEnabled && !ANIMATED_SETTLE_GAMES.has(prev.gameId)) playWinSound();
       } else if (soundEnabled) {
         playTapSound(activeId === prev.players[0].id ? 480 : 380);
       }
@@ -849,31 +851,103 @@ export function App() {
     });
   };
 
-  // Play deferred win sound once animated local boards finish settling
+  // Determine synchronous visual animation settle state across room & local sessions.
+  // Because this runs during render (not inside a useEffect), there is zero 1-frame flash
+  // of early Winner banners, "Ready for round 2" dialogs, progress bars, or turn colors.
+  const activeSessionKey = room
+    ? `room:${room.code}:${room.gameId}:${room.roundNumber}`
+    : localSession
+    ? `local:${localSession.gameId}:${localSession.roundNumber}`
+    : '';
+  const activeGameId = room?.gameId ?? localSession?.gameId ?? '';
+  const activeRawState = room ? room.gameState : localSession?.gameState;
+  const activeRawOutcome: GameOutcome = room
+    ? room.outcome ?? { status: 'ongoing' }
+    : localSession?.outcome ?? { status: 'ongoing' };
+
+  let currentAnimKey: string | null = null;
+  if (activeRawState && ANIMATED_SETTLE_GAMES.has(activeGameId)) {
+    if (activeGameId === 'carrom' || activeGameId === 'cannon-duels') {
+      currentAnimKey =
+        activeRawState.shotSeq > 0 && activeRawState.lastShot
+          ? `${activeGameId}:${activeSessionKey}:${activeRawState.shotSeq}`
+          : null;
+    } else if (
+      activeGameId === 'snakes-and-ladders' &&
+      activeRawState.lastMove &&
+      typeof activeRawState.lastMove === 'object'
+    ) {
+      let id = animObjIdMapRef.current.get(activeRawState.lastMove);
+      if (!id) {
+        id = nextAnimObjIdRef.current++;
+        animObjIdMapRef.current.set(activeRawState.lastMove, id);
+      }
+      currentAnimKey = `snl:${activeSessionKey}:${id}`;
+    }
+  }
+
+  if (lastSessionAnimRef.current.sessionKey !== activeSessionKey) {
+    lastSessionAnimRef.current = {
+      sessionKey: activeSessionKey,
+      initialAnimKey: currentAnimKey,
+    };
+  }
+
+  const isWaitingForSettle =
+    currentAnimKey !== null &&
+    currentAnimKey !== lastSessionAnimRef.current.initialAnimKey &&
+    settledAnimKey !== currentAnimKey;
+
+  // Hold Snakes & Ladders progress bar, active player ring, and turn background color
+  // until the token finishes hopping & sliding to its final square.
+  const displayActiveState =
+    activeGameId === 'snakes-and-ladders' && isWaitingForSettle && activeRawState?.lastMove
+      ? {
+          ...activeRawState,
+          positions: {
+            ...activeRawState.positions,
+            [activeRawState.lastMove.playerId]: activeRawState.lastMove.from,
+          },
+          currentPlayerId: activeRawState.lastMove.playerId,
+        }
+      : activeRawState;
+
+  const displayActiveOutcome: GameOutcome =
+    activeRawOutcome.status !== 'ongoing' && isWaitingForSettle
+      ? { status: 'ongoing' }
+      : activeRawOutcome;
+
+  const handleVisualSettled = () => {
+    if (currentAnimKey) {
+      setSettledAnimKey(currentAnimKey);
+    }
+  };
+
+  // Play deferred win sound exactly when animated boards finish settling
   useEffect(() => {
     if (!localSession || localSession.outcome.status !== 'won') return;
-    if (localSession.gameId !== 'carrom' && localSession.gameId !== 'snakes-and-ladders') return;
-    if (boardVisualBusy) return;
+    if (!ANIMATED_SETTLE_GAMES.has(localSession.gameId)) return;
+    if (isWaitingForSettle) return;
     const key = `local-${localSession.gameId}-${localSession.roundNumber}-${localSession.outcome.winnerId}`;
     if (lastWinSoundKeyRef.current === key) return;
     lastWinSoundKeyRef.current = key;
     if (soundEnabled) playWinSound();
-  }, [localSession, boardVisualBusy, soundEnabled]);
+  }, [localSession, isWaitingForSettle, soundEnabled]);
 
-  // Reset boardVisualBusy when leaving a game or switching rooms/rounds
-  useEffect(() => {
-    setBoardVisualBusy(false);
-  }, [room?.code, room?.roundNumber, localSession?.gameId, localSession?.roundNumber]);
+  // Bot turn scheduler: wait until any active board animation settles before starting the bot's turn
   useEffect(() => {
     if (!localSession || localSession.mode !== 'single') return;
     if (localSession.outcome.status !== 'ongoing') return;
     if (localSession.gameState.currentPlayerId !== 'bot') return;
+    if (isWaitingForSettle) return;
 
     const game = getGameModule(localSession.gameId);
     if (!game?.getBotMove) return;
 
     const prevAnimMs =
-      typeof localSession.gameState?.lastShot?.animDurationMs === 'number'
+      ANIMATED_SETTLE_GAMES.has(localSession.gameId)
+        ? 0
+        : typeof localSession.gameState?.lastShot?.animDurationMs === 'number'
         ? localSession.gameState.lastShot.animDurationMs
         : 0;
     const thinkMs = getBotThinkMs(localSession.gameId, localSession.gameState);
@@ -889,7 +963,7 @@ export function App() {
 
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localSession]);
+  }, [localSession, isWaitingForSettle]);
 
   // Show dismissible guest sign-in nudge once per session after first finished match
   useEffect(() => {
@@ -1067,11 +1141,11 @@ export function App() {
     : player.id;
 
   const activeBgClass = room
-    ? room.phase === 'playing' && room.gameState
-      ? getTurnBackgroundClass(room.gameState, room.outcome ?? { status: 'ongoing' })
+    ? room.phase === 'playing' && displayActiveState
+      ? getTurnBackgroundClass(displayActiveState, displayActiveOutcome)
       : 'bg-slate-50'
     : localSession
-    ? getTurnBackgroundClass(localSession.gameState, localSession.outcome)
+    ? getTurnBackgroundClass(displayActiveState, displayActiveOutcome)
     : 'bg-slate-50';
 
   return (
@@ -1294,10 +1368,10 @@ export function App() {
               const currentTurnPlayerId = (room.gameState as { currentPlayerId: string })
                 .currentPlayerId;
               const outcome = room.outcome ?? { status: 'ongoing' as const };
-              const displayOutcome =
-                outcome.status !== 'ongoing' && boardVisualBusy
-                  ? ({ status: 'ongoing' } as const)
-                  : outcome;
+              const displayOutcome = displayActiveOutcome;
+              const displayState = displayActiveState ?? room.gameState;
+              const displayTurnPlayerId = (displayState as { currentPlayerId: string })
+                .currentPlayerId;
               const isEscapeRoom = room.gameId === 'escape-room';
               const isSimultaneous =
                 isEscapeRoom || Boolean(roomGame.uiConfig?.simultaneousInRoom);
@@ -1314,20 +1388,20 @@ export function App() {
                 <div className="space-y-5">
                   <Scoreboard
                     players={room.players}
-                    currentPlayerId={currentTurnPlayerId}
+                    currentPlayerId={displayTurnPlayerId}
                     viewerPlayerId={myRoomPlayerId}
-                    playerColors={getPlayerDotColors(room.gameState)}
+                    playerColors={getPlayerDotColors(displayState)}
                     playerStatuses={getPlacementStatuses(
-                      room.gameState,
+                      displayState,
                       room.players,
                       room.gameId
                     )}
                     playerCards={buildPlayerCards(
                       roomGame,
-                      room.gameState,
+                      displayState,
                       room.players,
-                      currentTurnPlayerId,
-                      outcome,
+                      displayTurnPlayerId,
+                      displayOutcome,
                       myRoomPlayerId
                     )}
                     outcome={displayOutcome}
@@ -1403,7 +1477,7 @@ export function App() {
                     players={room.players}
                     outcome={outcome}
                     disabled={!isMyTurn || outcome.status !== 'ongoing' || Boolean(countdownKey)}
-                    onVisualBusyChange={setBoardVisualBusy}
+                    onVisualSettled={handleVisualSettled}
                     onMove={(move) => {
                       if (!isMyTurn || countdownKey) return;
                       if (soundEnabled) playTapSound(460);
@@ -1423,27 +1497,26 @@ export function App() {
             const currentTurnPlayerId = localSession.gameState.currentPlayerId as string;
             const isBotTurn =
               localSession.mode === 'single' && currentTurnPlayerId === 'bot';
-            const displayLocalOutcome =
-              localSession.outcome.status !== 'ongoing' && boardVisualBusy
-                ? ({ status: 'ongoing' } as const)
-                : localSession.outcome;
+            const displayLocalOutcome = displayActiveOutcome;
+            const displayLocalState = displayActiveState ?? localSession.gameState;
+            const displayLocalTurnId = displayLocalState.currentPlayerId as string;
 
             return (
               <div className="space-y-5">
                 <Scoreboard
                   players={localSession.players}
-                  currentPlayerId={currentTurnPlayerId}
+                  currentPlayerId={displayLocalTurnId}
                   viewerPlayerId={
                     localSession.mode === 'single' ? player.id : undefined
                   }
-                  playerColors={getPlayerDotColors(localSession.gameState)}
-                  playerStatuses={getPlacementStatuses(localSession.gameState)}
+                  playerColors={getPlayerDotColors(displayLocalState)}
+                  playerStatuses={getPlacementStatuses(displayLocalState)}
                   playerCards={buildPlayerCards(
                     game,
-                    localSession.gameState,
+                    displayLocalState,
                     localSession.players,
-                    currentTurnPlayerId,
-                    localSession.outcome,
+                    displayLocalTurnId,
+                    displayLocalOutcome,
                     localSession.mode === 'single' ? player.id : undefined
                   )}
                   outcome={displayLocalOutcome}
@@ -1488,7 +1561,7 @@ export function App() {
                   players={localSession.players}
                   outcome={localSession.outcome}
                   disabled={isBotTurn || localSession.outcome.status !== 'ongoing' || Boolean(countdownKey)}
-                  onVisualBusyChange={setBoardVisualBusy}
+                  onVisualSettled={handleVisualSettled}
                   onMove={(move) => {
                     if (isBotTurn || countdownKey) return;
                     handleLocalMove(move);
