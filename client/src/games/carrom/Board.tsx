@@ -37,6 +37,7 @@ export function CarromBoard({
   outcome,
   disabled,
   onMove,
+  onVisualBusyChange,
 }: GameBoardProps<CarromState, CarromMove>) {
   const svgRef = useRef<SVGSVGElement>(null);
   const isVsBot = players.some((p) => p.id === 'bot');
@@ -64,6 +65,16 @@ export function CarromBoard({
   } | null>(null);
 
   const isAnimating = state.shotSeq > settledSeq && Boolean(state.lastShot);
+
+  useEffect(() => {
+    onVisualBusyChange?.(isAnimating);
+  }, [isAnimating, onVisualBusyChange]);
+
+  useEffect(() => {
+    return () => {
+      onVisualBusyChange?.(false);
+    };
+  }, [onVisualBusyChange]);
   // Hold Pass & Play rotation on the shooter's side until the entire shot animation completes
   const boardTurnId = isAnimating && state.lastShot ? state.lastShot.playerId : state.currentPlayerId;
 
@@ -581,11 +592,17 @@ export function CarromBoard({
           />
         </div>
         <p className="text-[11px] text-center text-slate-500">
-          {canInteract && !isAnimating
+          {outcome.status !== 'ongoing' || state.winnerId
+            ? isAnimating
+              ? 'Finishing shot...'
+              : 'Match finished'
+            : canInteract && !isAnimating
             ? 'Slide below to position · Pull striker back to aim & shoot'
             : isBotTurn
             ? 'Opponent is taking their shot'
-            : 'Waiting for turn...'}
+            : isAnimating
+            ? 'Shot in progress...'
+            : 'Waiting for opponent\'s shot...'}
         </p>
       </div>
     </div>

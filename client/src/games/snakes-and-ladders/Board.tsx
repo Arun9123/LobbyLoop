@@ -41,6 +41,7 @@ export function SnakesAndLaddersBoard({
   outcome,
   onMove,
   disabled = false,
+  onVisualBusyChange,
 }: GameBoardProps<SnakesAndLaddersState, SnakesAndLaddersMove>) {
   const canRoll = !disabled && outcome.status === 'ongoing' && !state.winnerId;
   const rolling = useRollAnimation(state.lastMove, 600);
@@ -70,6 +71,16 @@ export function SnakesAndLaddersBoard({
       rafRef.current = null;
     }
   };
+
+  useEffect(() => {
+    onVisualBusyChange?.(isAnimating || rolling);
+  }, [isAnimating, rolling, onVisualBusyChange]);
+
+  useEffect(() => {
+    return () => {
+      onVisualBusyChange?.(false);
+    };
+  }, [onVisualBusyChange]);
 
   useEffect(() => {
     return () => clearScheduled();
@@ -305,7 +316,7 @@ export function SnakesAndLaddersBoard({
                 >
                   <div
                     className={[
-                      'w-[72%] h-[72%] rounded-full border-2 border-white shadow-lg relative transition-transform duration-150',
+                      'w-[56%] h-[56%] rounded-full border-[1.5px] border-white shadow-md relative transition-transform duration-150',
                       scaleClass,
                     ].join(' ')}
                     style={{ backgroundColor: TOKEN_HEX[color] }}
@@ -323,10 +334,10 @@ export function SnakesAndLaddersBoard({
             );
             const shareIdx = sharing.indexOf(pid);
             const offsets = [
-              { dx: -22, dy: -16 },
-              { dx: 22, dy: -16 },
-              { dx: -22, dy: 20 },
-              { dx: 22, dy: 20 },
+              { dx: -24, dy: -22 },
+              { dx: 24, dy: -22 },
+              { dx: -24, dy: 22 },
+              { dx: 24, dy: 22 },
             ];
             const off = sharing.length > 1 ? offsets[shareIdx % 4] : { dx: 0, dy: 0 };
 
@@ -342,9 +353,9 @@ export function SnakesAndLaddersBoard({
               >
                 <div
                   className={[
-                    'rounded-full border-2 border-white shadow-md relative',
-                    sharing.length > 1 ? 'w-[58%] h-[58%]' : 'w-[70%] h-[70%]',
-                    isCurrent ? 'ring-2 ring-slate-900 scale-110' : '',
+                    'rounded-full border-[1.5px] border-white shadow-sm relative',
+                    sharing.length > 1 ? 'w-[42%] h-[42%]' : 'w-[52%] h-[52%]',
+                    isCurrent ? 'ring-[1.5px] ring-slate-900 scale-110' : '',
                   ].join(' ')}
                   style={{ backgroundColor: TOKEN_HEX[color] }}
                   title={players.find((p) => p.id === pid)?.name ?? `Player ${idx + 1}`}
