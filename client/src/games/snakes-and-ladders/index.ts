@@ -34,8 +34,10 @@ export const snakesAndLaddersGame: GameModule<SnakesAndLaddersState, SnakesAndLa
   getBotMove,
   getPlayerCardDisplay(state, playerId) {
     const pos = state.positions[playerId] ?? 0;
+    const colorClass = DOT_MAP[state.colors[playerId] ?? 'blue'] ?? 'bg-indigo-600';
     return {
-      dotClass: DOT_MAP[state.colors[playerId] ?? 'blue'] ?? 'bg-indigo-600',
+      dotClass: colorClass,
+      progressBarClass: colorClass,
       metric: `Sq ${pos}/100`,
       progressPct: pos,
     };
