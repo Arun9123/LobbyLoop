@@ -5,10 +5,13 @@ export type PlayMode = 'single' | 'pass-and-play' | 'room';
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type RoomPhase = 'lobby' | 'playing' | 'finished';
 
+export type SeatStatus = 'active' | 'away' | 'left';
+
 export interface RoomPlayer extends Player {
   connected: boolean;
   ready?: boolean;
   score: number;
+  status?: SeatStatus;
   disconnectDeadline?: number | null;
 }
 
@@ -23,6 +26,7 @@ export interface RoomState {
   gameId: string;
   hostId: string;
   viewerId?: string;
+  origin?: 'code' | 'invite';
   isDirect?: boolean;
   directOpponentLeft?: boolean;
   directOpponentLeftName?: string;

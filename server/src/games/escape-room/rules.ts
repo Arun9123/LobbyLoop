@@ -15,6 +15,8 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
   name: 'Escape Room',
   minPlayers: 2,
   maxPlayers: 4,
+  simultaneousInRoom: true,
+  disconnectPolicy: 'continue',
   allowsPostGameMove: (move) => {
     const t = (move as { type?: string } | null)?.type;
     return t === 'back_to_selector' || t === 'play_again';

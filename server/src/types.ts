@@ -5,6 +5,9 @@ export interface PlayerInfo {
   avatarId?: string;
 }
 
+export type SeatStatus = 'active' | 'away' | 'left';
+export type DisconnectPolicy = 'forfeit' | 'continue' | 'eliminate';
+
 export interface RoomPlayer extends PlayerInfo {
   sessionId: string;
   socketId: string;
@@ -12,6 +15,7 @@ export interface RoomPlayer extends PlayerInfo {
   connected: boolean;
   ready: boolean;
   score: number;
+  status?: SeatStatus;
   disconnectDeadline?: number | null;
 }
 
@@ -22,6 +26,7 @@ export type GameOutcome =
   | {
       status: 'won';
       winnerId: string;
+      winnerIds?: string[];
       winningLine?: number[];
       winningCells?: Array<[number, number]>;
     }
@@ -37,8 +42,10 @@ export interface ServerGameModule<TState = unknown, TMove = unknown> {
   minPlayers: number;
   maxPlayers: number;
   simultaneousInRoom?: boolean;
+  disconnectPolicy?: DisconnectPolicy;
   allowsPostGameMove?: (move: unknown) => boolean;
   projectStateForPlayer?: (state: TState, playerId: string) => unknown;
+  removePlayer?: (state: TState, playerId: string) => TState;
   createInitialState: (players: PlayerInfo[]) => TState;
   applyMove: (state: TState, playerId: string, move: TMove) => MoveResult<TState>;
   evaluateOutcome: (state: TState) => GameOutcome;
@@ -57,6 +64,7 @@ export interface RoomState {
   gameId: string;
   hostId: string;
   viewerId?: string;
+  origin?: 'code' | 'invite';
   isDirect?: boolean;
   directOpponentLeft?: boolean;
   directOpponentLeftName?: string;

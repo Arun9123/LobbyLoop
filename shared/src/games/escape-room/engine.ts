@@ -526,6 +526,13 @@ export function applyEscapeRoomMove(
 
 export function evaluateEscapeRoomOutcome(state: EscapeRoomState): GameOutcome {
   if (state.phase === 'escaped') {
+    if (state.mode === 'coop') {
+      return {
+        status: 'won',
+        winnerId: state.hostId || state.playerIds[0] || 'team',
+        winnerIds: [...state.playerIds],
+      };
+    }
     return {
       status: 'won',
       winnerId: state.winnerId || state.hostId || 'team',
