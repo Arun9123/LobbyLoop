@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Gamepad2, Trophy, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flag, Gamepad2, Trophy, Users, X } from 'lucide-react';
 import { GAME_MODULES } from '../games/registry';
 import { getAvatar } from '../utils/avatars';
 import { getBadgeMeta } from '../utils/badgeMeta';
@@ -501,10 +501,17 @@ export function LevelModal({
   onClose,
 }: {
   open: boolean;
-  xp?: { total: number; level: number; progressXp: number; neededXp: number };
+  xp?: {
+    total: number;
+    level: number;
+    progressXp: number;
+    neededXp: number;
+    levelUnlockedAt?: Record<string, string>;
+  };
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<'progress' | 'rules'>('progress');
+  const mapScrollRef = useRef<HTMLDivElement>(null);
   if (!open) return null;
 
   const total = xp?.total ?? 0;
@@ -513,15 +520,21 @@ export function LevelModal({
   const neededXp = xp?.neededXp ?? 250;
   const pct = Math.min(100, Math.round((progressXp / Math.max(1, neededXp)) * 100));
 
-  const upcomingLevels = [1, 2, 3, 4].map((offset) => {
-    const targetLevel = level + offset;
+  const milestoneLevels = Array.from({ length: level + 3 }, (_, idx) => {
+    const targetLevel = idx + 1;
     const requiredTotal = (targetLevel - 1) * (targetLevel - 1) * 250;
     return {
       level: targetLevel,
       requiredTotal,
       xpRemaining: Math.max(0, requiredTotal - total),
+      isReached: targetLevel < level,
+      isCurrent: targetLevel === level,
     };
   });
+
+  const scrollMap = (dir: -1 | 1) => {
+    mapScrollRef.current?.scrollBy({ left: dir * 180, behavior: 'smooth' });
+  };
 
   return createPortal(
     <div
@@ -561,54 +574,152 @@ export function LevelModal({
           ))}
         </div>
 
-        <div className="p-5 space-y-4">
-          {tab === 'progress' ? (
-            <>
-              <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-                      Current Level
-                    </div>
-                    <div className="text-2xl font-black text-slate-900">Level {level}</div>
+        <div className="p-5 grid min-w-0">
+          <div
+            className={`col-start-1 row-start-1 min-w-0 space-y-4 ${
+              tab === 'progress' ? '' : 'invisible pointer-events-none'
+            }`}
+          >
+            <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                    Current Level
                   </div>
-                  <div className="text-right">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Total XP
-                    </div>
-                    <div className="text-sm font-black text-indigo-700 tabular-nums">{total}</div>
+                  <div className="text-2xl font-black text-slate-900">Level {level}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Total XP
                   </div>
-                </div>
-                <div className="h-2 w-full rounded-full bg-indigo-200/70 overflow-hidden">
-                  <div
-                    className="h-full bg-indigo-600 rounded-full transition-all"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <div className="text-[11px] font-semibold text-indigo-700 tabular-nums">
-                  {progressXp} / {neededXp} XP to Level {level + 1}
+                  <div className="text-sm font-black text-indigo-700 tabular-nums">{total}</div>
                 </div>
               </div>
+              <div className="h-2 w-full rounded-full bg-indigo-200/70 overflow-hidden">
+                <div
+                  className="h-full bg-indigo-600 rounded-full transition-all"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <div className="text-[11px] font-semibold text-indigo-700 tabular-nums">
+                {progressXp} / {neededXp} XP to Level {level + 1}
+              </div>
+            </div>
 
-              <div className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-700">Upcoming Milestones</div>
-                <div className="space-y-1.5">
-                  {upcomingLevels.map((m) => (
-                    <div
-                      key={m.level}
-                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-xs"
-                    >
-                      <span className="font-bold text-slate-800">Level {m.level}</span>
-                      <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
-                        {m.requiredTotal.toLocaleString()} XP ({m.xpRemaining.toLocaleString()} to go)
-                      </span>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-slate-700">Milestone Map</div>
+                <div className="hidden md:flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => scrollMap(-1)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    aria-label="Scroll milestones left"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollMap(1)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    aria-label="Scroll milestones right"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div
+                ref={mapScrollRef}
+                className="overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                <div className="relative flex items-start min-w-max pt-1 px-1">
+                  {milestoneLevels.map((m, idx) => (
+                    <div key={m.level} className="flex items-start shrink-0">
+                      {idx > 0 && (
+                        <div className="w-8 border-t-2 border-dotted border-slate-300 mt-4 -mx-2" />
+                      )}
+                      <div className="flex flex-col items-center w-20 shrink-0">
+                        <div
+                          className={`w-8 h-8 rounded-full flex items-center justify-center z-10 ${
+                            m.isCurrent
+                              ? 'bg-indigo-600 text-white shadow-sm ring-4 ring-indigo-100'
+                              : m.isReached
+                                ? 'bg-emerald-100 border border-emerald-300 text-emerald-700'
+                                : 'bg-slate-100 border border-slate-300 text-slate-500'
+                          }`}
+                        >
+                          <Flag className="w-3.5 h-3.5" />
+                        </div>
+                        <div
+                          className={`mt-1.5 text-[11px] font-bold ${
+                            m.isCurrent
+                              ? 'text-indigo-700'
+                              : m.isReached
+                                ? 'text-emerald-700'
+                                : 'text-slate-800'
+                          }`}
+                        >
+                          Lv {m.level}
+                        </div>
+                        {m.isCurrent ? (
+                          <>
+                            <div className="text-[10px] font-semibold text-emerald-600">Current</div>
+                            {xp?.levelUnlockedAt?.[String(m.level)] && (
+                              <div className="text-[9px] text-slate-400">
+                                {new Date(xp.levelUnlockedAt[String(m.level)]).toLocaleDateString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                              </div>
+                            )}
+                          </>
+                        ) : m.isReached ? (
+                          <>
+                            <div className="text-[10px] font-medium text-emerald-600">Reached</div>
+                            {xp?.levelUnlockedAt?.[String(m.level)] && (
+                              <div className="text-[9px] text-slate-400">
+                                {new Date(xp.levelUnlockedAt[String(m.level)]).toLocaleDateString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <div className="text-[10px] font-medium text-slate-500 tabular-nums">
+                              {m.requiredTotal.toLocaleString()} XP
+                            </div>
+                            <div className="text-[9px] text-slate-400 tabular-nums">
+                              +{m.xpRemaining.toLocaleString()} to go
+                            </div>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ))}
+
+                  {/* More to come */}
+                  <div className="flex items-start shrink-0">
+                    <div className="w-8 border-t-2 border-dotted border-slate-300 mt-4 -mx-2" />
+                    <div className="flex flex-col items-center w-24 shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-slate-50 border border-dashed border-slate-300 text-slate-400 flex items-center justify-center text-xs font-bold z-10">
+                        ∞
+                      </div>
+                      <div className="mt-1.5 text-[11px] font-semibold text-slate-500">Keep playing</div>
+                      <div className="text-[9px] text-slate-400 text-center">More levels unlock as you go</div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </>
-          ) : (
-            <div className="space-y-2.5 text-xs text-slate-600">
+            </div>
+          </div>
+
+          <div
+            className={`col-start-1 row-start-1 min-w-0 space-y-2.5 text-xs text-slate-600 ${
+              tab === 'rules' ? '' : 'invisible pointer-events-none'
+            }`}
+          >
               <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3 space-y-1.5">
                 <div className="font-bold text-slate-900">Multiplayer &amp; Friends</div>
                 <div className="flex justify-between">
@@ -638,8 +749,7 @@ export function LevelModal({
                 <li>Abandoned matches do not award XP.</li>
                 <li>XP measures level progress only and is separate from Rubies.</li>
               </ul>
-            </div>
-          )}
+          </div>
         </div>
       </div>
     </div>,

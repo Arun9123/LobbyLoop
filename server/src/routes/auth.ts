@@ -85,7 +85,26 @@ function toPublicProfile(user: UserDocument) {
     referredBy: user.referredBy,
     referralCount: user.referralCount,
     wallet: user.wallet ?? { balance: 0, lifetimeEarned: 0 },
-    xp: getLevelInfo(user.xp?.total ?? 0),
+    xp: {
+      ...getLevelInfo(user.xp?.total ?? 0),
+      levelUnlockedAt: (() => {
+        const out: Record<string, string> = {};
+        if (user.createdAt) {
+          out['1'] = new Date(user.createdAt).toISOString();
+        }
+        const raw = user.xp?.levelUnlockedAt;
+        if (raw instanceof Map) {
+          for (const [k, v] of raw.entries()) {
+            if (v) out[k] = new Date(v).toISOString();
+          }
+        } else if (raw && typeof raw === 'object') {
+          for (const [k, v] of Object.entries(raw)) {
+            if (v) out[k] = new Date(v as string | Date).toISOString();
+          }
+        }
+        return out;
+      })(),
+    },
     createdAt: user.createdAt,
     dailyStreak: {
       current: dailyStreak.current ?? 0,

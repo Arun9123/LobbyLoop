@@ -63,8 +63,23 @@ export function awardMatchXp(
   const remaining = Math.max(0, ECONOMY_REWARDS.XP_DAILY_CAP - user.xp.dailyEarned);
   const granted = Math.min(rawXp, remaining);
 
+  const prevLevel = getLevelInfo(user.xp.total).level;
   user.xp.total += granted;
   user.xp.dailyEarned += granted;
+  const newLevel = getLevelInfo(user.xp.total).level;
+  if (newLevel > prevLevel) {
+    const now = new Date();
+    const map =
+      user.xp.levelUnlockedAt instanceof Map
+        ? user.xp.levelUnlockedAt
+        : new Map<string, Date>(Object.entries(user.xp.levelUnlockedAt ?? {}));
+    for (let lvl = prevLevel + 1; lvl <= newLevel; lvl += 1) {
+      if (!map.has(String(lvl))) {
+        map.set(String(lvl), now);
+      }
+    }
+    user.xp.levelUnlockedAt = map;
+  }
   return granted;
 }
 

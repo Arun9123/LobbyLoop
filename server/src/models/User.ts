@@ -43,6 +43,7 @@ export interface UserXp {
   total: number;
   dailyEarned: number;
   dailyDate?: string;
+  levelUnlockedAt?: Map<string, Date> | Record<string, Date>;
 }
 
 export interface UserDocument extends Document {
@@ -134,6 +135,7 @@ const UserSchema = new Schema<UserDocument>(
       total: { type: Number, default: 0, min: 0 },
       dailyEarned: { type: Number, default: 0, min: 0 },
       dailyDate: { type: String },
+      levelUnlockedAt: { type: Map, of: Date, default: () => ({}) },
     },
     stats: {
       totalTimeSeconds: { type: Number, default: 0 },
