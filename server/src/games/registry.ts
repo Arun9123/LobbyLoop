@@ -10,6 +10,7 @@ import { nutsAndBoltsServerGame } from './nuts-and-bolts/rules.js';
 import { mazeServerGame } from './maze/rules.js';
 import { colorSortServerGame } from './color-sort/rules.js';
 import { game2048ServerGame } from './2048/rules.js';
+import { wordCrossServerGame } from './word-cross/rules.js';
 
 const games: Record<string, ServerGameModule<any, any>> = {
   [ticTacToeServerGame.id]: ticTacToeServerGame,
@@ -23,6 +24,7 @@ const games: Record<string, ServerGameModule<any, any>> = {
   [mazeServerGame.id]: mazeServerGame,
   [colorSortServerGame.id]: colorSortServerGame,
   [game2048ServerGame.id]: game2048ServerGame,
+  [wordCrossServerGame.id]: wordCrossServerGame,
 };
 
 export function getServerGame(gameId: string): ServerGameModule<any, any> | undefined {

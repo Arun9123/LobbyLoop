@@ -10,6 +10,7 @@ import { nutsAndBoltsGame } from './nuts-and-bolts';
 import { mazeGame } from './maze';
 import { colorSortGame } from './color-sort';
 import { game2048 } from './2048';
+import { wordCrossGame } from './word-cross';
 
 export const GAME_MODULES: GameModule<any, any>[] = [
   ticTacToeGame,
@@ -23,6 +24,7 @@ export const GAME_MODULES: GameModule<any, any>[] = [
   mazeGame,
   colorSortGame,
   game2048,
+  wordCrossGame,
 ];
 
 export function getGameModule(gameId: string): GameModule<any, any> | undefined {
