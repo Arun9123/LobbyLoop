@@ -15,13 +15,34 @@ interface HowToPlayModalProps {
  */
 export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayModalProps) {
   const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState<'next' | 'prev'>('next');
+  const [hasNavigated, setHasNavigated] = useState(false);
   const touchStartX = useRef<number | null>(null);
+
+  const goToStep = (nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(slides.length - 1, nextIdx));
+    if (clamped === step) return;
+    setDirection(clamped > step ? 'next' : 'prev');
+    setHasNavigated(true);
+    setStep(clamped);
+  };
 
   useEffect(() => {
     if (open) {
       setStep(0);
+      setDirection('next');
+      setHasNavigated(false);
     }
   }, [open, gameName]);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || slides.length === 0) return;
@@ -30,9 +51,23 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
       if (e.key === 'Escape') {
         onClose();
       } else if (e.key === 'ArrowRight') {
-        setStep((prev) => Math.min(slides.length - 1, prev + 1));
+        setStep((prev) => {
+          const next = Math.min(slides.length - 1, prev + 1);
+          if (next !== prev) {
+            setDirection('next');
+            setHasNavigated(true);
+          }
+          return next;
+        });
       } else if (e.key === 'ArrowLeft') {
-        setStep((prev) => Math.max(0, prev - 1));
+        setStep((prev) => {
+          const next = Math.max(0, prev - 1);
+          if (next !== prev) {
+            setDirection('prev');
+            setHasNavigated(true);
+          }
+          return next;
+        });
       }
     };
 
@@ -59,9 +94,9 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
     touchStartX.current = null;
 
     if (delta < -40 && !isLast) {
-      setStep((s) => Math.min(slides.length - 1, s + 1));
+      goToStep(step + 1);
     } else if (delta > 40 && !isFirst) {
-      setStep((s) => Math.max(0, s - 1));
+      goToStep(step - 1);
     }
   };
 
@@ -104,7 +139,18 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
 
         {Illustration && (
           <div className="relative h-44 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center p-3 overflow-hidden select-none">
-            <Illustration className="w-full h-full max-w-[240px] max-h-[152px]" />
+            <div
+              key={safeStep}
+              className={`w-full h-full flex items-center justify-center ${
+                hasNavigated
+                  ? direction === 'next'
+                    ? 'animate-tut-slide-next'
+                    : 'animate-tut-slide-prev'
+                  : ''
+              }`}
+            >
+              <Illustration className="w-full h-full max-w-[240px] max-h-[152px]" />
+            </div>
             <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-white/90 border border-slate-200/80 text-[10px] font-semibold text-slate-500 tabular-nums">
               {safeStep + 1} / {slides.length}
             </span>
@@ -121,7 +167,7 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
         <div className="flex items-center justify-between gap-3 pt-1">
           <button
             type="button"
-            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            onClick={() => goToStep(safeStep - 1)}
             disabled={isFirst}
             aria-label="Previous step"
             className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-slate-700 inline-flex items-center gap-1 transition-colors"
@@ -138,7 +184,7 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
                 role="tab"
                 aria-selected={idx === safeStep}
                 aria-label={`Step ${idx + 1}: ${slide.title}`}
-                onClick={() => setStep(idx)}
+                onClick={() => goToStep(idx)}
                 className={[
                   'h-1.5 rounded-full transition-all',
                   idx === safeStep
@@ -160,7 +206,7 @@ export function HowToPlayModal({ open, gameName, slides, onClose }: HowToPlayMod
           ) : (
             <button
               type="button"
-              onClick={() => setStep((s) => Math.min(slides.length - 1, s + 1))}
+              onClick={() => goToStep(safeStep + 1)}
               aria-label="Next step"
               className="px-3.5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
             >

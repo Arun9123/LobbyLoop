@@ -121,6 +121,17 @@
   html,
   body {
     -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
   }
 }
 
@@ -130,16 +141,10 @@
   .bg-accent-50\/70 { background-color: rgb(var(--accent-50-rgb) / 0.7); }
   .bg-accent-100 { background-color: var(--accent-100); }
   .bg-accent-600 { background-color: var(--accent-600); }
-  .hover\:bg-accent-50:hover { background-color: var(--accent-50); }
-  .hover\:bg-accent-100:hover { background-color: var(--accent-100); }
-  .hover\:bg-accent-500:hover:not(:disabled) { background-color: var(--accent-500); }
-  .hover\:bg-accent-700:hover:not(:disabled) { background-color: var(--accent-700); }
   .text-accent-600 { color: var(--accent-600); }
   .text-accent-700 { color: var(--accent-700); }
   .text-accent-900 { color: var(--accent-900); }
   .text-accent-950 { color: var(--accent-950); }
-  .hover\:text-accent-600:hover { color: var(--accent-600); }
-  .hover\:text-accent-700:hover { color: var(--accent-700); }
   .border-accent-100 { border-color: var(--accent-100); }
   .border-accent-200 { border-color: var(--accent-200); }
   .border-accent-500 { border-color: var(--accent-500); }
@@ -147,6 +152,15 @@
   .ring-accent-500\/20 { --tw-ring-color: rgb(var(--accent-500-rgb) / 0.2); }
   .focus\:ring-accent-500:focus { --tw-ring-color: var(--accent-500); }
   .focus-visible\:ring-accent-500:focus-visible { --tw-ring-color: var(--accent-500); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover\:bg-accent-50:hover { background-color: var(--accent-50); }
+  .hover\:bg-accent-100:hover { background-color: var(--accent-100); }
+  .hover\:bg-accent-500:hover:not(:disabled) { background-color: var(--accent-500); }
+  .hover\:bg-accent-700:hover:not(:disabled) { background-color: var(--accent-700); }
+  .hover\:text-accent-600:hover { color: var(--accent-600); }
+  .hover\:text-accent-700:hover { color: var(--accent-700); }
 }
 
 @keyframes tut-drop {
@@ -224,4 +238,34 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: tut-pulse-ring 2s ease-in-out infinite;
+}
+
+@keyframes tut-slide-next {
+  0% {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes tut-slide-prev {
+  0% {
+    transform: translateX(-28px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-tut-slide-next {
+  animation: tut-slide-next 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tut-slide-prev {
+  animation: tut-slide-prev 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
