@@ -232,7 +232,7 @@ export function BattleshipBoard({
                         ? undefined
                         : `translateX(${100 / def.length}%) rotate(90deg)`,
                     }}
-                    className={`absolute flex items-center justify-center p-0.5 ${myTheme.shipText}`}
+                    className={`absolute flex items-center justify-center ${myTheme.shipText}`}
                   >
                     <ShipSvg id={ship.id} className="w-full h-full" />
                   </div>
@@ -377,15 +377,12 @@ export function BattleshipBoard({
                       className={[
                         'aspect-square rounded-[4px] flex items-center justify-center',
                         hasShip
-                          ? myTheme.shipCell
+                          ? myTheme.softCell
                           : shot === 'miss'
                           ? 'bg-slate-300'
                           : 'bg-slate-50',
                       ].join(' ')}
                     >
-                      {shot === 'hit' && (
-                        <span className="w-3 h-3 rounded-full bg-orange-500 ring-2 ring-white shadow-xs" />
-                      )}
                       {shot === 'miss' && <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />}
                     </div>
                   );
@@ -393,6 +390,57 @@ export function BattleshipBoard({
               })
             )}
           </div>
+
+          {/* Own fleet SVG hulls with orange hit markers on top */}
+          {tab === 'fleet' && myBoard.ships.length > 0 && (
+            <div className="pointer-events-none absolute inset-1 z-10">
+              {myBoard.ships.map((ship) => {
+                const def = FLEET.find((f) => f.id === ship.id);
+                if (!def) return null;
+                const leftPct = (ship.c / GRID_SIZE) * 100;
+                const topPct = (ship.r / GRID_SIZE) * 100;
+                const widthPct = (def.length / GRID_SIZE) * 100;
+                const heightPct = (1 / GRID_SIZE) * 100;
+                return (
+                  <div
+                    key={ship.id}
+                    style={{
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                      width: `${widthPct}%`,
+                      height: `${heightPct}%`,
+                      transformOrigin: 'top left',
+                      transform: ship.horizontal
+                        ? undefined
+                        : `translateX(${100 / def.length}%) rotate(90deg)`,
+                    }}
+                    className={`absolute flex items-center justify-center ${myTheme.shipText}`}
+                  >
+                    <ShipSvg id={ship.id} className="w-full h-full drop-shadow-xs" />
+                  </div>
+                );
+              })}
+              {/* Orange hit markers on top of damaged ship hulls */}
+              {myBoard.ships.flatMap((ship) =>
+                getShipCells(ship)
+                  .filter(([sr, sc]) => myBoard.shots[sr][sc] === 'hit')
+                  .map(([sr, sc]) => (
+                    <div
+                      key={`my-hit-${ship.id}-${sr}-${sc}`}
+                      style={{
+                        left: `${(sc / GRID_SIZE) * 100}%`,
+                        top: `${(sr / GRID_SIZE) * 100}%`,
+                        width: `${100 / GRID_SIZE}%`,
+                        height: `${100 / GRID_SIZE}%`,
+                      }}
+                      className="absolute flex items-center justify-center"
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-orange-500 ring-[1.5px] ring-white shadow-xs" />
+                    </div>
+                  ))
+              )}
+            </div>
+          )}
 
           {/* Revealed sunk enemy ships in opponent's fleet color */}
           {tab === 'radar' && sunkEnemyShips.length > 0 && (
@@ -417,7 +465,7 @@ export function BattleshipBoard({
                         ? undefined
                         : `translateX(${100 / def.length}%) rotate(90deg)`,
                     }}
-                    className={`absolute flex items-center justify-center p-0.5 opacity-95 ${enemyTheme.shipText}`}
+                    className={`absolute flex items-center justify-center opacity-95 ${enemyTheme.shipText}`}
                   >
                     <ShipSvg id={ship.id} className="w-full h-full drop-shadow-xs" />
                   </div>
@@ -436,7 +484,7 @@ export function BattleshipBoard({
                     }}
                     className="absolute flex items-center justify-center"
                   >
-                    <span className="w-2 h-2 rounded-full bg-orange-500 ring-1 ring-white" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-orange-500 ring-[1.5px] ring-white shadow-xs" />
                   </div>
                 ))
               )}
@@ -444,19 +492,16 @@ export function BattleshipBoard({
           )}
         </div>
 
-        {/* Fleet color legend & enemy ships remaining */}
+        {/* Fleet color legend */}
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
-          <div className="inline-flex items-center gap-2.5">
+          <div className="inline-flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
               <span className={`w-2 h-2 rounded-full ${myTheme.dot}`} />
               You: {myTheme.label}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className={`w-2 h-2 rounded-full ${enemyTheme.dot}`} />
-              Enemy:{' '}
-              {state.shipsRemaining?.[opponentId] ??
-                enemyBoard.ships.filter((s) => !isShipSunk(s, enemyBoard.shots)).length}
-              /5
+              Enemy: {enemyTheme.label}
             </span>
           </div>
           {state.lastShot?.sunkShipId && (
