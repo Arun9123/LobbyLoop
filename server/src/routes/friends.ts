@@ -142,6 +142,10 @@ router.post('/request', async (req: Request, res: Response) => {
     });
   }
 
+  const io = req.app.get('io');
+  io?.to(`user:${userId}`).emit('friends:updated');
+  io?.to(`user:${String(created.recipientId)}`).emit('friends:updated');
+
   res.json({ ok: true });
 });
 
@@ -163,11 +167,12 @@ router.post('/accept', async (req: Request, res: Response) => {
   row.status = 'accepted';
   await row.save();
 
-  // Mark matching friend_request notification as read
-  await NotificationModel.updateMany(
-    { userId, type: 'friend_request', 'actionData.friendshipId': String(row._id) },
-    { $set: { read: true } }
-  );
+  // Remove matching friend_request notification so it cannot be acted on again
+  await NotificationModel.deleteMany({
+    userId,
+    type: 'friend_request',
+    'actionData.friendshipId': String(row._id),
+  });
 
   const [recipient, requester] = await Promise.all([
     UserModel.findById(userId),
@@ -194,6 +199,10 @@ router.post('/accept', async (req: Request, res: Response) => {
     });
   }
 
+  const io = req.app.get('io');
+  io?.to(`user:${userId}`).emit('friends:updated');
+  io?.to(`user:${String(row.requesterId)}`).emit('friends:updated');
+
   res.json({ ok: true });
 });
 
@@ -205,10 +214,19 @@ router.delete('/:id', async (req: Request, res: Response) => {
     return;
   }
 
-  await FriendshipModel.deleteOne({
+  const deleted = await FriendshipModel.findOneAndDelete({
     _id: req.params.id,
     $or: [{ requesterId: userId }, { recipientId: userId }],
   });
+  if (deleted) {
+    await NotificationModel.deleteMany({
+      type: 'friend_request',
+      'actionData.friendshipId': String(deleted._id),
+    });
+    const io = req.app.get('io');
+    io?.to(`user:${String(deleted.requesterId)}`).emit('friends:updated');
+    io?.to(`user:${String(deleted.recipientId)}`).emit('friends:updated');
+  }
   res.json({ ok: true });
 });
 
