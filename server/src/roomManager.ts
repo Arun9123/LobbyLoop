@@ -9,6 +9,9 @@ import type {
   RoomState,
 } from './types.js';
 
+const COUNTDOWN_GAMES = new Set(['2048', 'color-sort', 'whack-a-mole', 'maze', 'word-cross']);
+const COUNTDOWN_MS = 2750;
+
 interface InternalRoom {
   code: string;
   gameId: string;
@@ -460,6 +463,15 @@ export class RoomManager {
     const player = room.players.find((p) => p.sessionId === sessionId);
     if (!player) {
       return { ok: false, error: 'Player not found in room.' };
+    }
+
+    if (
+      room.phase === 'playing' &&
+      room.startedAt &&
+      COUNTDOWN_GAMES.has(room.gameId) &&
+      Date.now() - room.startedAt < COUNTDOWN_MS - 150
+    ) {
+      return { ok: false, error: 'Game is starting…' };
     }
 
     const prevPhase = room.phase;
