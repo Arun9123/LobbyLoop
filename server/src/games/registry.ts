@@ -7,6 +7,7 @@ import { battleshipServerGame } from './battleship/rules.js';
 import { ludoServerGame } from './ludo/rules.js';
 import { escapeRoomServerGame } from './escape-room/rules.js';
 import { nutsAndBoltsServerGame } from './nuts-and-bolts/rules.js';
+import { mazeServerGame } from './maze/rules.js';
 
 const games: Record<string, ServerGameModule<any, any>> = {
   [ticTacToeServerGame.id]: ticTacToeServerGame,
@@ -17,6 +18,7 @@ const games: Record<string, ServerGameModule<any, any>> = {
   [ludoServerGame.id]: ludoServerGame,
   [escapeRoomServerGame.id]: escapeRoomServerGame,
   [nutsAndBoltsServerGame.id]: nutsAndBoltsServerGame,
+  [mazeServerGame.id]: mazeServerGame,
 };
 
 export function getServerGame(gameId: string): ServerGameModule<any, any> | undefined {

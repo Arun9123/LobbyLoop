@@ -7,6 +7,7 @@ import { othelloGame } from './othello';
 import { battleshipGame } from './battleship';
 import { ludoGame } from './ludo';
 import { nutsAndBoltsGame } from './nuts-and-bolts';
+import { mazeGame } from './maze';
 
 export const GAME_MODULES: GameModule<any, any>[] = [
   ticTacToeGame,
@@ -17,6 +18,7 @@ export const GAME_MODULES: GameModule<any, any>[] = [
   battleshipGame,
   ludoGame,
   nutsAndBoltsGame,
+  mazeGame,
 ];
 
 export function getGameModule(gameId: string): GameModule<any, any> | undefined {
