@@ -12,9 +12,9 @@ export function OthelloBoard({
   const canPlay = !disabled && outcome.status === 'ongoing';
 
   return (
-    <div className="w-full max-w-[350px] mx-auto select-none space-y-2.5">
-      <div className="bg-emerald-900 p-2.5 rounded-3xl shadow-md border border-emerald-800">
-        <div className="grid grid-cols-6 gap-1.5">
+    <div className="w-full max-w-[380px] mx-auto select-none space-y-2.5">
+      <div className="bg-emerald-900 p-2 rounded-3xl shadow-md border border-emerald-800">
+        <div className="grid grid-cols-8 gap-1">
           {Array.from({ length: SIZE }).map((_, r) =>
             Array.from({ length: SIZE }).map((__, c) => {
               const owner = state.board[r][c];
@@ -33,7 +33,7 @@ export function OthelloBoard({
                   onClick={() => onMove({ r, c })}
                   aria-label={`Row ${r + 1}, Column ${c + 1}`}
                   className={[
-                    'aspect-square rounded-xl bg-emerald-700/80 flex items-center justify-center p-1 transition-colors',
+                    'aspect-square rounded-lg bg-emerald-700/80 flex items-center justify-center p-0.5 transition-colors',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80',
                     isValid ? 'hover:bg-emerald-600/90 cursor-pointer' : 'cursor-default',
                   ].join(' ')}
@@ -49,7 +49,7 @@ export function OthelloBoard({
                       ].join(' ')}
                     />
                   ) : isValid ? (
-                    <span className="w-2.5 h-2.5 rounded-full bg-white/35" />
+                    <span className="w-2 h-2 rounded-full bg-white/35" />
                   ) : null}
                 </button>
               );

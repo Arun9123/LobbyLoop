@@ -2,12 +2,14 @@ import type { Difficulty } from '../../types/room';
 import { applyMove, getFlips, getValidMoves, SIZE, type OthelloMove, type OthelloState } from './rules.ts';
 
 const WEIGHTS = [
-  [100, -20, 10, 10, -20, 100],
-  [-20, -40, -2, -2, -40, -20],
-  [10, -2, 2, 2, -2, 10],
-  [10, -2, 2, 2, -2, 10],
-  [-20, -40, -2, -2, -40, -20],
-  [100, -20, 10, 10, -20, 100],
+  [100, -20, 10, 5, 5, 10, -20, 100],
+  [-20, -40, -2, -2, -2, -2, -40, -20],
+  [10, -2, 5, 2, 2, 5, -2, 10],
+  [5, -2, 2, 1, 1, 2, -2, 5],
+  [5, -2, 2, 1, 1, 2, -2, 5],
+  [10, -2, 5, 2, 2, 5, -2, 10],
+  [-20, -40, -2, -2, -2, -2, -40, -20],
+  [100, -20, 10, 5, 5, 10, -20, 100],
 ];
 
 function evaluateHeuristic(state: OthelloState, botId: string): number {

@@ -1,7 +1,7 @@
 import type { GameOutcome, MoveResult } from '../../types/game';
 import type { Player } from '../../types/player';
 
-export const SIZE = 6;
+export const SIZE = 8;
 
 export type OthelloColor = 'dark' | 'emerald';
 

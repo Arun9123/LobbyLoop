@@ -1,6 +1,6 @@
 import type { GameOutcome, MoveResult, PlayerInfo, ServerGameModule } from '../../types.js';
 
-export const SIZE = 6;
+export const SIZE = 8;
 
 export type OthelloColor = 'dark' | 'emerald';
 
