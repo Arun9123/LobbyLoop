@@ -346,35 +346,35 @@ export function YatzyBoard({
           {/* Upper Section */}
           <div className="space-y-1.5">
             {UPPER_CATEGORIES.map(renderRow)}
-
-            {/* Upper Bonus +35 Rings */}
-            <div className="pt-1 flex items-center justify-between gap-1 px-0.5">
-              <div className="leading-tight shrink-0">
-                <div className="text-[8.5px] font-black uppercase tracking-wider text-slate-400">
-                  Bonus
-                </div>
-                <div className="text-xs font-black text-emerald-600">+35</div>
-              </div>
-              <div className="flex items-center gap-1 flex-1 justify-end">
-                {displayedPlayers.map((pid) => {
-                  const card = state.scorecards[pid];
-                  const name = players.find((p) => p.id === pid)?.name ?? 'Player';
-                  return (
-                    <UpperBonusRing
-                      key={pid}
-                      sum={card ? getUpperSum(card) : 0}
-                      color={state.colors[pid] ?? 'blue'}
-                      label={name}
-                    />
-                  );
-                })}
-              </div>
-            </div>
           </div>
 
           {/* Lower Section */}
           <div className="space-y-1.5">
             {LOWER_CATEGORIES.map(renderRow)}
+          </div>
+        </div>
+
+        {/* Full-width Upper Bonus +35 Row (prevents 4P overflow into Lower column) */}
+        <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 px-1">
+          <div className="leading-tight shrink-0">
+            <div className="text-[9px] font-black uppercase tracking-wider text-slate-400">
+              Upper Bonus
+            </div>
+            <div className="text-xs font-black text-emerald-600">+35 pts</div>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            {displayedPlayers.map((pid) => {
+              const card = state.scorecards[pid];
+              const name = players.find((p) => p.id === pid)?.name ?? 'Player';
+              return (
+                <UpperBonusRing
+                  key={pid}
+                  sum={card ? getUpperSum(card) : 0}
+                  color={state.colors[pid] ?? 'blue'}
+                  label={name}
+                />
+              );
+            })}
           </div>
         </div>
 
