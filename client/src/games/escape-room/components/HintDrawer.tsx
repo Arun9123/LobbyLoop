@@ -11,7 +11,7 @@ const TIER_LABELS = ['Nudge', 'Clear Clue', 'Exact Solution'];
 
 export function HintDrawer({ room, state, onRevealHint, onClose }: HintDrawerProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 backdrop-blur-sm sm:items-center">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 p-4 backdrop-blur-sm sm:items-center">
       <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>

@@ -1,3 +1,4 @@
+import { Maximize2, Minimize2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Player } from '../../../types/player';
 import type {
@@ -17,6 +18,8 @@ interface ViewportSVGProps {
   viewportToast: string | null;
   onHotspotClick: (hotspot: HotspotConfig) => void;
   onPingHotspot?: (hotspot: HotspotConfig) => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }
 
 const PLAYER_RING_COLORS = ['#0284c7', '#db2777', '#059669', '#d97706'];
@@ -56,6 +59,8 @@ export function ViewportSVG({
   viewportToast,
   onHotspotClick,
   onPingHotspot,
+  isFullscreen = false,
+  onToggleFullscreen,
 }: ViewportSVGProps) {
   const [panX, setPanX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -422,9 +427,15 @@ export function ViewportSVG({
     });
 
   return (
-    <div className="space-y-2">
+    <div className={isFullscreen ? 'flex h-full w-full flex-col' : 'space-y-2'}>
       {/* Top Compass & Quick Wall Jump Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs">
+      <div
+        className={
+          isFullscreen
+            ? 'flex items-center justify-center gap-2 bg-slate-950/90 px-3 py-1.5 text-xs border-b border-slate-800/80'
+            : 'flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs'
+        }
+      >
         <div className="flex items-center gap-1.5">
           <div
             className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5"
@@ -483,9 +494,11 @@ export function ViewportSVG({
         onPointerCancel={finishDrag}
         onWheel={handleWheel}
         onKeyDown={handleKeyDown}
-        className={`relative w-full touch-pan-y overflow-hidden rounded-2xl border border-slate-800/20 bg-slate-950 shadow-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-          isDragging ? 'cursor-grabbing' : 'cursor-grab'
-        }`}
+        className={`relative w-full touch-pan-y overflow-hidden bg-slate-950 shadow-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+          isFullscreen
+            ? 'flex-1 rounded-none border-0 flex items-center justify-center'
+            : 'rounded-2xl border border-slate-800/20'
+        } ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
         <svg
           viewBox={`${panX} 0 600 320`}
@@ -572,6 +585,26 @@ export function ViewportSVG({
               {viewportToast}
             </div>
           </div>
+        )}
+
+        {/* YouTube-style Fullscreen Toggle (bottom-right inside viewport) */}
+        {onToggleFullscreen && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFullscreen();
+            }}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen (Landscape)'}
+            className="absolute right-2.5 bottom-2.5 z-10 rounded-lg bg-slate-950/70 p-2 text-white/90 backdrop-blur-xs transition hover:bg-slate-900 hover:text-white"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" />
+            ) : (
+              <Maximize2 className="h-4 w-4" />
+            )}
+          </button>
         )}
       </div>
     </div>
