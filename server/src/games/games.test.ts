@@ -509,6 +509,7 @@ test('direct match mid-game leave awards forfeit after 2 moves and blocks backTo
   assert.equal(left.roomDeleted, false);
   assert.equal(left.directFinishedLeft, true);
   assert.equal(left.matchFinishedByLeave, true);
+  assert.equal(left.leftPlayerMeta?.playerId, joined.room.viewerId);
   assert.equal(left.room?.phase, 'finished');
   assert.equal(left.room?.directOpponentLeft, true);
   assert.equal(left.room?.outcome?.status, 'won');

@@ -498,10 +498,6 @@ export class RoomManager {
       return { ok: false, error: 'Return to lobby before switching games.' };
     }
 
-    if (this.rooms.size >= MAX_ROOMS) {
-      return { ok: false, error: 'Server is at capacity. Please try again shortly.' };
-    }
-
     const game = getServerGame(gameId);
     if (!game) {
       return { ok: false, error: `Unknown game "${gameId}".` };
@@ -870,6 +866,7 @@ export class RoomManager {
     matchFinishedByLeave?: boolean;
     matchSeq?: number;
     matchDurationSeconds?: number;
+    leftPlayerMeta?: { playerId: string; authUserId?: string; socketId: string; isGuest: boolean };
     hostTransferredToName?: string;
     policyNote?: string;
   } {
@@ -883,6 +880,12 @@ export class RoomManager {
     if (!leaving) {
       return { roomDeleted: false, room: toRoomState(room) };
     }
+    const leftPlayerMeta = {
+      playerId: leaving.id,
+      authUserId: leaving.authUserId,
+      socketId: leaving.socketId,
+      isGuest: leaving.isGuest,
+    };
 
     if (room.isDirect) {
       // If match already finished, let the remaining player stay on the scoreboard!
@@ -924,6 +927,7 @@ export class RoomManager {
           matchFinishedByLeave: true,
           matchSeq: room.matchSeq,
           matchDurationSeconds,
+          leftPlayerMeta,
           leftPlayerName: leaving.name,
           policyNote: `${leaving.name} left — ${winner.name} wins by forfeit!`,
           room: toRoomState(room, winner.id),
@@ -1066,7 +1070,7 @@ export class RoomManager {
       leftPlayerName: leaving.name,
       matchEndedByLeave,
       ...(matchFinishedByLeave
-        ? { matchFinishedByLeave: true, matchSeq: room.matchSeq, matchDurationSeconds }
+        ? { matchFinishedByLeave: true, matchSeq: room.matchSeq, matchDurationSeconds, leftPlayerMeta }
         : {}),
       hostTransferredToName,
       ...(policyNote ? { policyNote } : {}),

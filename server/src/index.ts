@@ -278,7 +278,8 @@ function schedulePlayerDisconnectTimeout(code: string, playerId: string): void {
         void recordMultiplayerMatchResults(
           outcome.room,
           outcome.matchSeq,
-          outcome.matchDurationSeconds ?? 60
+          outcome.matchDurationSeconds ?? 60,
+          outcome.leftPlayerMeta
         );
       }
       if (outcome.policyNote) {
@@ -431,7 +432,8 @@ function departCurrentRoom(socket: Socket, options?: { reason?: 'left' | 'switch
       void recordMultiplayerMatchResults(
         outcome.room,
         outcome.matchSeq,
-        outcome.matchDurationSeconds ?? 60
+        outcome.matchDurationSeconds ?? 60,
+        outcome.leftPlayerMeta
       );
     }
     if (outcome.policyNote) {
@@ -494,20 +496,26 @@ function switchSocketToRoom(socket: Socket, nextCode: string | null): void {
 async function recordMultiplayerMatchResults(
   room: RoomState,
   matchSeq: number,
-  durationSeconds: number
+  durationSeconds: number,
+  forfeitLeaverMeta?: { playerId: string; authUserId?: string; socketId: string; isGuest: boolean }
 ): Promise<void> {
   if (!isDBConnected()) return;
   if (!room.outcome || room.outcome.status === 'ongoing') return;
   if (!roomManager.markMatchRecorded(room.code, matchSeq)) return;
 
-  const metas = roomManager.getPlayerMeta(room.code);
+  const metas = roomManager.getPlayerMeta(room.code).map((m) => ({ ...m, isForfeitLeaver: false }));
+  if (forfeitLeaverMeta && !metas.some((m) => m.playerId === forfeitLeaverMeta.playerId)) {
+    metas.push({ ...forfeitLeaverMeta, isForfeitLeaver: true });
+  }
   for (const m of metas) {
     if (m.isGuest || !m.authUserId) continue;
     try {
       const user = await UserModel.findById(m.authUserId);
       if (!user) continue;
       const won =
-        room.outcome.status === 'won' && room.outcome.winnerId === m.playerId;
+        !m.isForfeitLeaver &&
+        room.outcome.status === 'won' &&
+        room.outcome.winnerId === m.playerId;
 
       user.stats.gamesPlayed += 1;
       user.stats.totalTimeSeconds += durationSeconds;
@@ -527,6 +535,12 @@ async function recordMultiplayerMatchResults(
         played: prev.played + 1,
         won: prev.won + (won ? 1 : 0),
       });
+
+      if (m.isForfeitLeaver) {
+        await user.save();
+        io.to(m.socketId).emit('profile:updated', { dailyStreakAwarded: null });
+        continue;
+      }
 
       const matchRubies =
         ECONOMY_REWARDS.MATCH_PLAYED + (won ? ECONOMY_REWARDS.MATCH_WON_BONUS : 0);
