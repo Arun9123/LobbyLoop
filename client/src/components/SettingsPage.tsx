@@ -1,4 +1,7 @@
-import { ArrowLeft, Check } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, Check, LogOut } from 'lucide-react';
+import type { AuthUserProfile } from './ProfilePage';
+import { ConfirmDialog } from './shared/ConfirmDialog';
 
 export type AccentColor = 'red' | 'amber' | 'emerald' | 'blue' | 'indigo' | 'magenta';
 
@@ -12,32 +15,39 @@ const ACCENT_OPTIONS: Array<{ id: AccentColor; label: string; hex: string }> = [
 ];
 
 interface SettingsPageProps {
+  authUser: AuthUserProfile | null;
   soundEnabled: boolean;
   accentColor: AccentColor;
   onToggleSound: () => void;
   onChangeAccent: (color: AccentColor) => void;
+  onLogout: () => void;
   onBack: () => void;
 }
 
 export function SettingsPage({
+  authUser,
   soundEnabled,
   accentColor,
   onToggleSound,
   onChangeAccent,
+  onLogout,
   onBack,
 }: SettingsPageProps) {
-  return (
-    <div className="max-w-md mx-auto space-y-1.5">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-      >
-        <ArrowLeft className="w-3.5 h-3.5" />
-        Back
-      </button>
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
-      <h1 className="text-lg font-bold text-slate-900">Settings</h1>
+  return (
+    <div className="max-w-md mx-auto space-y-4">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="p-2 -ml-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+          aria-label="Back"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+        <h1 className="text-lg font-bold text-slate-900">Settings</h1>
+      </div>
 
       {/* Audio Section */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-3">
@@ -92,6 +102,46 @@ export function SettingsPage({
           })}
         </div>
       </div>
+
+      {/* Help & About */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">About</h2>
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-semibold text-slate-800">LobbyLoop</span>
+          <span className="text-slate-400 font-mono">v1.0.0</span>
+        </div>
+        <p className="text-[11px] text-slate-500 leading-relaxed">
+          Play classic board, puzzle, and party games solo, pass-and-play, or live with friends.
+        </p>
+      </div>
+
+      {/* Sign Out (only when signed in) */}
+      {authUser && (
+        <div className="pt-1 pb-4">
+          <button
+            type="button"
+            onClick={() => setConfirmSignOut(true)}
+            className="w-full py-3 rounded-2xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-bold text-rose-600 inline-flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
+          >
+            <LogOut className="w-4 h-4" />
+            Sign Out
+          </button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out?"
+        description="Are you sure you want to sign out of your account?"
+        confirmLabel="Sign Out"
+        cancelLabel="Cancel"
+        variant="danger"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={() => {
+          setConfirmSignOut(false);
+          onLogout();
+        }}
+      />
     </div>
   );
 }

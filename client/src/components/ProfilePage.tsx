@@ -1,19 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, CloudUpload, Copy, Dices, Eye, EyeOff, Fingerprint, Link2, LogOut, User, Users } from 'lucide-react';
+import { BarChart3, ChevronRight, CloudUpload, Eye, EyeOff, Fingerprint, Pencil, Settings, User } from 'lucide-react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import { AllGamesStatsModal, BadgeDetailModal, BadgesGalleryModal, DailyStreakModal, ReferralsModal } from './ProfileModals';
+import { BadgeDetailModal, BadgesGalleryModal, DailyStreakModal, LevelModal } from './ProfileModals';
 import { AnimatedFlame } from './shared/AnimatedFlame';
 import { BadgeArt, type BadgeCategory, type BadgeLevel } from './shared/BadgeArt';
-import { ConfirmDialog } from './shared/ConfirmDialog';
+import { CodeInput } from './shared/CodeInput';
 import { CustomSelect } from './shared/CustomSelect';
 import { RubyIcon } from './shared/RubyIcon';
-import { GAME_MODULES } from '../games/registry';
 import type { Player } from '../types/player';
-import { AVATARS, getAvatar } from '../utils/avatars';
+import { getAvatar } from '../utils/avatars';
 import { getBadgeMeta } from '../utils/badgeMeta';
-import { generateGuestName } from '../utils/identity';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from '../utils/serverUrl';
 
 export interface AuthUserProfile {
   id: string;
@@ -29,6 +27,13 @@ export interface AuthUserProfile {
     balance: number;
     lifetimeEarned: number;
   };
+  xp?: {
+    total: number;
+    level: number;
+    progressXp: number;
+    neededXp: number;
+  };
+  createdAt?: string;
   dailyStreak?: {
     current: number;
     best: number;
@@ -60,14 +65,11 @@ export interface AuthUserProfile {
 interface ProfilePageProps {
   player: Player;
   authUser: AuthUserProfile | null;
-  onUpdateName: (name: string) => void;
-  onUpdateAvatar: (avatarId: string) => void;
   onAuthSuccess: (token: string, user: AuthUserProfile) => void;
-  onUserUpdated?: (user: AuthUserProfile) => void;
-  onLogout: () => void;
-  onOpenFriends: () => void;
-  onOpenWallet?: () => void;
-  onBack: () => void;
+  onOpenEditProfile: () => void;
+  onOpenSettings: () => void;
+  onOpenReferral: () => void;
+  onOpenAnalytics: () => void;
 }
 
 const SECURITY_QUESTIONS = [
@@ -135,26 +137,16 @@ function FloatingInput({
 export function ProfilePage({
   player,
   authUser,
-  onUpdateName,
-  onUpdateAvatar,
   onAuthSuccess,
-  onUserUpdated,
-  onLogout,
-  onOpenFriends,
-  onOpenWallet,
-  onBack,
+  onOpenEditProfile,
+  onOpenSettings,
+  onOpenReferral,
+  onOpenAnalytics,
 }: ProfilePageProps) {
-  const [draftName, setDraftName] = useState(player.name);
-  const [savedNotice, setSavedNotice] = useState(false);
-  const [showAllAvatars, setShowAllAvatars] = useState(false);
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [showBadgesModal, setShowBadgesModal] = useState(false);
-  const [showGamesModal, setShowGamesModal] = useState(false);
-  const [showReferralsModal, setShowReferralsModal] = useState(false);
   const [showStreakModal, setShowStreakModal] = useState(false);
+  const [showLevelModal, setShowLevelModal] = useState(false);
   const [selectedBadge, setSelectedBadge] = useState<AuthUserProfile['badges'][number] | null>(null);
-  const [claimRefInput, setClaimRefInput] = useState('');
-  const [claimRefMsg, setClaimRefMsg] = useState<string | null>(null);
 
   // Auth form state
   const [authTab, setAuthTab] = useState<'register' | 'login'>('register');
@@ -168,8 +160,6 @@ export function ProfilePage({
   const [referralCode, setReferralCode] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [refCopied, setRefCopied] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -182,21 +172,6 @@ export function ProfilePage({
   }, []);
 
   const activeAvatar = getAvatar(player.avatarId);
-
-  const handleSaveName = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = draftName.trim().slice(0, 20);
-    if (!trimmed) return;
-    onUpdateName(trimmed);
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 1800);
-  };
-
-  const handleReroll = () => {
-    const fresh = generateGuestName();
-    setDraftName(fresh);
-    onUpdateName(fresh);
-  };
 
   const clearAuthForm = () => {
     setUsername('');
@@ -228,7 +203,7 @@ export function ProfilePage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username,
-          displayName: draftName.trim() || username,
+          displayName: player.name.trim() || username,
           avatarId: player.avatarId,
           referralCode: referralCode.trim() || undefined,
           credential,
@@ -303,7 +278,7 @@ export function ProfilePage({
         body: JSON.stringify({
           username,
           password,
-          displayName: draftName.trim() || username,
+          displayName: player.name.trim() || username,
           avatarId: player.avatarId,
           referralCode: referralCode.trim() || undefined,
           securityQuestion: authTab === 'register' ? securityQuestion : undefined,
@@ -323,109 +298,55 @@ export function ProfilePage({
 
   return (
     <div className="max-w-md mx-auto space-y-1.5">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-      >
-        <ArrowLeft className="w-3.5 h-3.5" />
-        Back
-      </button>
-
       {/* Profile Identity Card */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-5">
-        <div className="flex items-center gap-3.5">
-          <div
-            className={[
-              'w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border border-slate-200',
-              activeAvatar ? activeAvatar.bg : 'bg-slate-100 text-slate-500',
-            ].join(' ')}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div
+              className={[
+                'w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border border-slate-200',
+                activeAvatar ? activeAvatar.bg : 'bg-slate-100 text-slate-500',
+              ].join(' ')}
+            >
+              {activeAvatar ? activeAvatar.render('w-8 h-8') : <User className="w-6 h-6" />}
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold text-slate-900 leading-tight truncate">
+                {player.name}
+              </h1>
+              <p className="text-xs text-slate-500 truncate">
+                {authUser ? `@${authUser.username}` : 'Guest Profile'}
+              </p>
+              {authUser?.createdAt && (
+                <p className="text-[11px] text-slate-400">
+                  Member since{' '}
+                  {new Date(authUser.createdAt).toLocaleDateString(undefined, {
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0"
+            aria-label="Settings"
+            title="Settings"
           >
-            {activeAvatar ? activeAvatar.render('w-8 h-8') : <User className="w-6 h-6" />}
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-slate-900 leading-tight">{player.name}</h1>
-            <p className="text-xs text-slate-500">
-              {authUser
-                ? `@${authUser.username} · ${
-                    authUser.authProvider === 'google'
-                      ? 'Signed in with Google'
-                      : authUser.authProvider === 'password'
-                      ? 'Account'
-                      : 'Signed in with Passkey'
-                  }`
-                : 'Guest Profile'}
-            </p>
-          </div>
+            <Settings className="w-5 h-5" />
+          </button>
         </div>
 
-        {/* Display Name */}
-        <form onSubmit={handleSaveName} className="space-y-1.5">
-          <label className="block text-xs font-semibold text-slate-600">Display Name</label>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-              maxLength={20}
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
-            />
-            <button
-              type="button"
-              onClick={handleReroll}
-              className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:text-accent-600 hover:bg-accent-50 transition-colors shrink-0"
-              title="Randomize name"
-              aria-label="Randomize name"
-            >
-              <Dices className="w-4 h-4" />
-            </button>
-            <button
-              type="submit"
-              className="px-3.5 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors shrink-0"
-            >
-              {savedNotice ? <Check className="w-4 h-4" /> : 'Save'}
-            </button>
-          </div>
-        </form>
-
-        {/* SVG Avatars */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="block text-xs font-semibold text-slate-600">
-              Choose Avatar
-            </label>
-            <button
-              type="button"
-              onClick={() => setShowAllAvatars((v) => !v)}
-              className="text-[11px] font-semibold text-accent-600 hover:text-accent-700"
-            >
-              {showAllAvatars ? 'Show less' : `Show all (${AVATARS.length})`}
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2.5">
-            {(showAllAvatars ? AVATARS : AVATARS.slice(0, 6)).map((av) => {
-              const selected = player.avatarId === av.id;
-              return (
-                <button
-                  key={av.id}
-                  type="button"
-                  onClick={() => onUpdateAvatar(av.id)}
-                  title={av.label}
-                  aria-label={`Select ${av.label} avatar`}
-                  className={[
-                    'w-11 h-11 rounded-2xl flex items-center justify-center transition-all shrink-0',
-                    av.bg,
-                    selected
-                      ? 'ring-2 ring-accent-600'
-                      : 'opacity-85 hover:opacity-100',
-                  ].join(' ')}
-                >
-                  {av.render('w-7 h-7')}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenEditProfile}
+          className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+        >
+          <Pencil className="w-3.5 h-3.5" />
+          Edit profile
+        </button>
       </div>
 
       {/* Passkey Account / Stats & Badges */}
@@ -435,22 +356,41 @@ export function ProfilePage({
             <span className="text-sm font-bold text-slate-900">Account Stats &amp; Badges</span>
           </div>
 
-          {/* Rubies & Daily Streak Strip */}
+          {/* Level (left) & Daily Streak (right) */}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => onOpenWallet?.()}
-              className="rounded-2xl bg-rose-50/70 hover:bg-rose-50 border border-rose-200/80 p-3 text-left transition-colors flex items-center justify-between"
+              onClick={() => setShowLevelModal(true)}
+              className="rounded-2xl bg-indigo-50/70 hover:bg-indigo-50 border border-indigo-200/80 p-3 text-left transition-colors flex flex-col justify-between gap-1.5"
             >
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
-                  Rubies
+              <div className="flex items-center justify-between w-full">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                  Level
+                </span>
+                <span className="text-base font-black text-slate-900 tabular-nums">
+                  {authUser.xp?.level ?? 1}
+                </span>
+              </div>
+              <div className="space-y-1 w-full">
+                <div className="h-1.5 w-full rounded-full bg-indigo-200/70 overflow-hidden">
+                  <div
+                    className="h-full bg-indigo-600 rounded-full transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          ((authUser.xp?.progressXp ?? 0) /
+                            Math.max(1, authUser.xp?.neededXp ?? 250)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                  />
                 </div>
-                <div className="text-lg font-black text-slate-900 tabular-nums">
-                  {authUser.wallet?.balance ?? 0}
+                <div className="text-[10px] font-semibold text-indigo-700 tabular-nums">
+                  {authUser.xp?.progressXp ?? 0} / {authUser.xp?.neededXp ?? 250} XP
                 </div>
               </div>
-              <RubyIcon className="w-7 h-7" />
             </button>
 
             <button
@@ -471,21 +411,6 @@ export function ProfilePage({
                 className="w-8 h-8 shrink-0"
               />
             </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-2xl bg-slate-50 p-2.5 border border-slate-200/70">
-              <div className="text-base font-black text-slate-900">{authUser.stats.gamesPlayed}</div>
-              <div className="text-[11px] text-slate-500 font-medium">Played</div>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-2.5 border border-slate-200/70">
-              <div className="text-base font-black text-emerald-600">{authUser.stats.gamesWon}</div>
-              <div className="text-[11px] text-slate-500 font-medium">Wins</div>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-2.5 border border-slate-200/70">
-              <div className="text-base font-black text-accent-600">{authUser.stats.bestStreak}</div>
-              <div className="text-[11px] text-slate-500 font-medium">Best Streak</div>
-            </div>
           </div>
 
           {/* Badges Showcase */}
@@ -515,10 +440,10 @@ export function ProfilePage({
                       key={b.id}
                       type="button"
                       onClick={() => setSelectedBadge(b)}
-                      className="p-1.5 rounded-xl bg-white border border-slate-200/80 hover:border-amber-300 transition-colors shrink-0"
+                      className="p-2.5 rounded-2xl bg-white border border-slate-200/80 hover:border-amber-300 transition-colors shrink-0"
                       title={meta?.title ?? b.id}
                     >
-                      <BadgeArt category={b.category} level={b.level} className="w-9 h-9" />
+                      <BadgeArt category={b.category} level={b.level} className="w-11 h-11" />
                     </button>
                   );
                 })}
@@ -526,158 +451,43 @@ export function ProfilePage({
             )}
           </div>
 
-          {/* Top 3 Games Breakdown (Decluttered) */}
-          {authUser.stats.perGame && Object.keys(authUser.stats.perGame).length > 0 && (() => {
-            const entries = Object.entries(authUser.stats.perGame).sort(
-              (a, b) => b[1].played - a[1].played
-            );
-            const topThree = entries.slice(0, 3);
-            return (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-semibold text-slate-500">Top Games</div>
-                  {entries.length > 3 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowGamesModal(true)}
-                      className="text-[11px] font-semibold text-accent-600 hover:text-accent-700"
-                    >
-                      View All ({entries.length})
-                    </button>
-                  )}
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {topThree.map(([gid, gStats]) => {
-                    const gName = GAME_MODULES.find((g) => g.id === gid)?.name ?? gid;
-                    return (
-                      <div
-                        key={gid}
-                        className="px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-center"
-                      >
-                        <div className="font-semibold text-slate-800 truncate text-[11px]">
-                          {gName}
-                        </div>
-                        <div className="font-black text-slate-600 tabular-nums mt-0.5">
-                          {gStats.won}/{gStats.played}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Friends Button */}
+          {/* Analytics Row */}
           <button
             type="button"
-            onClick={onOpenFriends}
-            className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            onClick={onOpenAnalytics}
+            className="w-full rounded-2xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 px-3.5 py-3 flex items-center justify-between gap-2 text-left transition-colors"
           >
-            <Users className="w-4 h-4" />
-            Friends &amp; Requests
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BarChart3 className="w-5 h-5 text-accent-600 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900">Analytics</div>
+                <div className="text-[11px] text-slate-500">
+                  Match stats, win rates &amp; streaks
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
 
-          {/* Referral Code */}
-          <div className="rounded-2xl bg-accent-50/70 border border-accent-100 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[11px] font-semibold text-accent-700">Your Referral Code</div>
-                <div className="text-sm font-black font-mono tracking-wider text-accent-950">
-                  {authUser.referralCode}
+          {/* Invite Friends & Earn Rubies */}
+          <button
+            type="button"
+            onClick={onOpenReferral}
+            className="w-full rounded-2xl bg-accent-50/70 hover:bg-accent-50 border border-accent-100 px-3.5 py-3 flex items-center justify-between gap-2 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <RubyIcon className="w-5 h-5 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900">
+                  Invite friends and earn rubies
+                </div>
+                <div className="text-[11px] text-accent-700">
+                  +150 Rubies for both of you
                 </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(authUser.referralCode);
-                    setRefCopied(true);
-                    window.setTimeout(() => setRefCopied(false), 1800);
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-white text-accent-700 text-xs font-semibold inline-flex items-center gap-1 border border-accent-200"
-                >
-                  {refCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {refCopied ? 'Copied' : 'Code'}
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const url = `${window.location.origin}/profile?ref=${authUser.referralCode}`;
-                    await navigator.clipboard.writeText(url);
-                    setLinkCopied(true);
-                    window.setTimeout(() => setLinkCopied(false), 1800);
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold inline-flex items-center gap-1"
-                >
-                  {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                  {linkCopied ? 'Copied' : 'Link'}
-                </button>
-              </div>
             </div>
-
-            <div className="flex items-center justify-between pt-1.5 border-t border-accent-100 text-[11px]">
-              <span className="text-accent-800 font-medium">
-                {authUser.referralCount} {authUser.referralCount === 1 ? 'friend' : 'friends'} referred
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowReferralsModal(true)}
-                className="font-bold text-accent-700 hover:text-accent-900"
-              >
-                View Referrals
-              </button>
-            </div>
-
-            {!authUser.referredBy && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setClaimRefMsg(null);
-                  const token = localStorage.getItem('lobbyloop_auth_token');
-                  if (!token || !claimRefInput.trim()) return;
-                  const res = await fetch(`${SERVER_URL}/api/auth/referral/claim`, {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      Authorization: `Bearer ${token}`,
-                    },
-                    body: JSON.stringify({ referralCode: claimRefInput.trim() }),
-                  });
-                  const d = await res.json();
-                  if (!d.ok) {
-                    setClaimRefMsg(d.error || 'Could not claim code.');
-                  } else if (d.user) {
-                    onUserUpdated?.(d.user);
-                    setClaimRefInput('');
-                    setClaimRefMsg(`Claimed! +150 Rubies & friends with @${d.referrerUsername}`);
-                  }
-                }}
-                className="pt-2 border-t border-accent-100 space-y-1.5"
-              >
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={claimRefInput}
-                    onChange={(e) => setClaimRefInput(e.target.value.toUpperCase())}
-                    placeholder="Have a referral code? (+150 Rubies)"
-                    maxLength={10}
-                    className="flex-1 px-2.5 py-1.5 rounded-xl bg-white border border-accent-200 text-xs font-mono uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500"
-                  />
-                  <button
-                    type="submit"
-                    disabled={claimRefInput.trim().length < 3}
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold"
-                  >
-                    Claim
-                  </button>
-                </div>
-                {claimRefMsg && (
-                  <div className="text-[11px] font-semibold text-accent-800">{claimRefMsg}</div>
-                )}
-              </form>
-            )}
-          </div>
+            <ChevronRight className="w-4 h-4 text-accent-600 shrink-0" />
+          </button>
         </div>
       ) : (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">
@@ -888,13 +698,17 @@ export function ProfilePage({
                   </div>
                 )}
                 {authTab === 'register' && (
-                  <FloatingInput
-                    label="Referral code (optional)"
-                    maxLength={10}
-                    value={referralCode}
-                    onChange={(val) => setReferralCode(val.toUpperCase())}
-                    className="font-mono uppercase"
-                  />
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Referral code (optional)
+                    </div>
+                    <CodeInput
+                      value={referralCode}
+                      onChange={setReferralCode}
+                      accent="blue"
+                      ariaLabel="Referral code (optional)"
+                    />
+                  </div>
                 )}
                 <button
                   type="submit"
@@ -946,47 +760,15 @@ export function ProfilePage({
         </div>
       )}
       {authUser && (
-        <div className="pt-2 pb-4 flex justify-center">
-          <button
-            type="button"
-            onClick={() => setConfirmSignOut(true)}
-            className="px-5 py-2.5 rounded-2xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition-colors shadow-2xs"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sign Out
-          </button>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={confirmSignOut}
-        title="Sign out?"
-        description="Are you sure you want to sign out of your account?"
-        confirmLabel="Sign Out"
-        cancelLabel="Cancel"
-        variant="danger"
-        onCancel={() => setConfirmSignOut(false)}
-        onConfirm={() => {
-          setConfirmSignOut(false);
-          onLogout();
-        }}
-      />
-
-      {authUser && (
         <>
           <BadgesGalleryModal
             open={showBadgesModal}
             onClose={() => setShowBadgesModal(false)}
           />
-          <AllGamesStatsModal
-            open={showGamesModal}
-            perGame={authUser.stats.perGame}
-            onClose={() => setShowGamesModal(false)}
-          />
-          <ReferralsModal
-            open={showReferralsModal}
-            referralCode={authUser.referralCode}
-            onClose={() => setShowReferralsModal(false)}
+          <LevelModal
+            open={showLevelModal}
+            xp={authUser.xp}
+            onClose={() => setShowLevelModal(false)}
           />
           <DailyStreakModal
             open={showStreakModal}

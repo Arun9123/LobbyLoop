@@ -200,7 +200,7 @@ export function BadgeArt({
         fill={`url(#${rimId})`}
       />
       <path
-        d="M22 6.8L33.8 11.5V21.2C33.8 28.4 28.7 34.1 22 37.2C15.3 34.1 10.2 28.4 10.2 21.2V11.5L22 6.8Z"
+        d="M22 8.2L32.6 12.4V21.2C32.6 27.7 28 32.9 22 35.7C16 32.9 11.4 27.7 11.4 21.2V12.4L22 8.2Z"
         fill={`url(#${bgId})`}
         stroke={pal.stroke}
         strokeWidth="1"
@@ -210,14 +210,16 @@ export function BadgeArt({
       {/* Top Glint */}
       {!locked && (
         <path
-          d="M22 6.8L33.8 11.5V16.5C29.5 14 14.5 14 10.2 16.5V11.5L22 6.8Z"
+          d="M22 8.2L32.6 12.4V16.8C28.8 14.6 15.2 14.6 11.4 16.8V12.4L22 8.2Z"
           fill="#FFFFFF"
           fillOpacity="0.15"
         />
       )}
 
-      {/* Center Emblem */}
-      {renderMotif(category, pal.accent)}
+      {/* Center Emblem (scaled for crisp breathing room) */}
+      <g transform="translate(22, 22) scale(0.8) translate(-22, -22)">
+        {renderMotif(category, pal.accent)}
+      </g>
 
       {/* Tier 3/4 Top Star or Ruby Gem */}
       {showCrownGem && !locked && (

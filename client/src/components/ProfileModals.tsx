@@ -8,7 +8,7 @@ import { AnimatedFlame } from './shared/AnimatedFlame';
 import { BadgeArt, type BadgeCategory, type BadgeLevel } from './shared/BadgeArt';
 import { RubyIcon } from './shared/RubyIcon';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from '../utils/serverUrl';
 
 export interface BadgeCatalogItem {
   id: string;
@@ -488,6 +488,158 @@ export function BadgeDetailModal({
               </span>
             )}
           </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+export function LevelModal({
+  open,
+  xp,
+  onClose,
+}: {
+  open: boolean;
+  xp?: { total: number; level: number; progressXp: number; neededXp: number };
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<'progress' | 'rules'>('progress');
+  if (!open) return null;
+
+  const total = xp?.total ?? 0;
+  const level = xp?.level ?? 1;
+  const progressXp = xp?.progressXp ?? 0;
+  const neededXp = xp?.neededXp ?? 250;
+  const pct = Math.min(100, Math.round((progressXp / Math.max(1, neededXp)) * 100));
+
+  const upcomingLevels = [1, 2, 3, 4].map((offset) => {
+    const targetLevel = level + offset;
+    const requiredTotal = (targetLevel - 1) * (targetLevel - 1) * 250;
+    return {
+      level: targetLevel,
+      requiredTotal,
+      xpRemaining: Math.max(0, requiredTotal - total),
+    };
+  });
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h2 className="text-sm font-bold text-slate-900">Level &amp; XP</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="px-5 pt-3 flex items-center gap-1.5">
+          {(['progress', 'rules'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                tab === t
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {t === 'progress' ? 'Progress' : 'XP Rules'}
+            </button>
+          ))}
+        </div>
+
+        <div className="p-5 space-y-4">
+          {tab === 'progress' ? (
+            <>
+              <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                      Current Level
+                    </div>
+                    <div className="text-2xl font-black text-slate-900">Level {level}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Total XP
+                    </div>
+                    <div className="text-sm font-black text-indigo-700 tabular-nums">{total}</div>
+                  </div>
+                </div>
+                <div className="h-2 w-full rounded-full bg-indigo-200/70 overflow-hidden">
+                  <div
+                    className="h-full bg-indigo-600 rounded-full transition-all"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <div className="text-[11px] font-semibold text-indigo-700 tabular-nums">
+                  {progressXp} / {neededXp} XP to Level {level + 1}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-xs font-bold text-slate-700">Upcoming Milestones</div>
+                <div className="space-y-1.5">
+                  {upcomingLevels.map((m) => (
+                    <div
+                      key={m.level}
+                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-xs"
+                    >
+                      <span className="font-bold text-slate-800">Level {m.level}</span>
+                      <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                        {m.requiredTotal.toLocaleString()} XP ({m.xpRemaining.toLocaleString()} to go)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-2.5 text-xs text-slate-600">
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3 space-y-1.5">
+                <div className="font-bold text-slate-900">Multiplayer &amp; Friends</div>
+                <div className="flex justify-between">
+                  <span>Finish a match</span>
+                  <span className="font-bold text-indigo-600">+15 XP</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Win bonus</span>
+                  <span className="font-bold text-emerald-600">+35 XP (50 total)</span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3 space-y-1.5">
+                <div className="font-bold text-slate-900">Solo &amp; Pass-and-Play</div>
+                <div className="flex justify-between">
+                  <span>Finish a match</span>
+                  <span className="font-bold text-indigo-600">+5 XP</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Win bonus</span>
+                  <span className="font-bold text-emerald-600">+10 XP (15 total)</span>
+                </div>
+              </div>
+
+              <ul className="text-[11px] text-slate-500 space-y-1 list-disc pl-4">
+                <li>Daily XP cap: 300 XP per day (resets at 12:00 AM local time).</li>
+                <li>Abandoned matches do not award XP.</li>
+                <li>XP measures level progress only and is separate from Rubies.</li>
+              </ul>
+            </div>
+          )}
         </div>
       </div>
     </div>,
