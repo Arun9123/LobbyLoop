@@ -256,10 +256,10 @@ test('double disconnect keeps remaining player host transfer deadline valid', ()
   assert.equal(snapAfter.hostDisconnectDeadline, null);
 });
 
-test('Phase 3 disconnectPolicy handles 2P forfeit, early abort, and 3P Ludo elimination', () => {
+test('Phase 3 disconnectPolicy handles 2P technical victory, 3P Ludo elimination, and 3P->2P->1P technical victory', () => {
   const manager = new RoomManager();
 
-  // 1. Early abort in 2P (< 2 moves made) returns to lobby with no winner/score
+  // 1. Leaving at any point in a 2P room (even after 1 move) awards silent Technical Victory (no rewards)
   const early = manager.createRoom('tic-tac-toe', p1, 'sess-e1', 'sock-e1');
   assert.equal(early.ok, true);
   if (!early.ok) return;
@@ -269,31 +269,20 @@ test('Phase 3 disconnectPolicy handles 2P forfeit, early abort, and 3P Ludo elim
   manager.startGame(eCode, 'sess-e1');
   manager.makeMove(eCode, 'sess-e1', { index: 0 });
   const earlyLeave = manager.leaveRoom(eCode, 'sess-e2');
-  assert.equal(earlyLeave.matchEndedByLeave, true);
+  assert.equal(earlyLeave.matchEndedByLeave, false);
   assert.equal(earlyLeave.matchFinishedByLeave, undefined);
-  assert.equal(earlyLeave.room?.phase, 'lobby');
-
-  // 2. Forfeit win in 2P (>= 2 moves made) awards win to remaining player
-  const ff = manager.createRoom('tic-tac-toe', p1, 'sess-f1', 'sock-f1');
-  assert.equal(ff.ok, true);
-  if (!ff.ok) return;
-  const fCode = ff.room.code;
-  const fj2 = manager.joinRoom(fCode, p2, 'sess-f2', 'sock-f2');
-  assert.equal(fj2.ok, true);
-  if (!fj2.ok) return;
-  manager.toggleReady(fCode, 'sess-f2');
-  manager.startGame(fCode, 'sess-f1');
-  manager.makeMove(fCode, 'sess-f1', { index: 0 });
-  manager.makeMove(fCode, 'sess-f2', { index: 3 });
-  const ffLeave = manager.leaveRoom(fCode, 'sess-f2');
-  assert.equal(ffLeave.matchFinishedByLeave, true);
-  assert.equal(ffLeave.room?.phase, 'finished');
-  assert.equal(ffLeave.room?.outcome?.status, 'won');
-  if (ffLeave.room?.outcome?.status === 'won') {
-    assert.equal(ffLeave.room.outcome.winnerId, ff.room.viewerId);
+  assert.equal(earlyLeave.policyNote, undefined);
+  assert.equal(earlyLeave.room?.phase, 'finished');
+  assert.equal(earlyLeave.room?.technicalVictory, true);
+  assert.equal(earlyLeave.room?.directOpponentLeft, true);
+  assert.equal(earlyLeave.room?.outcome?.status, 'won');
+  assert.equal(earlyLeave.room?.players[0].score, 0);
+  if (earlyLeave.room?.outcome?.status === 'won') {
+    assert.equal(earlyLeave.room.outcome.winnerId, early.room.viewerId);
   }
+  assert.equal(manager.playAgain(eCode, 'sess-e1').ok, false);
 
-  // 3. 3P Ludo elimination keeps remaining 2 players playing
+  // 2. 3P Ludo: 1st leaver removes from turn order (2 remain playing); 2nd leaver gives Technical Victory
   const ludo = manager.createRoom('ludo', p1, 'sess-l1', 'sock-l1');
   assert.equal(ludo.ok, true);
   if (!ludo.ok) return;
@@ -311,6 +300,15 @@ test('Phase 3 disconnectPolicy handles 2P forfeit, early abort, and 3P Ludo elim
   assert.equal(lState.players.length, 2);
   assert.equal(lState.players.includes(ludo.room.viewerId!), false);
   assert.equal(lState.players.includes(lState.currentPlayerId), true);
+
+  const lLeave2 = manager.leaveRoom(lCode, 'sess-l2');
+  assert.equal(lLeave2.room?.phase, 'finished');
+  assert.equal(lLeave2.room?.technicalVictory, true);
+  assert.equal(lLeave2.matchFinishedByLeave, undefined);
+  assert.equal(lLeave2.policyNote, undefined);
+  if (lLeave2.room?.outcome?.status === 'won') {
+    assert.equal(lLeave2.room.outcome.winnerId, lj3.room.viewerId);
+  }
 });
 
 test('continue-policy race games remove leavers and resolve finished/locked boards', () => {
@@ -343,15 +341,17 @@ test('continue-policy race games remove leavers and resolve finished/locked boar
     assert.equal(g2Out.winnerId, 'p1');
   }
 
-  // RoomManager leaveRoom cleans up departed player from 2048 state/statuses
+  // RoomManager leaveRoom cleans up departed player from 3P 2048 state/statuses while 2 remain
   const g2 = manager.createRoom('2048', p1, 'sess-g1', 'sock-g1');
   assert.equal(g2.ok, true);
   if (!g2.ok) return;
   const gCode = g2.room.code;
   const gj2 = manager.joinRoom(gCode, p2, 'sess-g2', 'sock-g2');
-  assert.equal(gj2.ok, true);
-  if (!gj2.ok) return;
+  const gj3 = manager.joinRoom(gCode, { id: 'p3', name: 'CalmHare', isGuest: true }, 'sess-g3', 'sock-g3');
+  assert.equal(gj2.ok && gj3.ok, true);
+  if (!gj2.ok || !gj3.ok) return;
   manager.toggleReady(gCode, 'sess-g2');
+  manager.toggleReady(gCode, 'sess-g3');
   manager.startGame(gCode, 'sess-g1');
   const gLeave = manager.leaveRoom(gCode, 'sess-g1');
   assert.equal(gLeave.room?.phase, 'playing');
@@ -360,9 +360,15 @@ test('continue-policy race games remove leavers and resolve finished/locked boar
     boards: Record<string, unknown>;
     playerStatuses: Record<string, unknown>;
   };
-  assert.deepEqual(gState.playerIds, [gj2.room.viewerId]);
+  assert.deepEqual(gState.playerIds, [gj2.room.viewerId, gj3.room.viewerId]);
   assert.equal(gState.boards[g2.room.viewerId!], undefined);
   assert.equal(gState.playerStatuses[g2.room.viewerId!], undefined);
+
+  // When 2nd player leaves (1 left), remaining player gets Technical Victory
+  const gLeave2 = manager.leaveRoom(gCode, 'sess-g2');
+  assert.equal(gLeave2.room?.phase, 'finished');
+  assert.equal(gLeave2.room?.technicalVictory, true);
+  assert.equal(gLeave2.room?.directOpponentLeft, true);
 });
 
 test('yatzy and google-feud re-check end conditions on player elimination', () => {
@@ -488,7 +494,7 @@ test('roomManager increments matchSeq across backToLobby and assigns unique seat
   assert.equal(manager.markMatchRecorded(tCode, secondSeq), true);
 });
 
-test('direct match mid-game leave awards forfeit after 2 moves and blocks backToLobby', () => {
+test('direct match mid-game leave awards silent technical victory immediately and blocks backToLobby', () => {
   const manager = new RoomManager();
   const created = manager.createRoom('tic-tac-toe', p1, 'sess-d1', 'sock-d1', { isDirect: true });
   assert.equal(created.ok, true);
@@ -502,20 +508,21 @@ test('direct match mid-game leave awards forfeit after 2 moves and blocks backTo
   // Direct rooms have no lobby
   assert.equal(manager.backToLobby(code, 'sess-d1').ok, false);
 
-  // After 2+ moves, leaving awards forfeit win instead of deleting room
-  assert.equal(manager.makeMove(code, 'sess-d1', { index: 0 }).ok, true);
-  assert.equal(manager.makeMove(code, 'sess-d2', { index: 3 }).ok, true);
+  // Even before 2 moves, leaving awards silent Technical Victory (no stats/rewards, no rematch)
   const left = manager.leaveRoom(code, 'sess-d2');
   assert.equal(left.roomDeleted, false);
   assert.equal(left.directFinishedLeft, true);
-  assert.equal(left.matchFinishedByLeave, true);
-  assert.equal(left.leftPlayerMeta?.playerId, joined.room.viewerId);
+  assert.equal(left.matchFinishedByLeave, undefined);
+  assert.equal(left.policyNote, undefined);
   assert.equal(left.room?.phase, 'finished');
+  assert.equal(left.room?.technicalVictory, true);
   assert.equal(left.room?.directOpponentLeft, true);
+  assert.equal(left.room?.players[0].score, 0);
   assert.equal(left.room?.outcome?.status, 'won');
   if (left.room?.outcome?.status === 'won') {
     assert.equal(left.room.outcome.winnerId, created.room.viewerId);
   }
+  assert.equal(manager.playAgain(code, 'sess-d1').ok, false);
 });
 
 test('direct match finished leave keeps opponent on scoreboard', () => {

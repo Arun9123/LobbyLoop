@@ -282,7 +282,9 @@ function schedulePlayerDisconnectTimeout(code: string, playerId: string): void {
           outcome.leftPlayerMeta
         );
       }
-      if (outcome.policyNote) {
+      if (outcome.room.technicalVictory) {
+        // No notice popup and no stats/rewards on Technical Victory
+      } else if (outcome.policyNote) {
         io.to(code).emit('room:notice', {
           message: outcome.hostTransferredToName
             ? `${outcome.policyNote} ${outcome.hostTransferredToName} is now host.`
@@ -436,7 +438,9 @@ function departCurrentRoom(socket: Socket, options?: { reason?: 'left' | 'switch
         outcome.leftPlayerMeta
       );
     }
-    if (outcome.policyNote) {
+    if (outcome.room.technicalVictory) {
+      // No notice popup and no stats/rewards on Technical Victory
+    } else if (outcome.policyNote) {
       io.to(code).emit('room:notice', {
         message: outcome.hostTransferredToName
           ? `${outcome.policyNote} ${outcome.hostTransferredToName} is now host.`
