@@ -26,7 +26,6 @@ export type GameOutcome =
   | {
       status: 'won';
       winnerId: string;
-      winnerIds?: string[];
       winningLine?: number[];
       winningCells?: Array<[number, number]>;
     }
@@ -43,7 +42,6 @@ export interface ServerGameModule<TState = unknown, TMove = unknown> {
   maxPlayers: number;
   simultaneousInRoom?: boolean;
   disconnectPolicy?: DisconnectPolicy;
-  allowsPostGameMove?: (move: unknown) => boolean;
   projectStateForPlayer?: (state: TState, playerId: string) => unknown;
   removePlayer?: (state: TState, playerId: string) => TState;
   createInitialState: (players: PlayerInfo[]) => TState;

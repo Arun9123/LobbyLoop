@@ -575,9 +575,6 @@ export class RoomManager {
 
     const ordered = this.getOrderedPlayersForRound(room);
     const initialState = game.createInitialState(ordered);
-    if (room.gameId === 'escape-room' && initialState && typeof initialState === 'object') {
-      (initialState as { hostId?: string }).hostId = room.hostId;
-    }
     room.gameState = initialState;
     room.outcome = { status: 'ongoing' };
     room.phase = 'playing';
@@ -605,10 +602,7 @@ export class RoomManager {
       return { ok: false, error: 'Game module not found.' };
     }
 
-    const isPostGameAllowed =
-      room.phase === 'finished' && Boolean(game.allowsPostGameMove?.(move));
-
-    if ((room.phase !== 'playing' && !isPostGameAllowed) || !room.gameState) {
+    if (room.phase !== 'playing' || !room.gameState) {
       return { ok: false, error: 'Game is not currently active.' };
     }
 
@@ -618,7 +612,6 @@ export class RoomManager {
     }
 
     if (
-      room.phase === 'playing' &&
       room.startedAt &&
       COUNTDOWN_GAMES.has(room.gameId) &&
       Date.now() - room.startedAt < COUNTDOWN_MS - 150
@@ -626,16 +619,13 @@ export class RoomManager {
       return { ok: false, error: 'Game is starting…' };
     }
 
-    const prevPhase = room.phase;
     const result = game.applyMove(room.gameState, player.id, move);
     if (!result.ok) {
       return { ok: false, error: result.error };
     }
 
     room.gameState = result.state;
-    if (room.phase === 'playing') {
-      room.movesMade += 1;
-    }
+    room.movesMade += 1;
     const outcome = game.evaluateOutcome(result.state);
     room.outcome = outcome;
     let justFinished = false;
@@ -649,30 +639,18 @@ export class RoomManager {
       if (winner) {
         winner.score += 1;
       }
-      if (prevPhase === 'playing') {
-        justFinished = true;
-        matchDurationSeconds = room.startedAt
-          ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
-          : 60;
-      }
+      justFinished = true;
+      matchDurationSeconds = room.startedAt
+        ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
+        : 60;
     } else if (outcome.status === 'draw') {
       room.phase = 'finished';
       room.rematchVotes = [];
       for (const p of room.players) p.disconnectDeadline = null;
-      if (prevPhase === 'playing') {
-        justFinished = true;
-        matchDurationSeconds = room.startedAt
-          ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
-          : 60;
-      }
-    } else if (isPostGameAllowed) {
-      room.phase = 'playing';
-      room.rematchVotes = [];
-      room.startedAt = Date.now();
-      room.matchSeq += 1;
-      if ((move as { type?: string } | null)?.type === 'play_again') {
-        room.roundNumber += 1;
-      }
+      justFinished = true;
+      matchDurationSeconds = room.startedAt
+        ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
+        : 60;
     }
 
     this.touch(room);
@@ -741,9 +719,6 @@ export class RoomManager {
     room.startingPlayerIndex = (room.startingPlayerIndex + 1) % room.players.length;
     const ordered = this.getOrderedPlayersForRound(room);
     const initialState = game.createInitialState(ordered);
-    if (room.gameId === 'escape-room' && initialState && typeof initialState === 'object') {
-      (initialState as { hostId?: string }).hostId = room.hostId;
-    }
     room.gameState = initialState;
     room.outcome = { status: 'ongoing' };
     room.phase = 'playing';
@@ -956,9 +931,6 @@ export class RoomManager {
           ? null
           : Date.now() + HOST_DISCONNECT_TRANSFER_MS;
       hostTransferredToName = nextHost.name;
-      if (room.gameId === 'escape-room' && room.gameState && typeof room.gameState === 'object') {
-        (room.gameState as { hostId?: string }).hostId = room.hostId;
-      }
     }
 
     let matchEndedByLeave = false;
@@ -971,7 +943,7 @@ export class RoomManager {
 
       if (room.phase === 'playing' && game && room.gameState) {
         if (policy === 'continue' && room.players.length >= 1) {
-          // Race / Escape Room: keep remaining player(s) going
+          // Race games: keep remaining player(s) going
           policyNote = `${leaving.name} left — match continues.`;
         } else if (policy === 'eliminate' && room.players.length >= 2 && game.removePlayer) {
           room.gameState = game.removePlayer(room.gameState, leaving.id);
@@ -1104,9 +1076,6 @@ export class RoomManager {
     room.hostId = nextHost.id;
     nextHost.ready = true;
     room.hostDisconnectDeadline = null;
-    if (room.gameId === 'escape-room' && room.gameState && typeof room.gameState === 'object') {
-      (room.gameState as { hostId?: string }).hostId = room.hostId;
-    }
     this.touch(room);
     return { transferred: true, newHostName: nextHost.name };
   }

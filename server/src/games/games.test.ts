@@ -313,30 +313,6 @@ test('Phase 3 disconnectPolicy handles 2P forfeit, early abort, and 3P Ludo elim
   assert.equal(lState.players.includes(lState.currentPlayerId), true);
 });
 
-test('Escape Room keeps room hostId synced and awards co-op winnerIds to all teammates', () => {
-  const manager = new RoomManager();
-  const created = manager.createRoom('escape-room', p1, 'sess-r1', 'sock-r1');
-  assert.equal(created.ok, true);
-  if (!created.ok) return;
-  const code = created.room.code;
-  const j2 = manager.joinRoom(code, p2, 'sess-r2', 'sock-r2');
-  assert.equal(j2.ok, true);
-  if (!j2.ok) return;
-  manager.toggleReady(code, 'sess-r2');
-  const started = manager.startGame(code, 'sess-r1');
-  assert.equal(started.ok, true);
-  if (!started.ok) return;
-  const esState = started.room.gameState as { hostId: string; playerIds: string[]; mode: string; phase: string };
-  assert.equal(esState.hostId, created.room.hostId);
-
-  const esMod = getServerGame('escape-room')!;
-  const outcome = esMod.evaluateOutcome({ ...esState, phase: 'escaped', mode: 'coop' });
-  assert.equal(outcome.status, 'won');
-  if (outcome.status === 'won') {
-    assert.deepEqual(outcome.winnerIds, esState.playerIds);
-  }
-});
-
 test('PresenceManager and RoomManager detect active games/rooms across sockets for an account', () => {
   const pm = new PresenceManager();
   pm.registerSocket('u1', 'sock-a');

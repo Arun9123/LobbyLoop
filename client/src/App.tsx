@@ -177,43 +177,16 @@ function getTurnBackgroundClass(gameState: unknown, outcome: GameOutcome): strin
 }
 
 function getPlacementStatuses(
-  gameState: unknown,
-  players?: Array<{ id: string }>,
-  gameId?: string
+  gameState: unknown
 ): Record<string, string> | undefined {
   const state = gameState as {
     phase?: string;
     ready?: Record<string, boolean>;
-    mode?: 'coop' | 'race';
-    hostId?: string;
-    solvedPuzzles?: string[];
-    pinnedClues?: Array<{ byPlayerId: string }>;
-    playerRuns?: Record<string, { solvedPuzzles: string[]; escapedAt: number | null }>;
     playerStatuses?: Record<string, string>;
   } | null;
 
   if (state?.playerStatuses) {
     return state.playerStatuses;
-  }
-
-  if (gameId === 'escape-room' && state && players) {
-    const statuses: Record<string, string> = {};
-    for (const p of players) {
-      if (state.phase === 'selecting') {
-        statuses[p.id] = p.id === state.hostId ? 'Choosing room...' : 'Waiting for host';
-      } else if (state.phase === 'escaped') {
-        statuses[p.id] = 'Escaped!';
-      } else if (state.mode === 'race') {
-        const solved = state.playerRuns?.[p.id]?.solvedPuzzles?.length ?? 0;
-        statuses[p.id] = `${solved} solved`;
-      } else {
-        const myClues =
-          state.pinnedClues?.filter((c) => c.byPlayerId === p.id).length ?? 0;
-        const teamSolved = state.solvedPuzzles?.length ?? 0;
-        statuses[p.id] = `${myClues} clues · ${teamSolved} solved`;
-      }
-    }
-    return statuses;
   }
 
   if (state?.phase !== 'placement' || !state.ready) return undefined;
@@ -958,17 +931,12 @@ export function App() {
   // Apply move in local mode
   const handleLocalMove = (move: unknown) => {
     setLocalSession((prev) => {
-      if (!prev) return prev;
-      const moveType = (move as { type?: string } | null)?.type;
-      const isEscapePostGameReset =
-        prev.gameId === 'escape-room' &&
-        (moveType === 'back_to_selector' || moveType === 'play_again');
-      if (prev.outcome.status !== 'ongoing' && !isEscapePostGameReset) return prev;
+      if (!prev || prev.outcome.status !== 'ongoing') return prev;
       const game = getGameModule(prev.gameId);
       if (!game) return prev;
 
       let activeId = prev.gameState.currentPlayerId as string;
-      if (prev.gameId === 'escape-room' || game.uiConfig?.simultaneousInRoom) {
+      if (game.uiConfig?.simultaneousInRoom) {
         activeId = prev.players[0]?.id ?? '';
       } else if (
         prev.gameId === 'battleship' &&
@@ -1564,9 +1532,7 @@ export function App() {
               const displayState = displayActiveState ?? room.gameState;
               const displayTurnPlayerId = (displayState as { currentPlayerId: string })
                 .currentPlayerId;
-              const isEscapeRoom = room.gameId === 'escape-room';
-              const isSimultaneous =
-                isEscapeRoom || Boolean(roomGame.uiConfig?.simultaneousInRoom);
+              const isSimultaneous = Boolean(roomGame.uiConfig?.simultaneousInRoom);
               const isPlacement =
                 room.gameId === 'battleship' &&
                 (room.gameState as { phase?: string }).phase === 'placement';
@@ -1583,11 +1549,7 @@ export function App() {
                     currentPlayerId={displayTurnPlayerId}
                     viewerPlayerId={myRoomPlayerId}
                     playerColors={getPlayerDotColors(displayState)}
-                    playerStatuses={getPlacementStatuses(
-                      displayState,
-                      room.players,
-                      room.gameId
-                    )}
+                    playerStatuses={getPlacementStatuses(displayState)}
                     playerCards={buildPlayerCards(
                       roomGame,
                       displayState,
@@ -1609,7 +1571,6 @@ export function App() {
                         : undefined
                     }
                     hidePlayerCards={Boolean(roomGame.uiConfig?.hideScoreboardCards)}
-                    hidePostGameBanner={isEscapeRoom}
                     rematchVotes={room.rematchVotes}
                     rematchNeeded={room.players.filter((p) => p.connected).length}
                     hasVotedRematch={Boolean(room.rematchVotes?.includes(myRoomPlayerId))}
@@ -1787,7 +1748,7 @@ export function App() {
                 <Board
                   state={localSession.gameState}
                   currentPlayerId={
-                    localSession.gameId === 'escape-room' || game.uiConfig?.simultaneousInRoom
+                    game.uiConfig?.simultaneousInRoom
                       ? localSession.players[0]?.id ?? ''
                       : currentTurnPlayerId
                   }

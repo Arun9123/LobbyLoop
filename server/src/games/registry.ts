@@ -5,7 +5,6 @@ import { dotsAndBoxesServerGame } from './dots-and-boxes/rules.js';
 import { othelloServerGame } from './othello/rules.js';
 import { battleshipServerGame } from './battleship/rules.js';
 import { ludoServerGame } from './ludo/rules.js';
-import { escapeRoomServerGame } from './escape-room/rules.js';
 import { mazeServerGame } from './maze/rules.js';
 import { colorSortServerGame } from './color-sort/rules.js';
 import { game2048ServerGame } from './2048/rules.js';
@@ -32,7 +31,6 @@ const games: Record<string, ServerGameModule<any, any>> = {
   [othelloServerGame.id]: othelloServerGame,
   [battleshipServerGame.id]: battleshipServerGame,
   [ludoServerGame.id]: ludoServerGame,
-  [escapeRoomServerGame.id]: escapeRoomServerGame,
   [mazeServerGame.id]: mazeServerGame,
   [colorSortServerGame.id]: colorSortServerGame,
   [game2048ServerGame.id]: game2048ServerGame,

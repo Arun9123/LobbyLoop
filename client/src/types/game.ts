@@ -7,7 +7,6 @@ export type GameOutcome =
   | {
       status: 'won';
       winnerId: string;
-      winnerIds?: string[];
       winningLine?: number[];
       winningCells?: Array<[number, number]>;
     }

@@ -507,10 +507,7 @@ async function recordMultiplayerMatchResults(
       const user = await UserModel.findById(m.authUserId);
       if (!user) continue;
       const won =
-        room.outcome.status === 'won' &&
-        (room.outcome.winnerIds
-          ? room.outcome.winnerIds.includes(m.playerId)
-          : room.outcome.winnerId === m.playerId);
+        room.outcome.status === 'won' && room.outcome.winnerId === m.playerId;
 
       user.stats.gamesPlayed += 1;
       user.stats.totalTimeSeconds += durationSeconds;
