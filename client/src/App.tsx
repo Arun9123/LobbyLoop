@@ -1156,6 +1156,7 @@ export function App() {
         rubyBalance={authUser?.wallet?.balance ?? 0}
         unreadCount={unreadCount}
         notificationsRefreshKey={notificationsRefreshKey}
+        compactLogo={Boolean((room && room.phase === 'playing') || localSession)}
         onLogoClick={handleLogoClick}
         onOpenWallet={() => setWalletOpen(true)}
         onUnreadCountChange={setUnreadCount}

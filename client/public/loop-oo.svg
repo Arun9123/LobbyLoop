@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="75 166 362 180" width="362" height="180">
+  <defs>
+    <clipPath id="topCross">
+      <rect x="214" y="158" width="84" height="80"/>
+    </clipPath>
+  </defs>
+  <rect x="93" y="184" width="192" height="144" rx="72" ry="72" fill="none" stroke="#07da51" stroke-width="36"/>
+  <rect x="227" y="184" width="192" height="144" rx="72" ry="72" fill="none" stroke="#0040ff" stroke-width="36"/>
+  <g clip-path="url(#topCross)">
+    <rect x="93" y="184" width="192" height="144" rx="72" ry="72" fill="none" stroke="#07da51" stroke-width="36"/>
+  </g>
+</svg>

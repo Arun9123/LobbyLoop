@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Check, Loader2, X } from 'lucide-react';
 import type { ConnectionStatus } from '../hooks/useSocketRoom';
@@ -33,6 +33,7 @@ interface HeaderProps {
   onOpenWallet?: () => void;
   onUnreadCountChange?: (count: number) => void;
   onFriendsChanged?: () => void;
+  compactLogo?: boolean;
 }
 
 export function Header({
@@ -45,9 +46,25 @@ export function Header({
   onOpenWallet,
   onUnreadCountChange,
   onFriendsChanged,
+  compactLogo = false,
 }: HeaderProps) {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const lobbyLRef = useRef<HTMLSpanElement>(null);
+  const [loopShiftX, setLoopShiftX] = useState(66);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (lobbyLRef.current) {
+        const w = lobbyLRef.current.getBoundingClientRect().width;
+        if (w > 0) setLoopShiftX(Math.round(w));
+      }
+    };
+    measure();
+    if (document.fonts?.ready) {
+      void document.fonts.ready.then(measure);
+    }
+  }, []);
   const [loadingInbox, setLoadingInbox] = useState(false);
   const [swipingId, setSwipingId] = useState<string | null>(null);
   const [swipeX, setSwipeX] = useState(0);
@@ -321,15 +338,42 @@ export function Header({
         <button
           type="button"
           onClick={onLogoClick}
-          className="flex items-center gap-2.5 text-left group focus:outline-none"
+          className="flex items-center text-left group focus:outline-none transition-transform active:scale-95"
+          aria-label="LobbyLoop"
         >
-          <img
-            src="/icon.svg"
-            alt="LobbyLoop"
-            className="w-9 h-9 shrink-0 rounded-xl transition-transform group-hover:scale-105"
-          />
-          <span className="font-bold tracking-tight text-slate-900 text-base leading-none block">
-            LobbyLoop
+          <span className="font-brand font-medium text-[22px] leading-none tracking-[-0.04em] text-slate-900 inline-flex items-baseline select-none transition-transform group-hover:scale-[1.03]">
+            <span
+              ref={lobbyLRef}
+              className={`inline-block transition-[opacity,transform] motion-reduce:transition-none ${
+                compactLogo
+                  ? 'opacity-0 -translate-x-2 duration-[380ms] ease-in-out pointer-events-none'
+                  : 'opacity-100 translate-x-0 duration-[420ms] delay-[260ms] ease-out'
+              }`}
+            >
+              LobbyL
+            </span>
+            <img
+              src="/loop-oo.svg"
+              alt="oo"
+              style={{
+                transformOrigin: 'left center',
+                transform: compactLogo
+                  ? `translate(${-loopShiftX}px, 0px) scale(1.22)`
+                  : 'translate(0px, 0.06em) scale(1)',
+              }}
+              className={`inline-block h-[0.68em] w-auto mx-[0.03em] shrink-0 will-change-transform transition-transform duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                compactLogo ? 'delay-[100ms]' : ''
+              }`}
+            />
+            <span
+              className={`inline-block transition-[opacity,transform] motion-reduce:transition-none ${
+                compactLogo
+                  ? 'opacity-0 translate-x-2 duration-[380ms] ease-in-out pointer-events-none'
+                  : 'opacity-100 translate-x-0 duration-[420ms] delay-[260ms] ease-out'
+              }`}
+            >
+              p
+            </span>
           </span>
         </button>
 
