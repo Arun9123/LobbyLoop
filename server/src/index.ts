@@ -136,6 +136,7 @@ const io = new Server(httpServer, {
   },
   transports: ['polling', 'websocket'],
 });
+app.set('io', io);
 
 type AckCallback<T = unknown> = (response: T) => void;
 

@@ -25,6 +25,7 @@ interface FriendsPageProps {
   onDirectPlay?: (friendId: string, gameId: string) => Promise<{ ok: boolean; error?: string }>;
   onRequestsCountChange?: (count: number) => void;
   onOpenProfile: () => void;
+  refreshKey?: number;
 }
 
 export function FriendsPage({
@@ -35,6 +36,7 @@ export function FriendsPage({
   onDirectPlay,
   onRequestsCountChange,
   onOpenProfile,
+  refreshKey = 0,
 }: FriendsPageProps) {
   const [tab, setTab] = useState<'friends' | 'requests'>(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
@@ -85,7 +87,7 @@ export function FriendsPage({
     if (isSignedIn) {
       void fetchFriends();
     }
-  }, [isSignedIn, fetchFriends]);
+  }, [isSignedIn, fetchFriends, refreshKey]);
 
   useEffect(() => {
     if (!openMenuId) return;

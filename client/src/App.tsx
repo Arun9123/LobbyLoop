@@ -211,6 +211,7 @@ export function App() {
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const [friendsRefreshKey, setFriendsRefreshKey] = useState(0);
   const [walletOpen, setWalletOpen] = useState(false);
   const [dailyStreakToast, setDailyStreakToast] = useState<{ current: number; reward: number } | null>(null);
   const [confirmLeaveDirect, setConfirmLeaveDirect] = useState(false);
@@ -259,6 +260,19 @@ export function App() {
       setLocalSession(null);
       setView('home');
       window.history.pushState({}, '', '/');
+    },
+    onFriendsUpdated: () => {
+      setFriendsRefreshKey((k) => k + 1);
+      const token = localStorage.getItem(AUTH_TOKEN_KEY);
+      if (!token) return;
+      fetch(`${SERVER_URL}/api/friends`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok) setPendingRequestsCount((d.incoming ?? []).length);
+        })
+        .catch(() => {});
     },
   });
 
@@ -931,6 +945,7 @@ export function App() {
           />
         ) : view === 'friends' ? (
           <FriendsPage
+            refreshKey={friendsRefreshKey}
             isSignedIn={Boolean(authUser)}
             presenceMap={presenceMap}
             pendingInvite={pendingInvite}
