@@ -14,6 +14,27 @@ import {
   type ShipPlacement,
 } from './rules';
 
+const FLEET_THEME = {
+  blue: {
+    label: 'Blue',
+    shipCell: 'bg-indigo-600',
+    shipText: 'text-indigo-600',
+    softCell: 'bg-indigo-100/75',
+    hoverCell: 'hover:bg-indigo-100',
+    selectedBtn: 'border-indigo-500 bg-indigo-50 text-indigo-700',
+    dot: 'bg-indigo-600',
+  },
+  red: {
+    label: 'Red',
+    shipCell: 'bg-rose-600',
+    shipText: 'text-rose-600',
+    softCell: 'bg-rose-100/75',
+    hoverCell: 'hover:bg-rose-100',
+    selectedBtn: 'border-rose-500 bg-rose-50 text-rose-700',
+    dot: 'bg-rose-600',
+  },
+} as const;
+
 export function BattleshipBoard({
   state,
   currentPlayerId,
@@ -60,6 +81,8 @@ export function BattleshipBoard({
   }, [viewerId, state.phase]);
 
   const viewerName = players.find((p) => p.id === viewerId)?.name ?? 'Player';
+  const myColor = state.colors[viewerId] ?? 'blue';
+  const myTheme = FLEET_THEME[myColor];
 
   if (showPrivacyShield) {
     return (
@@ -177,8 +200,8 @@ export function BattleshipBoard({
                       className={[
                         'aspect-square rounded-[4px] transition-colors',
                         shipId
-                          ? 'bg-indigo-100/70'
-                          : 'bg-white hover:bg-indigo-100',
+                          ? myTheme.softCell
+                          : `bg-white ${myTheme.hoverCell}`,
                       ].join(' ')}
                     />
                   );
@@ -209,7 +232,7 @@ export function BattleshipBoard({
                         ? undefined
                         : `translateX(${100 / def.length}%) rotate(90deg)`,
                     }}
-                    className="absolute flex items-center justify-center p-0.5 text-indigo-600"
+                    className={`absolute flex items-center justify-center p-0.5 ${myTheme.shipText}`}
                   >
                     <ShipSvg id={ship.id} className="w-full h-full" />
                   </div>
@@ -232,7 +255,7 @@ export function BattleshipBoard({
                   className={[
                     'p-1.5 rounded-xl border text-center flex flex-col items-center gap-1 transition-all',
                     selected
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                      ? myTheme.selectedBtn
                       : placed
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                       : 'border-slate-200 bg-slate-50 text-slate-600',
@@ -260,6 +283,8 @@ export function BattleshipBoard({
 
   // 2. BATTLE PHASE
   const opponentId = state.players[0] === viewerId ? state.players[1] : state.players[0];
+  const enemyColor = state.colors[opponentId] ?? (myColor === 'blue' ? 'red' : 'blue');
+  const enemyTheme = FLEET_THEME[enemyColor];
   const enemyBoard = state.boards[opponentId];
   const myBoard = state.boards[viewerId];
   const canFire = !disabled && outcome.status === 'ongoing' && tab === 'radar';
@@ -267,6 +292,12 @@ export function BattleshipBoard({
   const myShipCells = new Set<string>();
   for (const s of myBoard.ships) {
     for (const [sr, sc] of getShipCells(s)) myShipCells.add(`${sr},${sc}`);
+  }
+
+  const sunkEnemyShips = enemyBoard.ships.filter((s) => isShipSunk(s, enemyBoard.shots));
+  const sunkEnemyCells = new Set<string>();
+  for (const s of sunkEnemyShips) {
+    for (const [sr, sc] of getShipCells(s)) sunkEnemyCells.add(`${sr},${sc}`);
   }
 
   return (
@@ -299,73 +330,137 @@ export function BattleshipBoard({
 
       {/* 10x10 Battle Grid */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-3">
-        <div className="grid grid-cols-10 gap-0.5 bg-slate-200 p-1 rounded-xl">
-          {Array.from({ length: GRID_SIZE }).map((_, r) =>
-            Array.from({ length: GRID_SIZE }).map((__, c) => {
-              if (tab === 'radar') {
-                const shot = enemyBoard.shots[r][c];
-                const isLast =
-                  state.lastShot?.targetId === opponentId &&
-                  state.lastShot.r === r &&
-                  state.lastShot.c === c;
-                return (
-                  <button
-                    key={`${r}-${c}`}
-                    type="button"
-                    disabled={!canFire || shot !== null}
-                    onClick={() => onMove({ type: 'fire', r, c })}
-                    aria-label={`Fire at ${r + 1},${c + 1}`}
-                    className={[
-                      'aspect-square rounded-[4px] flex items-center justify-center transition-colors',
-                      shot === 'hit'
-                        ? 'bg-rose-500'
-                        : shot === 'miss'
-                        ? 'bg-slate-300'
-                        : canFire
-                        ? 'bg-slate-50 hover:bg-indigo-100 cursor-pointer'
-                        : 'bg-slate-50 cursor-default',
-                      isLast ? 'ring-2 ring-slate-900 z-10' : '',
-                    ].join(' ')}
-                  >
-                    {shot === 'hit' && <span className="w-2 h-2 rounded-full bg-white" />}
-                    {shot === 'miss' && <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />}
-                  </button>
-                );
-              } else {
-                const hasShip = myShipCells.has(`${r},${c}`);
-                const shot = myBoard.shots[r][c];
+        <div className="relative bg-slate-200 p-1 rounded-xl">
+          <div className="grid grid-cols-10 gap-0.5">
+            {Array.from({ length: GRID_SIZE }).map((_, r) =>
+              Array.from({ length: GRID_SIZE }).map((__, c) => {
+                if (tab === 'radar') {
+                  const shot = enemyBoard.shots[r][c];
+                  const isSunkCell = sunkEnemyCells.has(`${r},${c}`);
+                  const isLast =
+                    state.lastShot?.targetId === opponentId &&
+                    state.lastShot.r === r &&
+                    state.lastShot.c === c;
+                  return (
+                    <button
+                      key={`${r}-${c}`}
+                      type="button"
+                      disabled={!canFire || shot !== null}
+                      onClick={() => onMove({ type: 'fire', r, c })}
+                      aria-label={`Fire at ${r + 1},${c + 1}`}
+                      className={[
+                        'aspect-square rounded-[4px] flex items-center justify-center transition-colors relative',
+                        isSunkCell
+                          ? enemyTheme.softCell
+                          : shot === 'hit'
+                          ? 'bg-orange-500'
+                          : shot === 'miss'
+                          ? 'bg-slate-300'
+                          : canFire
+                          ? `bg-slate-50 ${enemyTheme.hoverCell} cursor-pointer`
+                          : 'bg-slate-50 cursor-default',
+                        isLast ? 'ring-2 ring-slate-900 z-20' : '',
+                      ].join(' ')}
+                    >
+                      {!isSunkCell && shot === 'hit' && (
+                        <span className="w-2.5 h-2.5 rounded-full bg-white shadow-xs" />
+                      )}
+                      {shot === 'miss' && <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />}
+                    </button>
+                  );
+                } else {
+                  const hasShip = myShipCells.has(`${r},${c}`);
+                  const shot = myBoard.shots[r][c];
+                  return (
+                    <div
+                      key={`${r}-${c}`}
+                      className={[
+                        'aspect-square rounded-[4px] flex items-center justify-center',
+                        hasShip
+                          ? myTheme.shipCell
+                          : shot === 'miss'
+                          ? 'bg-slate-300'
+                          : 'bg-slate-50',
+                      ].join(' ')}
+                    >
+                      {shot === 'hit' && (
+                        <span className="w-3 h-3 rounded-full bg-orange-500 ring-2 ring-white shadow-xs" />
+                      )}
+                      {shot === 'miss' && <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />}
+                    </div>
+                  );
+                }
+              })
+            )}
+          </div>
+
+          {/* Revealed sunk enemy ships in opponent's fleet color */}
+          {tab === 'radar' && sunkEnemyShips.length > 0 && (
+            <div className="pointer-events-none absolute inset-1 z-10">
+              {sunkEnemyShips.map((ship) => {
+                const def = FLEET.find((f) => f.id === ship.id);
+                if (!def) return null;
+                const leftPct = (ship.c / GRID_SIZE) * 100;
+                const topPct = (ship.r / GRID_SIZE) * 100;
+                const widthPct = (def.length / GRID_SIZE) * 100;
+                const heightPct = (1 / GRID_SIZE) * 100;
                 return (
                   <div
-                    key={`${r}-${c}`}
-                    className={[
-                      'aspect-square rounded-[4px] flex items-center justify-center',
-                      shot === 'hit'
-                        ? 'bg-rose-500'
-                        : hasShip
-                        ? 'bg-indigo-600'
-                        : shot === 'miss'
-                        ? 'bg-slate-300'
-                        : 'bg-slate-50',
-                    ].join(' ')}
+                    key={ship.id}
+                    style={{
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                      width: `${widthPct}%`,
+                      height: `${heightPct}%`,
+                      transformOrigin: 'top left',
+                      transform: ship.horizontal
+                        ? undefined
+                        : `translateX(${100 / def.length}%) rotate(90deg)`,
+                    }}
+                    className={`absolute flex items-center justify-center p-0.5 opacity-95 ${enemyTheme.shipText}`}
                   >
-                    {shot === 'miss' && <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />}
+                    <ShipSvg id={ship.id} className="w-full h-full drop-shadow-xs" />
                   </div>
                 );
-              }
-            })
+              })}
+              {/* Subtle hit dots on top of sunk ship silhouettes */}
+              {sunkEnemyShips.flatMap((ship) =>
+                getShipCells(ship).map(([sr, sc]) => (
+                  <div
+                    key={`hit-${ship.id}-${sr}-${sc}`}
+                    style={{
+                      left: `${(sc / GRID_SIZE) * 100}%`,
+                      top: `${(sr / GRID_SIZE) * 100}%`,
+                      width: `${100 / GRID_SIZE}%`,
+                      height: `${100 / GRID_SIZE}%`,
+                    }}
+                    className="absolute flex items-center justify-center"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-orange-500 ring-1 ring-white" />
+                  </div>
+                ))
+              )}
+            </div>
           )}
         </div>
 
-        {/* Enemy ships remaining */}
-        <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold text-slate-500">
-          <span>
-            Enemy ships left:{' '}
-            {state.shipsRemaining?.[opponentId] ??
-              enemyBoard.ships.filter((s) => !isShipSunk(s, enemyBoard.shots)).length}
-            /5
-          </span>
+        {/* Fleet color legend & enemy ships remaining */}
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
+          <div className="inline-flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1">
+              <span className={`w-2 h-2 rounded-full ${myTheme.dot}`} />
+              You: {myTheme.label}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className={`w-2 h-2 rounded-full ${enemyTheme.dot}`} />
+              Enemy:{' '}
+              {state.shipsRemaining?.[opponentId] ??
+                enemyBoard.ships.filter((s) => !isShipSunk(s, enemyBoard.shots)).length}
+              /5
+            </span>
+          </div>
           {state.lastShot?.sunkShipId && (
-            <span className="text-rose-600 font-bold">
+            <span className={`${enemyTheme.shipText} font-bold`}>
               Sunk {state.lastShot.sunkShipId}!
             </span>
           )}
