@@ -7,6 +7,8 @@ import { hexDuelsServerGame } from './hex-duels/rules.js';
 import { cannonDuelsServerGame } from './cannon-duels/rules.js';
 import { carromServerGame } from './carrom/rules.js';
 import { chessServerGame } from './chess/rules.js';
+import { battleshipServerGame } from './battleship/rules.js';
+import { memoryServerGame } from './memory/rules.js';
 import { getServerGame, listServerGames } from './registry.js';
 import { RoomManager } from '../roomManager.js';
 
@@ -16,7 +18,7 @@ const p2 = { id: 'p2', name: 'BoldOwl', isGuest: true };
 test('all 9 new games are registered on server and create valid initial states', () => {
   const newIds = [
     'pop-it',
-    'hammer-hit',
+    'whack-a-mole',
     'memory',
     'snakes-and-ladders',
     'yatzy',
@@ -94,37 +96,76 @@ test('connect-four drops discs to lowest row and detects diagonal win', () => {
   }
 });
 
-test('roomManager supports create, join, reconnect via sessionId, playAgain, and backToLobby', () => {
+test('roomManager supports create, join, ready, reconnect, rematch voting, and guards', () => {
   const manager = new RoomManager();
-  const created = manager.createRoom('tic-tac-toe', p1, 'sess-1', 'sock-1');
+  const created = manager.createRoom('tic-tac-toe', p1, 'sess-1', 'sock-1', { authUserId: 'user-1' });
   assert.equal(created.ok, true);
   if (!created.ok) return;
 
   const code = created.room.code;
   assert.equal(code.length, 6);
 
-  const joined = manager.joinRoom(code, p2, 'sess-2', 'sock-2');
+  const p2Auth = { id: 'p2', name: 'BoldOwl', isGuest: false };
+  const joined = manager.joinRoom(code, p2Auth, 'sess-2', 'sock-2', 'user-2');
   assert.equal(joined.ok, true);
   if (!joined.ok) return;
   assert.equal(joined.room.players.length, 2);
+  assert.equal(joined.room.players[1].ready, false);
+
+  // Cannot start until non-host is ready
+  const blockedStart = manager.startGame(code, 'sess-1');
+  assert.equal(blockedStart.ok, false);
+
+  const readied = manager.toggleReady(code, 'sess-2');
+  assert.equal(readied.ok, true);
+  if (readied.ok) assert.equal(readied.room.players[1].ready, true);
 
   const started = manager.startGame(code, 'sess-1');
   assert.equal(started.ok, true);
   if (!started.ok) return;
   assert.equal(started.room.phase, 'playing');
 
-  // Simulate disconnect and reconnect with new socketId
+  // Non-host cannot yank everyone back to lobby mid-game
+  const nonHostBack = manager.backToLobby(code, 'sess-2');
+  assert.equal(nonHostBack.ok, false);
+
+  // Cannot trigger rematch mid-game
+  const midRematch = manager.playAgain(code, 'sess-1');
+  assert.equal(midRematch.ok, false);
+
+  // Simulate disconnect and cross-session reconnect via authenticated userId
   manager.handleDisconnect('sock-2');
-  const reconnected = manager.reconnectRoom(code, 'sess-2', 'sock-2-new');
+  const reconnected = manager.reconnectRoom(code, 'sess-2-other-tab', 'sock-2-new', undefined, 'user-2');
   assert.equal(reconnected.ok, true);
   if (!reconnected.ok) return;
   assert.equal(reconnected.room.players[1].connected, true);
   assert.equal(reconnected.room.phase, 'playing');
 
-  const again = manager.playAgain(code, 'sess-1');
-  assert.equal(again.ok, true);
-  if (again.ok) {
-    assert.equal(again.room.roundNumber, 2);
+  // Play to a p1 win so rematch voting unlocks
+  for (const [sess, index] of [
+    ['sess-1', 0],
+    ['sess-2-other-tab', 3],
+    ['sess-1', 1],
+    ['sess-2-other-tab', 4],
+    ['sess-1', 2],
+  ] as const) {
+    const mv = manager.makeMove(code, sess, { index });
+    assert.equal(mv.ok, true);
+  }
+
+  // Mutual rematch voting
+  const vote1 = manager.playAgain(code, 'sess-1');
+  assert.equal(vote1.ok, true);
+  if (vote1.ok) {
+    assert.equal(vote1.started, false);
+    assert.deepEqual(vote1.room.rematchVotes, ['p1']);
+  }
+
+  const vote2 = manager.playAgain(code, 'sess-2-other-tab');
+  assert.equal(vote2.ok, true);
+  if (vote2.ok) {
+    assert.equal(vote2.started, true);
+    assert.equal(vote2.room.roundNumber, 2);
   }
 
   const back = manager.backToLobby(code, 'sess-1');
@@ -132,6 +173,77 @@ test('roomManager supports create, join, reconnect via sessionId, playAgain, and
   if (back.ok) {
     assert.equal(back.room.phase, 'lobby');
   }
+
+  // Host disconnect auto-transfer in lobby
+  manager.handleDisconnect('sock-1');
+  assert.equal(manager.tryAutoTransferHost(code), true);
+  const recipients = manager.getRoomRecipients(code);
+  assert.equal(recipients[0].state.hostId, 'p2');
+});
+
+test('direct match finished leave keeps opponent on scoreboard', () => {
+  const manager = new RoomManager();
+  const created = manager.createRoom('tic-tac-toe', p1, 'sess-1', 'sock-1', { isDirect: true });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const code = created.room.code;
+  manager.joinRoom(code, p2, 'sess-2', 'sock-2');
+  manager.startGame(code, 'sess-1', { skipReadyCheck: true });
+
+  for (const [sess, index] of [
+    ['sess-1', 0],
+    ['sess-2', 3],
+    ['sess-1', 1],
+    ['sess-2', 4],
+    ['sess-1', 2],
+  ] as const) {
+    manager.makeMove(code, sess, { index });
+  }
+
+  const left = manager.leaveRoom(code, 'sess-1');
+  assert.equal(left.roomDeleted, false);
+  assert.equal(left.directFinishedLeft, true);
+  assert.equal(left.room?.directOpponentLeft, true);
+  assert.equal(left.directEndedByName, undefined);
+});
+
+test('hidden-info games redact secret state per player', () => {
+  // Memory redacts unflipped cards
+  const mState = memoryServerGame.createInitialState([p1, p2]);
+  const mProj = memoryServerGame.projectStateForPlayer!(mState, 'p1') as { deck: number[] };
+  assert.ok(mProj.deck.every((c) => c === -1));
+
+  // Google Feud redacts unguessed answers
+  const gState = googleFeudServerGame.createInitialState([p1, p2]);
+  const gProj = googleFeudServerGame.projectStateForPlayer!(gState, 'p1') as {
+    currentPrompt: { answers: Array<{ text: string; aliases?: string[] }> };
+  };
+  assert.equal(gProj.currentPrompt.answers.length, 10);
+  assert.ok(gProj.currentPrompt.answers.every((a) => a.text === '' && !a.aliases));
+
+  // Battleship hides un-sunk enemy ships while keeping shipsRemaining count
+  const bState = battleshipServerGame.createInitialState([p1, p2]);
+  const fleet = [
+    { id: 'carrier' as const, r: 0, c: 0, horizontal: true },
+    { id: 'battleship' as const, r: 1, c: 0, horizontal: true },
+    { id: 'cruiser' as const, r: 2, c: 0, horizontal: true },
+    { id: 'submarine' as const, r: 3, c: 0, horizontal: true },
+    { id: 'destroyer' as const, r: 4, c: 0, horizontal: true },
+  ];
+  const r1 = battleshipServerGame.applyMove(bState, 'p1', { type: 'place_fleet', ships: fleet });
+  assert.equal(r1.ok, true);
+  if (!r1.ok) return;
+  const r2 = battleshipServerGame.applyMove(r1.state, 'p2', { type: 'place_fleet', ships: fleet });
+  assert.equal(r2.ok, true);
+  if (!r2.ok) return;
+
+  const bProj = battleshipServerGame.projectStateForPlayer!(r2.state, 'p1') as {
+    boards: Record<string, { ships: unknown[] }>;
+    shipsRemaining: Record<string, number>;
+  };
+  assert.equal(bProj.boards.p1.ships.length, 5);
+  assert.equal(bProj.boards.p2.ships.length, 0);
+  assert.equal(bProj.shipsRemaining.p2, 5);
 });
 
 test('google-feud scores top answer and handles strikes across rounds', () => {
