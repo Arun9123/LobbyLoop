@@ -180,9 +180,79 @@ test('roomManager supports create, join, ready, reconnect, rematch voting, and g
 
   // Host disconnect auto-transfer in lobby
   manager.handleDisconnect('sock-1');
-  assert.equal(manager.tryAutoTransferHost(code), true);
+  const transfer = manager.tryAutoTransferHost(code);
+  assert.equal(transfer.transferred, true);
+  assert.equal(transfer.newHostName, 'BoldOwl');
   const recipients = manager.getRoomRecipients(code);
   assert.equal(recipients[0].state.hostId, p2SeatId);
+});
+
+test('roomManager blocks start/rematch while disconnected and transfers host in finished phase', () => {
+  const manager = new RoomManager();
+  const created = manager.createRoom('tic-tac-toe', p1, 'sess-1', 'sock-1');
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const code = created.room.code;
+  const joined = manager.joinRoom(code, p2, 'sess-2', 'sock-2');
+  assert.equal(joined.ok, true);
+  if (!joined.ok) return;
+
+  // Cannot start while p2 is disconnected
+  manager.toggleReady(code, 'sess-2');
+  manager.handleDisconnect('sock-2');
+  const blockedStart = manager.startGame(code, 'sess-1');
+  assert.equal(blockedStart.ok, false);
+
+  // Reconnect and play to finished
+  manager.reconnectRoom(code, 'sess-2', 'sock-2b');
+  assert.equal(manager.startGame(code, 'sess-1').ok, true);
+  for (const [sess, idx] of [
+    ['sess-1', 0],
+    ['sess-2', 3],
+    ['sess-1', 1],
+    ['sess-2', 4],
+    ['sess-1', 2],
+  ] as const) {
+    assert.equal(manager.makeMove(code, sess, { index: idx }).ok, true);
+  }
+
+  // Host disconnects on results screen -> hostTransferDeadline set & auto-transfers
+  const affected = manager.handleDisconnect('sock-1');
+  assert.equal(affected[0].hostDisconnected, true);
+  const transfer = manager.tryAutoTransferHost(code);
+  assert.equal(transfer.transferred, true);
+  assert.equal(transfer.newHostName, 'BoldOwl');
+
+  // Cannot rematch while p1 is still disconnected
+  const blockedRematch = manager.playAgain(code, 'sess-2');
+  assert.equal(blockedRematch.ok, false);
+});
+
+test('double disconnect keeps remaining player host transfer deadline valid', () => {
+  const manager = new RoomManager();
+  const created = manager.createRoom('ludo', p1, 'sess-1', 'sock-1');
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const code = created.room.code;
+  const j2 = manager.joinRoom(code, p2, 'sess-2', 'sock-2');
+  assert.equal(j2.ok, true);
+  if (!j2.ok) return;
+  const p2SeatId = j2.room.viewerId!;
+  manager.toggleReady(code, 'sess-2');
+  assert.equal(manager.startGame(code, 'sess-1').ok, true);
+
+  // Both players drop
+  manager.handleDisconnect('sock-1');
+  manager.handleDisconnect('sock-2');
+  const snapBefore = manager.getRoomSnapshot(code)!;
+  assert.equal(snapBefore.players.every((p) => !p.connected), true);
+
+  // Timeout removes p1 -> p2 is promoted as offline host, no bogus deadline since nobody else is connected
+  const out = manager.handlePlayerDisconnectTimeout(code, created.room.viewerId!);
+  assert.ok(out && !out.roomDeleted);
+  const snapAfter = manager.getRoomSnapshot(code)!;
+  assert.equal(snapAfter.hostId, p2SeatId);
+  assert.equal(snapAfter.hostDisconnectDeadline, null);
 });
 
 test('roomManager increments matchSeq across backToLobby and assigns unique seatIds for 3 tabs', () => {

@@ -55,8 +55,33 @@ export type RoomActionResult<T = RoomState> =
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DISCONNECTED_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const IDLE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const MAX_ROOMS = 500;
 export const HOST_DISCONNECT_TRANSFER_MS = 20_000; // 20 seconds
 export const PLAYER_DISCONNECT_TIMEOUT_MS = 90_000; // 90 seconds
+
+export interface RoomSnapshot {
+  code: string;
+  gameId: string;
+  isDirect: boolean;
+  phase: RoomPhase;
+  hostId: string;
+  hostDisconnectDeadline: number | null;
+  players: Array<{
+    id: string;
+    name: string;
+    sessionId: string;
+    socketId: string;
+    authUserId?: string;
+    isGuest: boolean;
+    connected: boolean;
+  }>;
+}
+
+export interface StaleRoomRemoved {
+  code: string;
+  socketIds: string[];
+  authUserIds: string[];
+}
 
 function generateSeatId(): string {
   return `p_${crypto.randomBytes(6).toString('hex')}`;
@@ -152,6 +177,38 @@ export class RoomManager {
     }));
   }
 
+  getRoomSnapshot(rawCode: string): RoomSnapshot | null {
+    const code = rawCode.trim().toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room) return null;
+    return {
+      code: room.code,
+      gameId: room.gameId,
+      isDirect: Boolean(room.isDirect),
+      phase: room.phase,
+      hostId: room.hostId,
+      hostDisconnectDeadline: room.hostDisconnectDeadline,
+      players: room.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        sessionId: p.sessionId,
+        socketId: p.socketId,
+        authUserId: p.authUserId,
+        isGuest: p.isGuest,
+        connected: p.connected,
+      })),
+    };
+  }
+
+  getSeatBySession(rawCode: string, sessionId: string): { playerId: string; sessionId: string } | null {
+    const code = rawCode.trim().toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room) return null;
+    const p = room.players.find((pl) => pl.sessionId === sessionId);
+    if (!p) return null;
+    return { playerId: p.id, sessionId: p.sessionId };
+  }
+
   markMatchRecorded(rawCode: string, matchSeq: number): boolean {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
@@ -165,7 +222,7 @@ export class RoomManager {
     for (let attempt = 0; attempt < 50; attempt++) {
       let code = '';
       for (let i = 0; i < 6; i++) {
-        code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+        code += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
       }
       if (!this.rooms.has(code)) {
         return code;
@@ -208,6 +265,10 @@ export class RoomManager {
     socketId: string,
     options?: { isDirect?: boolean; authUserId?: string | null }
   ): RoomActionResult {
+    if (this.rooms.size >= MAX_ROOMS) {
+      return { ok: false, error: 'Server is at capacity. Please try again shortly.' };
+    }
+
     const game = getServerGame(gameId);
     if (!game) {
       return { ok: false, error: `Unknown game "${gameId}".` };
@@ -394,6 +455,10 @@ export class RoomManager {
       return { ok: false, error: 'Return to lobby before switching games.' };
     }
 
+    if (this.rooms.size >= MAX_ROOMS) {
+      return { ok: false, error: 'Server is at capacity. Please try again shortly.' };
+    }
+
     const game = getServerGame(gameId);
     if (!game) {
       return { ok: false, error: `Unknown game "${gameId}".` };
@@ -449,7 +514,14 @@ export class RoomManager {
     }
 
     if (!options?.skipReadyCheck) {
-      const notReady = room.players.filter((p) => p.id !== room.hostId && p.connected && !p.ready);
+      const disconnected = room.players.filter((p) => !p.connected);
+      if (disconnected.length > 0) {
+        return {
+          ok: false,
+          error: `Waiting for ${disconnected.map((p) => p.name).join(', ')} to reconnect (or remove them from the lobby).`,
+        };
+      }
+      const notReady = room.players.filter((p) => p.id !== room.hostId && !p.ready);
       if (notReady.length > 0) {
         return {
           ok: false,
@@ -589,6 +661,14 @@ export class RoomManager {
       return { ok: false, error: 'Waiting for another player to join.' };
     }
 
+    const disconnected = room.players.filter((p) => !p.connected);
+    if (disconnected.length > 0) {
+      return {
+        ok: false,
+        error: `Waiting for ${disconnected.map((p) => p.name).join(', ')} to reconnect before starting a rematch.`,
+      };
+    }
+
     // Toggle/add rematch vote
     if (room.rematchVotes.includes(player.id)) {
       room.rematchVotes = room.rematchVotes.filter((id) => id !== player.id);
@@ -598,10 +678,7 @@ export class RoomManager {
 
     room.rematchVotes.push(player.id);
 
-    const activePlayers = room.players.filter((p) => p.connected);
-    const everyoneVoted =
-      activePlayers.length >= game.minPlayers &&
-      activePlayers.every((p) => room.rematchVotes.includes(p.id));
+    const everyoneVoted = room.players.every((p) => room.rematchVotes.includes(p.id));
 
     if (!everyoneVoted) {
       this.touch(room);
@@ -806,7 +883,11 @@ export class RoomManager {
       const nextHost = room.players.find((p) => p.connected) ?? room.players[0];
       room.hostId = nextHost.id;
       nextHost.ready = true;
-      room.hostDisconnectDeadline = nextHost.connected ? null : Date.now() + HOST_DISCONNECT_TRANSFER_MS;
+      const hasConnectedOther = room.players.some((p) => p.connected && p.id !== nextHost.id);
+      room.hostDisconnectDeadline =
+        nextHost.connected || !hasConnectedOther
+          ? null
+          : Date.now() + HOST_DISCONNECT_TRANSFER_MS;
       hostTransferredToName = nextHost.name;
     }
 
@@ -856,13 +937,14 @@ export class RoomManager {
         let hostDisconnected = false;
         if (
           !room.isDirect &&
-          player.id === room.hostId &&
-          (room.phase === 'lobby' || room.phase === 'playing')
+          player.id === room.hostId
         ) {
           const hasConnectedOther = room.players.some((p) => p.connected && p.id !== player.id);
           if (hasConnectedOther) {
             room.hostDisconnectDeadline = Date.now() + HOST_DISCONNECT_TRANSFER_MS;
             hostDisconnected = true;
+          } else {
+            room.hostDisconnectDeadline = null;
           }
         }
         const playerDisconnectedInMatch = room.phase === 'playing';
@@ -887,29 +969,32 @@ export class RoomManager {
     return this.leaveRoom(code, player.sessionId);
   }
 
-  tryAutoTransferHost(rawCode: string): boolean {
+  tryAutoTransferHost(rawCode: string): { transferred: boolean; newHostName?: string } {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
-    if (!room || room.isDirect || (room.phase !== 'lobby' && room.phase !== 'playing')) {
-      return false;
+    if (!room || room.isDirect) {
+      return { transferred: false };
     }
     const host = room.players.find((p) => p.id === room.hostId);
     if (host?.connected) {
       room.hostDisconnectDeadline = null;
-      return false;
+      return { transferred: false };
     }
     const nextHost = room.players.find((p) => p.connected);
-    if (!nextHost) return false;
+    if (!nextHost) {
+      room.hostDisconnectDeadline = null;
+      return { transferred: false };
+    }
     room.hostId = nextHost.id;
     nextHost.ready = true;
     room.hostDisconnectDeadline = null;
     this.touch(room);
-    return true;
+    return { transferred: true, newHostName: nextHost.name };
   }
 
-  cleanupStaleRooms(): number {
+  cleanupStaleRooms(): StaleRoomRemoved[] {
     const now = Date.now();
-    let removed = 0;
+    const removed: StaleRoomRemoved[] = [];
 
     for (const [code, room] of this.rooms.entries()) {
       const isEmpty = room.players.length === 0;
@@ -918,8 +1003,14 @@ export class RoomManager {
       const idleTooLong = now - room.updatedAt > IDLE_TTL_MS;
 
       if (isEmpty || allDisconnectedTooLong || idleTooLong) {
+        removed.push({
+          code,
+          socketIds: room.players.filter((p) => p.connected).map((p) => p.socketId),
+          authUserIds: room.players
+            .filter((p) => !p.isGuest && p.authUserId)
+            .map((p) => p.authUserId!),
+        });
         this.rooms.delete(code);
-        removed++;
       }
     }
 
