@@ -5,6 +5,7 @@ interface InternalRoom {
   code: string;
   gameId: string;
   hostId: string;
+  isDirect?: boolean;
   phase: RoomPhase;
   players: RoomPlayer[];
   gameState: unknown | null;
@@ -48,6 +49,7 @@ function toRoomState(room: InternalRoom): RoomState {
     code: room.code,
     gameId: room.gameId,
     hostId: room.hostId,
+    isDirect: room.isDirect,
     phase: room.phase,
     players: room.players.map(toPublicPlayer),
     gameState: room.gameState,
@@ -97,7 +99,8 @@ export class RoomManager {
     gameId: string,
     rawPlayer: PlayerInfo,
     sessionId: string,
-    socketId: string
+    socketId: string,
+    options?: { isDirect?: boolean }
   ): RoomActionResult {
     const game = getServerGame(gameId);
     if (!game) {
@@ -112,6 +115,7 @@ export class RoomManager {
       code,
       gameId,
       hostId: player.id,
+      isDirect: Boolean(options?.isDirect),
       phase: 'lobby',
       players: [
         {
@@ -392,11 +396,33 @@ export class RoomManager {
     return { ok: true, room: toRoomState(room) };
   }
 
-  leaveRoom(rawCode: string, sessionId: string): { roomDeleted: boolean; room?: RoomState } {
+  leaveRoom(
+    rawCode: string,
+    sessionId: string
+  ): {
+    roomDeleted: boolean;
+    room?: RoomState;
+    directEndedByName?: string;
+    remainingPlayers?: PublicRoomPlayer[];
+  } {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
     if (!room) {
       return { roomDeleted: true };
+    }
+
+    const leaving = room.players.find((p) => p.sessionId === sessionId);
+
+    if (room.isDirect) {
+      const remainingPlayers = room.players
+        .filter((p) => p.sessionId !== sessionId)
+        .map(toPublicPlayer);
+      this.rooms.delete(code);
+      return {
+        roomDeleted: true,
+        directEndedByName: leaving?.name,
+        remainingPlayers,
+      };
     }
 
     room.players = room.players.filter((p) => p.sessionId !== sessionId);

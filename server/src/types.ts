@@ -43,6 +43,7 @@ export interface RoomState {
   code: string;
   gameId: string;
   hostId: string;
+  isDirect?: boolean;
   phase: RoomPhase;
   players: PublicRoomPlayer[];
   gameState: unknown | null;

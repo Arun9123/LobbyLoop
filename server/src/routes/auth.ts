@@ -279,7 +279,7 @@ router.post('/passkey/login-verify', async (req: Request, res: Response) => {
   }
 });
 
-// 5. Get Current Profile
+// 5. Get Current Profile (auto-claims daily streak on app open)
 router.get('/me', async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
@@ -291,7 +291,18 @@ router.get('/me', async (req: Request, res: Response) => {
     res.status(404).json({ ok: false, error: 'User not found.' });
     return;
   }
-  res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
+
+  const requestedTz = typeof req.query.timeZone === 'string' ? req.query.timeZone : undefined;
+  const streakResult = await claimDailyStreak(user, requestedTz);
+
+  res.json({
+    ok: true,
+    token: signToken(user),
+    user: toPublicProfile(user),
+    dailyStreakAwarded: streakResult.alreadyClaimed
+      ? null
+      : { current: streakResult.current, reward: streakResult.reward },
+  });
 });
 
 // 6. Update Profile (displayName, avatarId)
