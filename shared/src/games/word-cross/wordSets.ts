@@ -1,6 +1,8 @@
+import type { Difficulty } from '../../types.ts';
+
 export interface WordCrossSet {
   id: string;
-  difficulty: 'easy' | 'medium' | 'hard';
+  difficulty: Difficulty;
   letters: string[];
   words: string[];
 }

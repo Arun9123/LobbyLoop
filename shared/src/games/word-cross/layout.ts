@@ -29,6 +29,7 @@ function canPlace(
   const dr = dir === 'V' ? 1 : 0;
   const dc = dir === 'H' ? 1 : 0;
 
+  // Cell immediately before start and after end must be empty
   if (grid.has(key(row - dr, col - dc))) return { valid: false, intersections: 0 };
   if (grid.has(key(row + dr * word.length, col + dc * word.length))) {
     return { valid: false, intersections: 0 };
@@ -47,6 +48,7 @@ function canPlace(
       }
       intersections++;
     } else {
+      // Non-intersecting cell: perpendicular neighbors must be empty so parallel words don't touch
       const pr = dir === 'H' ? 1 : 0;
       const pc = dir === 'V' ? 1 : 0;
       if (grid.has(key(r + pr, c + pc)) || grid.has(key(r - pr, c - pc))) {
@@ -91,6 +93,7 @@ function tryGenerateLayout(
   const grid = new Map<string, string>();
   const placements: WordPlacement[] = [];
 
+  // Place longest word horizontally at (0, 0)
   placeWord(grid, words[0], 0, 0, 'H');
   placements.push({ word: words[0], row: 0, col: 0, dir: 'H' });
 
@@ -100,6 +103,7 @@ function tryGenerateLayout(
   let maxC = words[0].length - 1;
 
   const remaining = words.slice(1);
+  // Multiple passes in case a word couldn't intersect yet on an earlier pass
   for (let pass = 0; pass < 3 && remaining.length > 0; pass++) {
     for (let idx = 0; idx < remaining.length; ) {
       const word = remaining[idx];
@@ -156,6 +160,7 @@ function tryGenerateLayout(
     }
   }
 
+  // Normalize coordinates so top-left is (0, 0)
   const normalized = placements.map((p) => ({
     ...p,
     row: p.row - minR,
