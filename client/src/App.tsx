@@ -44,6 +44,41 @@ import { playTapSound, playWinSound } from './utils/sound';
 import { SERVER_URL } from './utils/serverUrl';
 const AUTH_RETRY_DELAYS_MS = [3000, 8000, 20000];
 const ROOM_COUNTDOWN_GAMES = new Set(['2048', 'color-sort', 'whack-a-mole', 'maze', 'word-cross']);
+const CONTINUE_GAMES = new Set(['2048', 'color-sort', 'maze', 'whack-a-mole', 'word-cross']);
+const ELIMINATE_GAMES = new Set(['google-feud', 'ludo', 'snakes-and-ladders', 'yatzy']);
+
+function getLeaveMatchDescription(
+  room: {
+    gameId: string;
+    phase: string;
+    isDirect?: boolean;
+    players: Array<{ id: string }>;
+  },
+  isHost: boolean
+): string {
+  if (room.phase !== 'playing') {
+    return 'Are you sure you want to leave this room?';
+  }
+  if (room.isDirect) {
+    return 'Leaving early aborts the match; after 2+ moves, your opponent wins by forfeit.';
+  }
+  if (CONTINUE_GAMES.has(room.gameId)) {
+    if (room.players.length <= 1) {
+      return 'Are you sure you want to leave this match?';
+    }
+    return isHost
+      ? 'Remaining players keep playing, and host transfers automatically.'
+      : 'You will leave the match while the remaining players keep playing.';
+  }
+  if (ELIMINATE_GAMES.has(room.gameId) && room.players.length > 2) {
+    return isHost
+      ? 'You will be removed from turn order, others keep playing, and host transfers.'
+      : 'You will be removed from turn order while the remaining players keep playing.';
+  }
+  return isHost
+    ? 'After 2+ moves your opponent wins by forfeit; otherwise everyone returns to the lobby. Host transfers automatically.'
+    : 'After 2+ moves your opponent wins by forfeit; otherwise everyone returns to the lobby.';
+}
 const SOLO_COUNTDOWN_GAMES = new Set(['whack-a-mole']);
 const ANIMATED_SETTLE_GAMES = new Set(['carrom', 'snakes-and-ladders', 'cannon-duels']);
 
@@ -705,14 +740,7 @@ export function App() {
           mode: 'leave-room',
           destination: { type: 'history-back' },
           title: room.isDirect ? 'Leave match?' : 'Leave room?',
-          description:
-            room.isDirect && room.phase === 'playing'
-              ? 'The current match will end for both players.'
-              : room.phase === 'playing'
-              ? isHost
-                ? 'Leaving ends the current match for everyone and transfers host to another player.'
-                : 'Leaving ends the current match for everyone and returns them to the lobby.'
-              : 'Are you sure you want to leave this room?',
+          description: getLeaveMatchDescription(room, isHost),
           confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
           cancelLabel: 'Stay',
           variant: 'danger',
@@ -1198,14 +1226,7 @@ export function App() {
         mode: 'leave-room',
         destination,
         title: room.isDirect ? 'Leave match?' : 'Leave room?',
-        description:
-          room.isDirect && room.phase === 'playing'
-            ? 'Leaving will end the current match for both players.'
-            : room.phase === 'playing'
-            ? isHost
-              ? 'Leaving ends the current match for everyone and transfers host to another player.'
-              : 'Leaving ends the current match for everyone and returns them to the lobby.'
-            : 'Are you sure you want to leave this room?',
+        description: getLeaveMatchDescription(room, isHost),
         confirmLabel: room.isDirect ? 'Leave Match' : 'Leave Room',
         cancelLabel: 'Stay',
         variant: 'danger',
@@ -1572,7 +1593,7 @@ export function App() {
                     }
                     hidePlayerCards={Boolean(roomGame.uiConfig?.hideScoreboardCards)}
                     rematchVotes={room.rematchVotes}
-                    rematchNeeded={room.players.filter((p) => p.connected).length}
+                    rematchNeeded={room.players.length}
                     hasVotedRematch={Boolean(room.rematchVotes?.includes(myRoomPlayerId))}
                     opponentLeft={Boolean(room.directOpponentLeft)}
                     opponentLeftName={room.directOpponentLeftName}
@@ -1586,7 +1607,7 @@ export function App() {
                             mode: 'leave-room',
                             destination: { type: 'home' },
                             title: 'Leave match?',
-                            description: 'The current match will end for both players.',
+                            description: getLeaveMatchDescription(room, room.hostId === myRoomPlayerId),
                             confirmLabel: 'Leave Match',
                             cancelLabel: 'Keep Playing',
                           });
@@ -1603,7 +1624,7 @@ export function App() {
                           title: isRoomHost ? 'End match?' : 'Leave match?',
                           description: isRoomHost
                             ? 'This will end the current match and return everyone to the lobby.'
-                            : 'Leaving ends the current match and returns everyone else to the lobby.',
+                            : getLeaveMatchDescription(room, false),
                           confirmLabel: isRoomHost ? 'End Match' : 'Leave Room',
                           cancelLabel: 'Stay',
                           variant: isRoomHost ? 'primary' : 'danger',
@@ -1618,7 +1639,7 @@ export function App() {
                           title: 'Leave room?',
                           description:
                             room.players.length <= 2
-                              ? 'Leaving will end this room and return you home.'
+                              ? 'You will return home, and the other player will return to the lobby.'
                               : 'You will leave the room while others stay on the scoreboard.',
                           confirmLabel: 'Leave Room',
                           cancelLabel: 'Stay',

@@ -107,6 +107,10 @@ export function Scoreboard({
       : peekCard?.subtitle ?? playerStatuses?.[peekPlayer.id]
     : undefined;
 
+  const disconnectedPlayers = players.filter((p) => p.connected === false);
+  const disconnectedNames = disconnectedPlayers.map((p) => p.name).join(', ');
+  const rematchBlockedByDisconnect = disconnectedPlayers.length > 0;
+
   return (
     <div className="w-full max-w-md mx-auto space-y-3">
       <div className="flex items-center justify-between px-1">
@@ -350,6 +354,8 @@ export function Scoreboard({
                 <div className="text-[11px] text-slate-300">
                   {opponentLeft
                     ? `${opponentLeftName ?? 'Opponent'} left the match.`
+                    : rematchBlockedByDisconnect
+                    ? `Waiting for ${disconnectedNames} to reconnect…`
                     : rematchVotes && rematchVotes.length > 0 && rematchNeeded
                     ? `Rematch votes: ${rematchVotes.length}/${rematchNeeded}`
                     : `Ready for round ${roundNumber + 1}?`}
@@ -368,16 +374,19 @@ export function Scoreboard({
             ) : (
               <button
                 type="button"
+                disabled={rematchBlockedByDisconnect}
                 onClick={onPlayAgain}
                 className={[
-                  'px-3.5 py-2 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors',
+                  'px-3.5 py-2 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                   hasVotedRematch
                     ? 'bg-emerald-600 hover:bg-emerald-500'
                     : 'bg-accent-600 hover:bg-accent-500',
                 ].join(' ')}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                {hasVotedRematch
+                {rematchBlockedByDisconnect
+                  ? 'Waiting…'
+                  : hasVotedRematch
                   ? `Waiting (${rematchVotes?.length ?? 1}/${rematchNeeded ?? 2})`
                   : rematchVotes && rematchVotes.length > 0 && rematchNeeded
                   ? `Accept Rematch (${rematchVotes.length}/${rematchNeeded})`
