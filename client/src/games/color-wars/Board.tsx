@@ -89,12 +89,12 @@ export function ColorWarsBoard({
 
       {/* Hint */}
       <div className="text-center text-xs font-medium text-slate-500">
-        {isFirstMove
+        {state.winnerId
+          ? 'Match finished'
+          : isFirstMove && canInteract
           ? 'Opening turn: place a 3-dot orb anywhere empty!'
           : canInteract
           ? 'Tap your orb to add +1 · 4 dots explodes & captures neighbors!'
-          : state.winnerId
-          ? 'Match finished'
           : 'Waiting for opponent...'}
       </div>
     </div>

@@ -52,26 +52,62 @@ const BOT_THINK_MS: Record<string, [number, number]> = {
   'battleship': [480, 720],
   // Tactical / trivia games
   'chess': [650, 1000],
-  'checkers': [600, 900],
+  'checkers': [650, 920],
   'google-feud': [750, 1100],
-  // Dice / multi-step turns (kept crisp so multi-action turns don't drag)
-  'ludo': [620, 820],
-  'snakes-and-ladders': [620, 820],
-  'yatzy': [550, 800],
-  'backgammon': [520, 780],
-  // Memory needs a brief beat so the player can actually see the flipped card
-  'memory': [720, 980],
+  // Dice / multi-step turns (paced so die spins & bonus rolls read naturally)
+  'ludo': [850, 1050],
+  'snakes-and-ladders': [800, 1000],
+  'yatzy': [820, 1050],
+  'backgammon': [850, 1050],
+  // Memory needs a beat so the player can actually see each flipped card
+  'memory': [900, 1120],
   // Physics / aiming games (added on top of previous shot's animDurationMs)
   'cannon-duels': [950, 1350],
   'carrom': [950, 1350],
 };
 
+function randBetween(min: number, max: number): number {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
 function getBotThinkMs(gameId: string, gameState: any): number {
   if (gameId === 'memory' && gameState?.mismatchPair) {
-    return 1050; // Give player a clear look at both mismatched cards
+    return 1100; // Give player a clear look at both mismatched cards
+  }
+  if (gameId === 'ludo') {
+    if (gameState?.phase === 'move') {
+      // Wait for the 600ms die spin + a readable pause before moving a pawn
+      return randBetween(1150, 1380);
+    }
+    if (gameState?.phase === 'roll' && gameState?.dice === 6) {
+      // Bonus roll after a 6: give player a moment to see the previous move
+      return randBetween(980, 1200);
+    }
+  }
+  if (gameId === 'snakes-and-ladders') {
+    const lm = gameState?.lastMove;
+    if (lm && lm.playerId === 'bot' && lm.event !== 'overshoot') {
+      const steps = Math.max(0, (lm.landed ?? 0) - (lm.from ?? 0));
+      const slideMs = lm.event === 'ladder' || lm.event === 'snake' ? 300 + 950 : 0;
+      // Wait for die settle (480ms) + square-by-square hops + slide + natural pause
+      return 480 + steps * 210 + slideMs + randBetween(680, 880);
+    }
+  }
+  if (gameId === 'backgammon') {
+    if (gameState?.phase === 'move') {
+      const remaining = Array.isArray(gameState?.remainingMoves)
+        ? gameState.remainingMoves.length
+        : 0;
+      // Fresh roll uses 600ms spin; subsequent checker moves get a crisp readable beat
+      return remaining >= 2 && gameState?.lastDice ? randBetween(1150, 1380) : randBetween(780, 980);
+    }
+  }
+  if (gameId === 'yatzy' && typeof gameState?.rollsLeft === 'number' && gameState.rollsLeft < 3) {
+    // Wait for the 600ms die roll + time to read the rolled/held dice
+    return randBetween(1280, 1520);
   }
   const [min, max] = BOT_THINK_MS[gameId] ?? [550, 850];
-  return min + Math.floor(Math.random() * (max - min + 1));
+  return randBetween(min, max);
 }
 
 interface LocalSession {
@@ -274,7 +310,9 @@ export function App() {
   const skipNextPopStateGuardRef = useRef(false);
   const [countdownKey, setCountdownKey] = useState<string | null>(null);
   const [countdownGameName, setCountdownGameName] = useState<string | undefined>(undefined);
+  const [boardVisualBusy, setBoardVisualBusy] = useState(false);
   const lastRoomRoundKeyRef = useRef<string>('');
+  const lastWinSoundKeyRef = useRef<string>('');
   const [showGuestPrompt, setShowGuestPrompt] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     const saved = localStorage.getItem('lobbyloop_sound_enabled');
@@ -467,7 +505,12 @@ export function App() {
   // Trigger 3-2-1-GO countdown when a race/reflex room game starts or restarts
   useEffect(() => {
     if (!room || room.phase !== 'playing') {
-      if (!room) lastRoomRoundKeyRef.current = '';
+      if (!room) {
+        lastRoomRoundKeyRef.current = '';
+        if (!localSession) setCountdownKey(null);
+      } else {
+        setCountdownKey(null);
+      }
       return;
     }
     if (!ROOM_COUNTDOWN_GAMES.has(room.gameId)) return;
@@ -476,7 +519,7 @@ export function App() {
     lastRoomRoundKeyRef.current = key;
     setCountdownGameName(getGameModule(room.gameId)?.name);
     setCountdownKey(key);
-  }, [room]);
+  }, [room, localSession]);
 
   // Push a same-URL history guard when entering an active room or ongoing local game
   // so mobile Back swipe pops the same URL instead of flashing the previous page first.
@@ -790,7 +833,9 @@ export function App() {
         nextPlayers = prev.players.map((p) =>
           p.id === nextOutcome.winnerId ? { ...p, score: p.score + 1 } : p
         );
-        if (soundEnabled) playWinSound();
+        // Defer win chime for animated boards (Carrom, Snakes & Ladders) until visual finishes
+        const defersWin = prev.gameId === 'carrom' || prev.gameId === 'snakes-and-ladders';
+        if (soundEnabled && !defersWin) playWinSound();
       } else if (soundEnabled) {
         playTapSound(activeId === prev.players[0].id ? 480 : 380);
       }
@@ -804,7 +849,21 @@ export function App() {
     });
   };
 
-  // Trigger Bot move when it is the bot's turn
+  // Play deferred win sound once animated local boards finish settling
+  useEffect(() => {
+    if (!localSession || localSession.outcome.status !== 'won') return;
+    if (localSession.gameId !== 'carrom' && localSession.gameId !== 'snakes-and-ladders') return;
+    if (boardVisualBusy) return;
+    const key = `local-${localSession.gameId}-${localSession.roundNumber}-${localSession.outcome.winnerId}`;
+    if (lastWinSoundKeyRef.current === key) return;
+    lastWinSoundKeyRef.current = key;
+    if (soundEnabled) playWinSound();
+  }, [localSession, boardVisualBusy, soundEnabled]);
+
+  // Reset boardVisualBusy when leaving a game or switching rooms/rounds
+  useEffect(() => {
+    setBoardVisualBusy(false);
+  }, [room?.code, room?.roundNumber, localSession?.gameId, localSession?.roundNumber]);
   useEffect(() => {
     if (!localSession || localSession.mode !== 'single') return;
     if (localSession.outcome.status !== 'ongoing') return;
@@ -1235,6 +1294,10 @@ export function App() {
               const currentTurnPlayerId = (room.gameState as { currentPlayerId: string })
                 .currentPlayerId;
               const outcome = room.outcome ?? { status: 'ongoing' as const };
+              const displayOutcome =
+                outcome.status !== 'ongoing' && boardVisualBusy
+                  ? ({ status: 'ongoing' } as const)
+                  : outcome;
               const isEscapeRoom = room.gameId === 'escape-room';
               const isSimultaneous =
                 isEscapeRoom || Boolean(roomGame.uiConfig?.simultaneousInRoom);
@@ -1267,7 +1330,7 @@ export function App() {
                       outcome,
                       myRoomPlayerId
                     )}
-                    outcome={outcome}
+                    outcome={displayOutcome}
                     roundNumber={room.roundNumber}
                     subtitle={room.isDirect ? 'Direct Match' : `Room ${room.code}`}
                     backLabel={
@@ -1339,9 +1402,10 @@ export function App() {
                     viewerPlayerId={myRoomPlayerId}
                     players={room.players}
                     outcome={outcome}
-                    disabled={!isMyTurn || outcome.status !== 'ongoing'}
+                    disabled={!isMyTurn || outcome.status !== 'ongoing' || Boolean(countdownKey)}
+                    onVisualBusyChange={setBoardVisualBusy}
                     onMove={(move) => {
-                      if (!isMyTurn) return;
+                      if (!isMyTurn || countdownKey) return;
                       if (soundEnabled) playTapSound(460);
                       void sendMove(move);
                     }}
@@ -1359,6 +1423,10 @@ export function App() {
             const currentTurnPlayerId = localSession.gameState.currentPlayerId as string;
             const isBotTurn =
               localSession.mode === 'single' && currentTurnPlayerId === 'bot';
+            const displayLocalOutcome =
+              localSession.outcome.status !== 'ongoing' && boardVisualBusy
+                ? ({ status: 'ongoing' } as const)
+                : localSession.outcome;
 
             return (
               <div className="space-y-5">
@@ -1378,7 +1446,7 @@ export function App() {
                     localSession.outcome,
                     localSession.mode === 'single' ? player.id : undefined
                   )}
-                  outcome={localSession.outcome}
+                  outcome={displayLocalOutcome}
                   roundNumber={localSession.roundNumber}
                   subtitle={
                     localSession.mode === 'single'
@@ -1419,9 +1487,10 @@ export function App() {
                   }
                   players={localSession.players}
                   outcome={localSession.outcome}
-                  disabled={isBotTurn || localSession.outcome.status !== 'ongoing'}
+                  disabled={isBotTurn || localSession.outcome.status !== 'ongoing' || Boolean(countdownKey)}
+                  onVisualBusyChange={setBoardVisualBusy}
                   onMove={(move) => {
-                    if (isBotTurn) return;
+                    if (isBotTurn || countdownKey) return;
                     handleLocalMove(move);
                   }}
                 />
@@ -1608,6 +1677,7 @@ export function App() {
       <StartCountdown
         triggerKey={countdownKey}
         gameName={countdownGameName}
+        onComplete={() => setCountdownKey(null)}
       />
       <Toast
         open={Boolean(dailyStreakToast)}
