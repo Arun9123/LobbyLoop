@@ -46,7 +46,7 @@ export function NavBar({
       renderIcon: (active) =>
         activeAvatar ? (
           <span
-            className={`w-6 h-6 rounded-full flex items-center justify-center ${activeAvatar.bg} ${
+            className={`w-5 h-5 rounded-full flex items-center justify-center ${activeAvatar.bg} ${
               active ? 'ring-2 ring-accent-600' : ''
             }`}
           >

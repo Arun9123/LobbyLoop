@@ -361,6 +361,18 @@ export function App() {
     setActivity(Boolean(localSession), localSession?.gameId);
   }, [authUser, room, localSession, setActivity]);
 
+  // Disable mobile pull-to-refresh while inside any active game or room
+  useEffect(() => {
+    const inGame = Boolean(room || localSession);
+    const value = inGame ? 'contain' : '';
+    document.documentElement.style.overscrollBehaviorY = value;
+    document.body.style.overscrollBehaviorY = value;
+    return () => {
+      document.documentElement.style.overscrollBehaviorY = '';
+      document.body.style.overscrollBehaviorY = '';
+    };
+  }, [room, localSession]);
+
   // Sync URL with browser Back/Forward buttons
   useEffect(() => {
     const handlePopState = () => {
