@@ -186,6 +186,28 @@ export class RoomManager {
     }));
   }
 
+  findRoomByAuthUserId(authUserId: string): {
+    code: string;
+    phase: RoomPhase;
+    socketId: string;
+    sessionId: string;
+    playerId: string;
+  } | null {
+    for (const room of this.rooms.values()) {
+      const player = room.players.find((p) => !p.isGuest && p.authUserId === authUserId);
+      if (player) {
+        return {
+          code: room.code,
+          phase: room.phase,
+          socketId: player.socketId,
+          sessionId: player.sessionId,
+          playerId: player.id,
+        };
+      }
+    }
+    return null;
+  }
+
   getRoomSnapshot(rawCode: string): RoomSnapshot | null {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);

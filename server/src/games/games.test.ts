@@ -11,6 +11,7 @@ import { battleshipServerGame } from './battleship/rules.js';
 import { memoryServerGame } from './memory/rules.js';
 import { getServerGame, listServerGames } from './registry.js';
 import { RoomManager } from '../roomManager.js';
+import { PresenceManager } from '../presenceManager.js';
 
 const p1 = { id: 'p1', name: 'SwiftFox', isGuest: true };
 const p2 = { id: 'p2', name: 'BoldOwl', isGuest: true };
@@ -334,6 +335,31 @@ test('Escape Room keeps room hostId synced and awards co-op winnerIds to all tea
   if (outcome.status === 'won') {
     assert.deepEqual(outcome.winnerIds, esState.playerIds);
   }
+});
+
+test('PresenceManager and RoomManager detect active games/rooms across sockets for an account', () => {
+  const pm = new PresenceManager();
+  pm.registerSocket('u1', 'sock-a');
+  pm.registerSocket('u1', 'sock-b');
+  assert.equal(pm.isUserInGameOnOtherSocket('u1', 'sock-b'), false);
+
+  pm.setSocketInGame('sock-a', true, 'chess');
+  assert.equal(pm.isUserInGameOnOtherSocket('u1', 'sock-a'), false);
+  assert.equal(pm.isUserInGameOnOtherSocket('u1', 'sock-b'), true);
+  assert.equal(pm.getUserInGameInfo('u1', 'sock-b')?.gameId, 'chess');
+
+  const rm = new RoomManager();
+  const created = rm.createRoom('ludo', { id: 'u1', name: 'Alex', isGuest: false }, 'sess-a', 'sock-a', {
+    authUserId: 'u1',
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const found = rm.findRoomByAuthUserId('u1');
+  assert.ok(found);
+  assert.equal(found.code, created.room.code);
+  assert.equal(found.phase, 'lobby');
+  assert.equal(found.socketId, 'sock-a');
+  assert.equal(rm.findRoomByAuthUserId('u-other'), null);
 });
 
 test('roomManager increments matchSeq across backToLobby and assigns unique seatIds for 3 tabs', () => {

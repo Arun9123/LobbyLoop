@@ -101,6 +101,26 @@ export class PresenceManager {
     }
   }
 
+  getUserInGameInfo(
+    userId: string,
+    exceptSocketId?: string
+  ): { socketId: string; gameId: string; roomCode?: string } | null {
+    const sockets = this.userSockets.get(userId);
+    if (!sockets) return null;
+    for (const sid of sockets) {
+      if (exceptSocketId && sid === exceptSocketId) continue;
+      const info = this.socketInGame.get(sid);
+      if (info) {
+        return { socketId: sid, gameId: info.gameId, roomCode: info.roomCode };
+      }
+    }
+    return null;
+  }
+
+  isUserInGameOnOtherSocket(userId: string, socketId: string): boolean {
+    return this.getUserInGameInfo(userId, socketId) !== null;
+  }
+
   getStatus(userId: string): UserPresence {
     const sockets = this.userSockets.get(userId);
     if (!sockets || sockets.size === 0) {
