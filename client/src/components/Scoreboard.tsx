@@ -22,6 +22,7 @@ interface ScoreboardProps {
   subtitle?: string;
   backLabel?: string;
   hidePlayerCards?: boolean;
+  hidePostGameBanner?: boolean;
   rematchVotes?: string[];
   rematchNeeded?: number;
   hasVotedRematch?: boolean;
@@ -45,6 +46,7 @@ export function Scoreboard({
   subtitle,
   backLabel = 'Back to Lobby',
   hidePlayerCards = false,
+  hidePostGameBanner = false,
   rematchVotes,
   rematchNeeded,
   hasVotedRematch = false,
@@ -330,7 +332,7 @@ export function Scoreboard({
       )}
 
       {/* Post-game floating bottom banner (zero layout shift) */}
-      {outcome.status !== 'ongoing' && (
+      {!hidePostGameBanner && outcome.status !== 'ongoing' && (
         <div className="fixed bottom-4 inset-x-4 z-40 flex justify-center pointer-events-none">
           <div className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-900 text-white px-4 py-3 shadow-xl border border-slate-800 flex items-center justify-between gap-3 animate-pop-in">
             <div className="flex items-center gap-2.5">
@@ -344,7 +346,9 @@ export function Scoreboard({
               <div>
                 <div className="text-sm font-bold leading-tight">
                   {outcome.status === 'won'
-                    ? `${winner?.name ?? 'Player'} wins!`
+                    ? outcome.winnerIds && outcome.winnerIds.length > 1
+                      ? 'Team escaped!'
+                      : `${winner?.name ?? 'Player'} wins!`
                     : "It's a draw!"}
                 </div>
                 <div className="text-[11px] text-slate-300">

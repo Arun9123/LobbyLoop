@@ -1584,6 +1584,7 @@ export function App() {
                         : undefined
                     }
                     hidePlayerCards={Boolean(roomGame.uiConfig?.hideScoreboardCards)}
+                    hidePostGameBanner={isEscapeRoom}
                     rematchVotes={room.rematchVotes}
                     rematchNeeded={room.players.filter((p) => p.connected).length}
                     hasVotedRematch={Boolean(room.rematchVotes?.includes(myRoomPlayerId))}

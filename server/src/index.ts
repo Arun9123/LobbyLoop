@@ -273,7 +273,20 @@ function schedulePlayerDisconnectTimeout(code: string, playerId: string): void {
       }
     } else if (!outcome.roomDeleted && outcome.room) {
       emitRoomState(code);
-      if (outcome.leftPlayerName) {
+      if (outcome.matchFinishedByLeave && outcome.matchSeq !== undefined) {
+        void recordMultiplayerMatchResults(
+          outcome.room,
+          outcome.matchSeq,
+          outcome.matchDurationSeconds ?? 60
+        );
+      }
+      if (outcome.policyNote) {
+        io.to(code).emit('room:notice', {
+          message: outcome.hostTransferredToName
+            ? `${outcome.policyNote} ${outcome.hostTransferredToName} is now host.`
+            : outcome.policyNote,
+        });
+      } else if (outcome.leftPlayerName) {
         io.to(code).emit('room:notice', {
           message: outcome.hostTransferredToName
             ? `${outcome.leftPlayerName} disconnected and was removed. ${outcome.hostTransferredToName} is now host.`
@@ -376,7 +389,20 @@ function departCurrentRoom(socket: Socket, options?: { reason?: 'left' | 'switch
     }
   } else if (!outcome.roomDeleted && outcome.room) {
     emitRoomState(code);
-    if (outcome.matchEndedByLeave && outcome.leftPlayerName) {
+    if (outcome.matchFinishedByLeave && outcome.matchSeq !== undefined) {
+      void recordMultiplayerMatchResults(
+        outcome.room,
+        outcome.matchSeq,
+        outcome.matchDurationSeconds ?? 60
+      );
+    }
+    if (outcome.policyNote) {
+      io.to(code).emit('room:notice', {
+        message: outcome.hostTransferredToName
+          ? `${outcome.policyNote} ${outcome.hostTransferredToName} is now host.`
+          : outcome.policyNote,
+      });
+    } else if (outcome.matchEndedByLeave && outcome.leftPlayerName) {
       io.to(code).emit('room:notice', {
         message: outcome.hostTransferredToName
           ? `${outcome.leftPlayerName} left the match. ${outcome.hostTransferredToName} is now host.`
@@ -439,7 +465,11 @@ async function recordMultiplayerMatchResults(
     try {
       const user = await UserModel.findById(m.authUserId);
       if (!user) continue;
-      const won = room.outcome.status === 'won' && room.outcome.winnerId === m.playerId;
+      const won =
+        room.outcome.status === 'won' &&
+        (room.outcome.winnerIds
+          ? room.outcome.winnerIds.includes(m.playerId)
+          : room.outcome.winnerId === m.playerId);
 
       user.stats.gamesPlayed += 1;
       user.stats.totalTimeSeconds += durationSeconds;

@@ -17,6 +17,7 @@ interface InternalRoom {
   code: string;
   gameId: string;
   hostId: string;
+  origin: 'code' | 'invite';
   isDirect?: boolean;
   directOpponentLeft?: boolean;
   directOpponentLeftName?: string;
@@ -33,6 +34,7 @@ interface InternalRoom {
   kickedAuthUserIds: Set<string>;
   stateVersion: number;
   startedAt?: number;
+  movesMade: number;
   matchSeq: number;
   recordedMatchSeq: number;
   createdAt: number;
@@ -114,6 +116,7 @@ function toPublicPlayer(player: RoomPlayer): PublicRoomPlayer {
     connected: player.connected,
     ready: player.ready,
     score: player.score,
+    status: player.status ?? (player.connected ? 'active' : 'away'),
     disconnectDeadline: player.disconnectDeadline ?? null,
   };
 }
@@ -132,6 +135,7 @@ function toRoomState(room: InternalRoom, viewerPlayerId?: string): RoomState {
     gameId: room.gameId,
     hostId: room.hostId,
     ...(viewerPlayerId ? { viewerId: viewerPlayerId } : {}),
+    origin: room.origin,
     isDirect: room.isDirect,
     directOpponentLeft: room.directOpponentLeft,
     directOpponentLeftName: room.directOpponentLeftName,
@@ -290,6 +294,7 @@ export class RoomManager {
       code,
       gameId,
       hostId: seatId,
+      origin: options?.isDirect ? 'invite' : 'code',
       isDirect: Boolean(options?.isDirect),
       directOpponentLeft: false,
       phase: 'lobby',
@@ -314,6 +319,7 @@ export class RoomManager {
       kickedSessionIds: new Set(),
       kickedAuthUserIds: new Set(),
       stateVersion: 1,
+      movesMade: 0,
       matchSeq: 0,
       recordedMatchSeq: 0,
       createdAt: now,
@@ -546,13 +552,18 @@ export class RoomManager {
     }
 
     const ordered = this.getOrderedPlayersForRound(room);
-    room.gameState = game.createInitialState(ordered);
+    const initialState = game.createInitialState(ordered);
+    if (room.gameId === 'escape-room' && initialState && typeof initialState === 'object') {
+      (initialState as { hostId?: string }).hostId = room.hostId;
+    }
+    room.gameState = initialState;
     room.outcome = { status: 'ongoing' };
     room.phase = 'playing';
     room.rematchVotes = [];
     room.directOpponentLeft = false;
     room.directOpponentLeftName = undefined;
     room.startedAt = Date.now();
+    room.movesMade = 0;
     room.matchSeq += 1;
     room.roundNumber = room.roundNumber === 0 ? 1 : room.roundNumber;
     this.touch(room);
@@ -600,6 +611,9 @@ export class RoomManager {
     }
 
     room.gameState = result.state;
+    if (room.phase === 'playing') {
+      room.movesMade += 1;
+    }
     const outcome = game.evaluateOutcome(result.state);
     room.outcome = outcome;
     let justFinished = false;
@@ -704,11 +718,16 @@ export class RoomManager {
 
     room.startingPlayerIndex = (room.startingPlayerIndex + 1) % room.players.length;
     const ordered = this.getOrderedPlayersForRound(room);
-    room.gameState = game.createInitialState(ordered);
+    const initialState = game.createInitialState(ordered);
+    if (room.gameId === 'escape-room' && initialState && typeof initialState === 'object') {
+      (initialState as { hostId?: string }).hostId = room.hostId;
+    }
+    room.gameState = initialState;
     room.outcome = { status: 'ongoing' };
     room.phase = 'playing';
     room.rematchVotes = [];
     room.startedAt = Date.now();
+    room.movesMade = 0;
     room.matchSeq += 1;
     room.roundNumber += 1;
     this.touch(room);
@@ -847,7 +866,11 @@ export class RoomManager {
     remainingAuthUserIds?: string[];
     leftPlayerName?: string;
     matchEndedByLeave?: boolean;
+    matchFinishedByLeave?: boolean;
+    matchSeq?: number;
+    matchDurationSeconds?: number;
     hostTransferredToName?: string;
+    policyNote?: string;
   } {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
@@ -911,18 +934,59 @@ export class RoomManager {
           ? null
           : Date.now() + HOST_DISCONNECT_TRANSFER_MS;
       hostTransferredToName = nextHost.name;
+      if (room.gameId === 'escape-room' && room.gameState && typeof room.gameState === 'object') {
+        (room.gameState as { hostId?: string }).hostId = room.hostId;
+      }
     }
 
     let matchEndedByLeave = false;
+    let matchFinishedByLeave = false;
+    let policyNote: string | undefined;
+    let matchDurationSeconds: number | undefined;
     if (room.phase !== 'lobby') {
       const game = getServerGame(room.gameId);
-      if (!game || room.players.length < game.minPlayers || room.phase === 'playing') {
+      const policy = game?.disconnectPolicy ?? 'forfeit';
+
+      if (room.phase === 'playing' && game && room.gameState) {
+        if (policy === 'continue' && room.players.length >= 1) {
+          // Race / Escape Room: keep remaining player(s) going
+          policyNote = `${leaving.name} left — match continues.`;
+        } else if (policy === 'eliminate' && room.players.length >= 2 && game.removePlayer) {
+          room.gameState = game.removePlayer(room.gameState, leaving.id);
+          policyNote = `${leaving.name} left — removed from turn order.`;
+        } else if (room.movesMade >= 2 && room.players.length >= 1 && (policy === 'forfeit' || policy === 'eliminate')) {
+          const winner = room.players[0];
+          winner.score += 1;
+          room.outcome = { status: 'won', winnerId: winner.id };
+          room.phase = 'finished';
+          room.rematchVotes = [];
+          for (const p of room.players) p.disconnectDeadline = null;
+          matchFinishedByLeave = true;
+          matchDurationSeconds = room.startedAt
+            ? Math.max(1, Math.min(3600, Math.round((Date.now() - room.startedAt) / 1000)))
+            : 60;
+          policyNote = `${leaving.name} left — ${winner.name} wins by forfeit!`;
+        } else {
+          matchEndedByLeave = true;
+          room.phase = 'lobby';
+          room.gameState = null;
+          room.outcome = null;
+          room.rematchVotes = [];
+          room.startedAt = undefined;
+          room.movesMade = 0;
+          for (const p of room.players) {
+            p.ready = p.id === room.hostId;
+            p.disconnectDeadline = null;
+          }
+        }
+      } else if (!game || room.players.length < game.minPlayers || room.phase === 'playing') {
         matchEndedByLeave = room.phase === 'playing';
         room.phase = 'lobby';
         room.gameState = null;
         room.outcome = null;
         room.rematchVotes = [];
         room.startedAt = undefined;
+        room.movesMade = 0;
         for (const p of room.players) {
           p.ready = p.id === room.hostId;
           p.disconnectDeadline = null;
@@ -936,7 +1000,11 @@ export class RoomManager {
       room: toRoomState(room),
       leftPlayerName: leaving.name,
       matchEndedByLeave,
+      ...(matchFinishedByLeave
+        ? { matchFinishedByLeave: true, matchSeq: room.matchSeq, matchDurationSeconds }
+        : {}),
       hostTransferredToName,
+      ...(policyNote ? { policyNote } : {}),
     };
   }
 
@@ -1014,6 +1082,9 @@ export class RoomManager {
     room.hostId = nextHost.id;
     nextHost.ready = true;
     room.hostDisconnectDeadline = null;
+    if (room.gameId === 'escape-room' && room.gameState && typeof room.gameState === 'object') {
+      (room.gameState as { hostId?: string }).hostId = room.hostId;
+    }
     this.touch(room);
     return { transferred: true, newHostName: nextHost.name };
   }

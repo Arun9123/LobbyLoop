@@ -255,6 +255,87 @@ test('double disconnect keeps remaining player host transfer deadline valid', ()
   assert.equal(snapAfter.hostDisconnectDeadline, null);
 });
 
+test('Phase 3 disconnectPolicy handles 2P forfeit, early abort, and 3P Ludo elimination', () => {
+  const manager = new RoomManager();
+
+  // 1. Early abort in 2P (< 2 moves made) returns to lobby with no winner/score
+  const early = manager.createRoom('tic-tac-toe', p1, 'sess-e1', 'sock-e1');
+  assert.equal(early.ok, true);
+  if (!early.ok) return;
+  const eCode = early.room.code;
+  manager.joinRoom(eCode, p2, 'sess-e2', 'sock-e2');
+  manager.toggleReady(eCode, 'sess-e2');
+  manager.startGame(eCode, 'sess-e1');
+  manager.makeMove(eCode, 'sess-e1', { index: 0 });
+  const earlyLeave = manager.leaveRoom(eCode, 'sess-e2');
+  assert.equal(earlyLeave.matchEndedByLeave, true);
+  assert.equal(earlyLeave.matchFinishedByLeave, undefined);
+  assert.equal(earlyLeave.room?.phase, 'lobby');
+
+  // 2. Forfeit win in 2P (>= 2 moves made) awards win to remaining player
+  const ff = manager.createRoom('tic-tac-toe', p1, 'sess-f1', 'sock-f1');
+  assert.equal(ff.ok, true);
+  if (!ff.ok) return;
+  const fCode = ff.room.code;
+  const fj2 = manager.joinRoom(fCode, p2, 'sess-f2', 'sock-f2');
+  assert.equal(fj2.ok, true);
+  if (!fj2.ok) return;
+  manager.toggleReady(fCode, 'sess-f2');
+  manager.startGame(fCode, 'sess-f1');
+  manager.makeMove(fCode, 'sess-f1', { index: 0 });
+  manager.makeMove(fCode, 'sess-f2', { index: 3 });
+  const ffLeave = manager.leaveRoom(fCode, 'sess-f2');
+  assert.equal(ffLeave.matchFinishedByLeave, true);
+  assert.equal(ffLeave.room?.phase, 'finished');
+  assert.equal(ffLeave.room?.outcome?.status, 'won');
+  if (ffLeave.room?.outcome?.status === 'won') {
+    assert.equal(ffLeave.room.outcome.winnerId, ff.room.viewerId);
+  }
+
+  // 3. 3P Ludo elimination keeps remaining 2 players playing
+  const ludo = manager.createRoom('ludo', p1, 'sess-l1', 'sock-l1');
+  assert.equal(ludo.ok, true);
+  if (!ludo.ok) return;
+  const lCode = ludo.room.code;
+  const lj2 = manager.joinRoom(lCode, p2, 'sess-l2', 'sock-l2');
+  const lj3 = manager.joinRoom(lCode, { id: 'p3', name: 'CalmHare', isGuest: true }, 'sess-l3', 'sock-l3');
+  assert.equal(lj2.ok && lj3.ok, true);
+  if (!lj2.ok || !lj3.ok) return;
+  manager.toggleReady(lCode, 'sess-l2');
+  manager.toggleReady(lCode, 'sess-l3');
+  manager.startGame(lCode, 'sess-l1');
+  const lLeave = manager.leaveRoom(lCode, 'sess-l1');
+  assert.equal(lLeave.room?.phase, 'playing');
+  const lState = lLeave.room?.gameState as { players: string[]; currentPlayerId: string };
+  assert.equal(lState.players.length, 2);
+  assert.equal(lState.players.includes(ludo.room.viewerId!), false);
+  assert.equal(lState.players.includes(lState.currentPlayerId), true);
+});
+
+test('Escape Room keeps room hostId synced and awards co-op winnerIds to all teammates', () => {
+  const manager = new RoomManager();
+  const created = manager.createRoom('escape-room', p1, 'sess-r1', 'sock-r1');
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const code = created.room.code;
+  const j2 = manager.joinRoom(code, p2, 'sess-r2', 'sock-r2');
+  assert.equal(j2.ok, true);
+  if (!j2.ok) return;
+  manager.toggleReady(code, 'sess-r2');
+  const started = manager.startGame(code, 'sess-r1');
+  assert.equal(started.ok, true);
+  if (!started.ok) return;
+  const esState = started.room.gameState as { hostId: string; playerIds: string[]; mode: string; phase: string };
+  assert.equal(esState.hostId, created.room.hostId);
+
+  const esMod = getServerGame('escape-room')!;
+  const outcome = esMod.evaluateOutcome({ ...esState, phase: 'escaped', mode: 'coop' });
+  assert.equal(outcome.status, 'won');
+  if (outcome.status === 'won') {
+    assert.deepEqual(outcome.winnerIds, esState.playerIds);
+  }
+});
+
 test('roomManager increments matchSeq across backToLobby and assigns unique seatIds for 3 tabs', () => {
   const manager = new RoomManager();
   const created = manager.createRoom('ludo', p1, 'sess_aaaa', 'sock-1');
