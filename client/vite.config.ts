@@ -39,7 +39,7 @@ export default defineConfig({
       workbox: {
         skipWaiting: true,
         clientsClaim: false,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallbackDenylist: [/^\/socket\.io/],
       },
     }),
