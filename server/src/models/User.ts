@@ -7,17 +7,43 @@ export interface PasskeyCredential {
   transports?: string[];
 }
 
+export type BadgeCategory =
+  | 'wins'
+  | 'streak'
+  | 'daily_streak'
+  | 'time'
+  | 'referral'
+  | 'games_played'
+  | 'explorer'
+  | 'social';
+
+export type BadgeLevel = 'bronze' | 'silver' | 'gold' | 'ruby';
+
 export interface UserBadge {
   id: string;
-  category: 'wins' | 'streak' | 'time' | 'referral';
-  level: 'bronze' | 'silver' | 'gold';
+  category: BadgeCategory;
+  level: BadgeLevel;
   unlockedAt: Date;
+}
+
+export interface UserWallet {
+  balance: number;
+  lifetimeEarned: number;
+}
+
+export interface UserDailyStreak {
+  current: number;
+  best: number;
+  lastClaimedDate?: string;
+  lastClaimedAt?: Date;
+  totalDaysActive: number;
 }
 
 export interface UserDocument extends Document {
   username: string;
   displayName: string;
   avatarId?: string;
+  timezone?: string;
   referralCode: string;
   referredBy?: string;
   referralCount: number;
@@ -27,6 +53,8 @@ export interface UserDocument extends Document {
   securityAnswerHash?: string;
   googleId?: string;
   passkeys: PasskeyCredential[];
+  wallet: UserWallet;
+  dailyStreak: UserDailyStreak;
   stats: {
     totalTimeSeconds: number;
     gamesPlayed: number;
@@ -58,8 +86,12 @@ const PasskeySchema = new Schema<PasskeyCredential>(
 const BadgeSchema = new Schema<UserBadge>(
   {
     id: { type: String, required: true },
-    category: { type: String, enum: ['wins', 'streak', 'time', 'referral'], required: true },
-    level: { type: String, enum: ['bronze', 'silver', 'gold'], required: true },
+    category: {
+      type: String,
+      enum: ['wins', 'streak', 'daily_streak', 'time', 'referral', 'games_played', 'explorer', 'social'],
+      required: true,
+    },
+    level: { type: String, enum: ['bronze', 'silver', 'gold', 'ruby'], required: true },
     unlockedAt: { type: Date, default: Date.now },
   },
   { _id: false }
@@ -70,6 +102,7 @@ const UserSchema = new Schema<UserDocument>(
     username: { type: String, required: true, unique: true, lowercase: true, trim: true },
     displayName: { type: String, required: true, trim: true },
     avatarId: { type: String },
+    timezone: { type: String, default: 'UTC' },
     referralCode: { type: String, required: true, unique: true, uppercase: true },
     referredBy: { type: String },
     referralCount: { type: Number, default: 0 },
@@ -79,6 +112,17 @@ const UserSchema = new Schema<UserDocument>(
     securityAnswerHash: { type: String },
     googleId: { type: String, sparse: true, unique: true },
     passkeys: { type: [PasskeySchema], default: [] },
+    wallet: {
+      balance: { type: Number, default: 0, min: 0 },
+      lifetimeEarned: { type: Number, default: 0 },
+    },
+    dailyStreak: {
+      current: { type: Number, default: 0 },
+      best: { type: Number, default: 0 },
+      lastClaimedDate: { type: String },
+      lastClaimedAt: { type: Date },
+      totalDaysActive: { type: Number, default: 0 },
+    },
     stats: {
       totalTimeSeconds: { type: Number, default: 0 },
       gamesPlayed: { type: Number, default: 0 },

@@ -8,7 +8,19 @@ import {
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { isDBConnected } from '../db.js';
-import { UserModel, type UserBadge, type UserDocument } from '../models/User.js';
+import { BADGE_CATALOG } from '../config/badges.js';
+import { FriendshipModel } from '../models/Friendship.js';
+import { TransactionModel } from '../models/Transaction.js';
+import { UserModel, type UserDocument } from '../models/User.js';
+import {
+  ECONOMY_REWARDS,
+  applyReferralReward,
+  awardBadgesAndNotify,
+  claimDailyStreak,
+  creditRubies,
+  getLocalDateString,
+  resolveValidTimeZone,
+} from '../services/economy.js';
 
 const router = Router();
 
@@ -42,42 +54,31 @@ function signToken(user: UserDocument): string {
 }
 
 function toPublicProfile(user: UserDocument) {
+  const validTz = resolveValidTimeZone(user.timezone);
+  const today = getLocalDateString(validTz);
+  const dailyStreak = user.dailyStreak ?? { current: 0, best: 0, totalDaysActive: 0 };
   return {
     id: String(user._id),
     username: user.username,
     displayName: user.displayName,
     avatarId: user.avatarId,
+    timezone: validTz,
     authProvider: user.authProvider ?? (user.googleId ? 'google' : user.passwordHash ? 'password' : 'passkey'),
     referralCode: user.referralCode,
+    referredBy: user.referredBy,
     referralCount: user.referralCount,
+    wallet: user.wallet ?? { balance: 0, lifetimeEarned: 0 },
+    dailyStreak: {
+      current: dailyStreak.current ?? 0,
+      best: dailyStreak.best ?? 0,
+      lastClaimedDate: dailyStreak.lastClaimedDate,
+      totalDaysActive: dailyStreak.totalDaysActive ?? 0,
+      claimedToday: dailyStreak.lastClaimedDate === today,
+    },
     stats: user.stats,
     badges: user.badges,
     preferences: user.preferences ?? { soundEnabled: true, darkMode: false, accentColor: 'blue' },
   };
-}
-
-function evaluateBadges(user: UserDocument): void {
-  const existing = new Set(user.badges.map((b) => b.id));
-  const add = (id: string, category: UserBadge['category'], level: UserBadge['level']) => {
-    if (!existing.has(id)) {
-      user.badges.push({ id, category, level, unlockedAt: new Date() });
-      existing.add(id);
-    }
-  };
-
-  if (user.stats.gamesWon >= 5) add('wins_5', 'wins', 'bronze');
-  if (user.stats.gamesWon >= 25) add('wins_25', 'wins', 'silver');
-  if (user.stats.gamesWon >= 100) add('wins_100', 'wins', 'gold');
-
-  if (user.stats.bestStreak >= 3) add('streak_3', 'streak', 'bronze');
-  if (user.stats.bestStreak >= 5) add('streak_5', 'streak', 'silver');
-  if (user.stats.bestStreak >= 10) add('streak_10', 'streak', 'gold');
-
-  if (user.stats.totalTimeSeconds >= 3600) add('time_1h', 'time', 'bronze');
-  if (user.stats.totalTimeSeconds >= 18000) add('time_5h', 'time', 'silver');
-
-  if (user.referralCount >= 1) add('ref_1', 'referral', 'bronze');
-  if (user.referralCount >= 5) add('ref_5', 'referral', 'silver');
 }
 
 function getAuthUserId(req: Request): string | null {
@@ -167,24 +168,12 @@ router.post('/passkey/register-verify', async (req: Request, res: Response) => {
 
     const { credential: regCred } = verification.registrationInfo;
 
-    let referredBy: string | undefined;
-    if (referralInput) {
-      const referrer = await UserModel.findOne({ referralCode: referralInput });
-      if (referrer) {
-        referredBy = String(referrer._id);
-        referrer.referralCount += 1;
-        evaluateBadges(referrer);
-        await referrer.save();
-      }
-    }
-
     const user = await UserModel.create({
       username: rawUsername,
       displayName,
       avatarId,
       authProvider: 'passkey',
       referralCode: generateReferralCode(rawUsername),
-      referredBy,
       passkeys: [
         {
           credentialID: regCred.id,
@@ -194,6 +183,18 @@ router.post('/passkey/register-verify', async (req: Request, res: Response) => {
         },
       ],
     });
+
+    await creditRubies(
+      user,
+      ECONOMY_REWARDS.SIGNUP_BONUS,
+      'signup_bonus',
+      `signup:${String(user._id)}`
+    );
+    await user.save();
+
+    if (referralInput) {
+      await applyReferralReward(user, referralInput);
+    }
 
     const token = signToken(user);
     res.json({ ok: true, token, user: toPublicProfile(user) });
@@ -312,6 +313,9 @@ router.patch('/me', async (req: Request, res: Response) => {
   if (typeof req.body?.avatarId === 'string') {
     user.avatarId = req.body.avatarId;
   }
+  if (typeof req.body?.timezone === 'string' && req.body.timezone.trim()) {
+    user.timezone = resolveValidTimeZone(req.body.timezone);
+  }
   if (req.body?.preferences && typeof req.body.preferences === 'object') {
     if (typeof req.body.preferences.soundEnabled === 'boolean') {
       user.preferences.soundEnabled = req.body.preferences.soundEnabled;
@@ -366,9 +370,24 @@ router.post('/record-match', async (req: Request, res: Response) => {
     });
   }
 
-  evaluateBadges(user);
+  const matchRubies =
+    ECONOMY_REWARDS.MATCH_PLAYED + (won ? ECONOMY_REWARDS.MATCH_WON_BONUS : 0);
+  await creditRubies(user, matchRubies, 'match_reward', undefined, { gameId, won });
+
+  const newlyUnlockedBadges = await awardBadgesAndNotify(user);
   await user.save();
-  res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
+  res.json({
+    ok: true,
+    token: signToken(user),
+    user: toPublicProfile(user),
+    rubiesEarned: matchRubies + newlyUnlockedBadges.reduce((s, b) => s + b.rubyReward, 0),
+    newlyUnlockedBadges: newlyUnlockedBadges.map((b) => ({
+      id: b.id,
+      title: b.title,
+      level: b.level,
+      rubyReward: b.rubyReward,
+    })),
+  });
 });
 
 // 8. Username + Password Register
@@ -414,17 +433,6 @@ router.post('/password/register', async (req: Request, res: Response) => {
       return;
     }
 
-    let referredBy: string | undefined;
-    if (referralInput) {
-      const referrer = await UserModel.findOne({ referralCode: referralInput });
-      if (referrer) {
-        referredBy = String(referrer._id);
-        referrer.referralCount += 1;
-        evaluateBadges(referrer);
-        await referrer.save();
-      }
-    }
-
     const user = await UserModel.create({
       username: rawUsername,
       displayName,
@@ -434,8 +442,19 @@ router.post('/password/register', async (req: Request, res: Response) => {
       securityQuestion,
       securityAnswerHash: hashPassword(securityAnswer),
       referralCode: generateReferralCode(rawUsername),
-      referredBy,
     });
+
+    await creditRubies(
+      user,
+      ECONOMY_REWARDS.SIGNUP_BONUS,
+      'signup_bonus',
+      `signup:${String(user._id)}`
+    );
+    await user.save();
+
+    if (referralInput) {
+      await applyReferralReward(user, referralInput);
+    }
 
     res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
   } catch (err) {
@@ -570,6 +589,13 @@ router.get('/google/callback', async (req: Request, res: Response) => {
         googleId: gUser.id,
         referralCode: generateReferralCode(candidate),
       });
+      await creditRubies(
+        user,
+        ECONOMY_REWARDS.SIGNUP_BONUS,
+        'signup_bonus',
+        `signup:${String(user._id)}`
+      );
+      await user.save();
     }
 
     const token = signToken(user);
@@ -577,6 +603,160 @@ router.get('/google/callback', async (req: Request, res: Response) => {
   } catch {
     res.redirect(`${clientOrigin}/profile?authError=google_failed`);
   }
+});
+
+// 11. Claim Referral Code (for Google OAuth or post-signup claim)
+router.post('/referral/claim', async (req: Request, res: Response) => {
+  const userId = getAuthUserId(req);
+  if (!userId) {
+    res.status(401).json({ ok: false, error: 'Unauthorized.' });
+    return;
+  }
+
+  const user = await UserModel.findById(userId);
+  if (!user) {
+    res.status(404).json({ ok: false, error: 'User not found.' });
+    return;
+  }
+
+  if (user.referredBy) {
+    res.status(409).json({ ok: false, error: 'Referral code already claimed.' });
+    return;
+  }
+
+  const code = String(req.body?.referralCode || '').trim().toUpperCase();
+  if (!code) {
+    res.status(400).json({ ok: false, error: 'Please enter a referral code.' });
+    return;
+  }
+
+  const result = await applyReferralReward(user, code);
+  if (!result.applied) {
+    res.status(404).json({ ok: false, error: 'Invalid or self referral code.' });
+    return;
+  }
+
+  res.json({ ok: true, referrerUsername: result.referrerUsername, user: toPublicProfile(user) });
+});
+
+// 12. List Referred Users
+router.get('/referrals', async (req: Request, res: Response) => {
+  const userId = getAuthUserId(req);
+  if (!userId) {
+    res.status(401).json({ ok: false, error: 'Unauthorized.' });
+    return;
+  }
+
+  const user = await UserModel.findById(userId);
+  if (!user) {
+    res.status(404).json({ ok: false, error: 'User not found.' });
+    return;
+  }
+
+  const referredUsers = await UserModel.find({ referredBy: String(user._id) })
+    .select('username displayName avatarId createdAt')
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean();
+
+  res.json({
+    ok: true,
+    referralCode: user.referralCode,
+    referralCount: user.referralCount,
+    referrals: referredUsers.map((u) => ({
+      id: String(u._id),
+      username: u.username,
+      displayName: u.displayName,
+      avatarId: u.avatarId,
+      joinedAt: u.createdAt,
+    })),
+  });
+});
+
+// 13. Claim Daily Streak Bonus
+router.post('/daily-streak/claim', async (req: Request, res: Response) => {
+  const userId = getAuthUserId(req);
+  if (!userId) {
+    res.status(401).json({ ok: false, error: 'Unauthorized.' });
+    return;
+  }
+
+  const user = await UserModel.findById(userId);
+  if (!user) {
+    res.status(404).json({ ok: false, error: 'User not found.' });
+    return;
+  }
+
+  const requestedTz = typeof req.body?.timeZone === 'string' ? req.body.timeZone : undefined;
+  const result = await claimDailyStreak(user, requestedTz);
+  res.json({ ok: true, ...result, user: toPublicProfile(user) });
+});
+
+// 14. Ruby Transaction History
+router.get('/transactions', async (req: Request, res: Response) => {
+  const userId = getAuthUserId(req);
+  if (!userId) {
+    res.status(401).json({ ok: false, error: 'Unauthorized.' });
+    return;
+  }
+
+  const rows = await TransactionModel.find({ userId })
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean();
+
+  res.json({
+    ok: true,
+    transactions: rows.map((t) => ({
+      id: String(t._id),
+      type: t.type,
+      amount: t.amount,
+      reason: t.reason,
+      balanceAfter: t.balanceAfter,
+      meta: t.meta,
+      createdAt: t.createdAt,
+    })),
+  });
+});
+
+// 15. Full Badge Catalog with User Progress
+router.get('/badges', async (req: Request, res: Response) => {
+  const userId = getAuthUserId(req);
+  if (!userId) {
+    res.status(401).json({ ok: false, error: 'Unauthorized.' });
+    return;
+  }
+
+  const user = await UserModel.findById(userId);
+  if (!user) {
+    res.status(404).json({ ok: false, error: 'User not found.' });
+    return;
+  }
+
+  const friendCount = await FriendshipModel.countDocuments({
+    $or: [{ requesterId: user._id }, { recipientId: user._id }],
+    status: 'accepted',
+  });
+
+  const unlockedMap = new Map(user.badges.map((b) => [b.id, b.unlockedAt]));
+  const badges = BADGE_CATALOG.map((def) => {
+    const unlockedAt = unlockedMap.get(def.id) ?? null;
+    const progress = Math.min(def.target, def.getProgress(user, { friendCount }));
+    return {
+      id: def.id,
+      category: def.category,
+      level: def.level,
+      title: def.title,
+      description: def.description,
+      target: def.target,
+      progress,
+      rubyReward: def.rubyReward,
+      unlocked: Boolean(unlockedAt),
+      unlockedAt,
+    };
+  });
+
+  res.json({ ok: true, badges });
 });
 
 export default router;

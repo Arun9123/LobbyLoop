@@ -2,7 +2,9 @@ import { Router, type Request, type Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { isDBConnected } from '../db.js';
 import { FriendshipModel } from '../models/Friendship.js';
+import { NotificationModel } from '../models/Notification.js';
 import { UserModel } from '../models/User.js';
+import { awardBadgesAndNotify, createNotification } from '../services/economy.js';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'lobbyloop-dev-secret-change-in-prod';
@@ -118,7 +120,28 @@ router.post('/request', async (req: Request, res: Response) => {
     return;
   }
 
-  await FriendshipModel.create({ requesterId: userId, recipientId: target._id, status: 'pending' });
+  const created = await FriendshipModel.create({
+    requesterId: userId,
+    recipientId: target._id,
+    status: 'pending',
+    source: 'request',
+  });
+
+  const requester = await UserModel.findById(userId).select('username displayName').lean();
+  if (requester) {
+    await createNotification(target._id, {
+      type: 'friend_request',
+      title: 'New Friend Request',
+      body: `${requester.displayName} (@${requester.username}) wants to be your friend.`,
+      actionData: {
+        friendshipId: String(created._id),
+        fromUserId: userId,
+        fromUsername: requester.username,
+        fromDisplayName: requester.displayName,
+      },
+    });
+  }
+
   res.json({ ok: true });
 });
 
@@ -139,6 +162,38 @@ router.post('/accept', async (req: Request, res: Response) => {
 
   row.status = 'accepted';
   await row.save();
+
+  // Mark matching friend_request notification as read
+  await NotificationModel.updateMany(
+    { userId, type: 'friend_request', 'actionData.friendshipId': String(row._id) },
+    { $set: { read: true } }
+  );
+
+  const [recipient, requester] = await Promise.all([
+    UserModel.findById(userId),
+    UserModel.findById(row.requesterId),
+  ]);
+
+  if (recipient && requester) {
+    await Promise.all([
+      awardBadgesAndNotify(recipient, true),
+      awardBadgesAndNotify(requester, true),
+    ]);
+    await Promise.all([recipient.save(), requester.save()]);
+
+    await createNotification(requester._id, {
+      type: 'friend_accepted',
+      title: 'Friend Request Accepted',
+      body: `${recipient.displayName} (@${recipient.username}) accepted your friend request!`,
+      actionData: {
+        friendshipId: String(row._id),
+        fromUserId: String(recipient._id),
+        fromUsername: recipient.username,
+        fromDisplayName: recipient.displayName,
+      },
+    });
+  }
+
   res.json({ ok: true });
 });
 

@@ -6,6 +6,7 @@ import { Server } from 'socket.io';
 import { connectDB } from './db.js';
 import authRouter from './routes/auth.js';
 import friendsRouter from './routes/friends.js';
+import notificationsRouter from './routes/notifications.js';
 import { RoomManager } from './roomManager.js';
 import type { PlayerInfo } from './types.js';
 
@@ -35,6 +36,7 @@ app.use(
 app.use(express.json());
 app.use('/api/auth', authRouter);
 app.use('/api/friends', friendsRouter);
+app.use('/api/notifications', notificationsRouter);
 
 const roomManager = new RoomManager();
 
