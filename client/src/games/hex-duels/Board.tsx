@@ -8,21 +8,27 @@ const SQRT3 = Math.sqrt(3);
 function hexCenter(row: number, col: number): { x: number; y: number } {
   const dx = SQRT3 * HEX_R;
   const dy = 1.5 * HEX_R;
-  const originX = 40;
-  const originY = 38;
+  const originX = 36;
+  const originY = 34;
   return {
     x: originX + (col + row * 0.5) * dx,
     y: originY + row * dy,
   };
 }
 
-function hexPoints(cx: number, cy: number, r: number): string {
-  const pts: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 180) * (60 * i - 30);
-    pts.push(`${(cx + r * Math.cos(angle)).toFixed(2)},${(cy + r * Math.sin(angle)).toFixed(2)}`);
-  }
-  return pts.join(' ');
+function getHexVertices(cx: number, cy: number, r: number): Array<[number, number]> {
+  return Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI / 180) * (60 * i - 30);
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  });
+}
+
+function midPt(a: [number, number], b: [number, number]): [number, number] {
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
+
+function ptsToStr(pts: Array<[number, number]>): string {
+  return pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
 }
 
 export function HexDuelsBoard({
@@ -43,17 +49,45 @@ export function HexDuelsBoard({
     state.currentPlayerId === currentPlayerId;
 
   const winningSet = new Set(state.winningLine);
-
-  const tl = hexCenter(0, 0);
-  const tr = hexCenter(0, size - 1);
-  const bl = hexCenter(size - 1, 0);
   const br = hexCenter(size - 1, size - 1);
-
-  const viewWidth = Math.ceil(br.x + 42);
-  const viewHeight = Math.ceil(br.y + 38);
+  const viewWidth = Math.ceil(br.x + 36);
+  const viewHeight = Math.ceil(br.y + 34);
 
   const p1 = players.find((p) => state.colors[p.id] === 'blue');
   const p2 = players.find((p) => state.colors[p.id] === 'red');
+
+  const blueBorderPaths: string[] = [];
+  const redBorderPaths: string[] = [];
+
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const { x, y } = hexCenter(row, col);
+      const v = getHexVertices(x, y, HEX_R);
+
+      if (row === 0) {
+        const start = col === 0 ? midPt(v[4], v[5]) : v[4];
+        blueBorderPaths.push(ptsToStr([start, v[5], v[0]]));
+      }
+      if (row === size - 1) {
+        const end = col === size - 1 ? midPt(v[2], v[1]) : v[1];
+        blueBorderPaths.push(ptsToStr([v[3], v[2], end]));
+      }
+      if (col === 0) {
+        const pts: Array<[number, number]> = [];
+        if (row === 0) pts.push(midPt(v[4], v[5]));
+        pts.push(v[4], v[3]);
+        if (row < size - 1) pts.push(v[2]);
+        redBorderPaths.push(ptsToStr(pts));
+      }
+      if (col === size - 1) {
+        const pts: Array<[number, number]> = [];
+        if (row > 0) pts.push(v[5]);
+        pts.push(v[0], v[1]);
+        if (row === size - 1) pts.push(midPt(v[1], v[2]));
+        redBorderPaths.push(ptsToStr(pts));
+      }
+    }
+  }
 
   return (
     <div className="w-full max-w-lg mx-auto space-y-3">
@@ -89,48 +123,6 @@ export function HexDuelsBoard({
           role="img"
           aria-label="Hex Duels 9 by 9 board"
         >
-          {/* Side connection border rails */}
-          {/* Top (Blue) */}
-          <line
-            x1={tl.x - 18}
-            y1={tl.y - 21}
-            x2={tr.x + 14}
-            y2={tr.y - 21}
-            stroke="#4F46E5"
-            strokeWidth={7}
-            strokeLinecap="round"
-          />
-          {/* Bottom (Blue) */}
-          <line
-            x1={bl.x - 14}
-            y1={bl.y + 21}
-            x2={br.x + 18}
-            y2={br.y + 21}
-            stroke="#4F46E5"
-            strokeWidth={7}
-            strokeLinecap="round"
-          />
-          {/* Left (Red) */}
-          <line
-            x1={tl.x - 20}
-            y1={tl.y - 16}
-            x2={bl.x - 20}
-            y2={bl.y + 16}
-            stroke="#F43F5E"
-            strokeWidth={7}
-            strokeLinecap="round"
-          />
-          {/* Right (Red) */}
-          <line
-            x1={tr.x + 20}
-            y1={tr.y - 16}
-            x2={br.x + 20}
-            y2={br.y + 16}
-            stroke="#F43F5E"
-            strokeWidth={7}
-            strokeLinecap="round"
-          />
-
           {/* Hex cells */}
           {state.board.map((cell, idx) => {
             const r = Math.floor(idx / size);
@@ -162,10 +154,10 @@ export function HexDuelsBoard({
                 className={clickable ? 'cursor-pointer group' : ''}
               >
                 <polygon
-                  points={hexPoints(x, y, HEX_R - 1.1)}
+                  points={ptsToStr(getHexVertices(x, y, HEX_R - 0.9))}
                   fill={fill}
                   stroke={stroke}
-                  strokeWidth={isWin ? 2.8 : 1.5}
+                  strokeWidth={isWin ? 2.6 : 1.4}
                   className={
                     clickable
                       ? activeColor === 'blue'
@@ -180,6 +172,32 @@ export function HexDuelsBoard({
               </g>
             );
           })}
+
+          {/* Zig-zag outer hex edge borders */}
+          {blueBorderPaths.map((pts, i) => (
+            <polyline
+              key={`blue-edge-${i}`}
+              points={pts}
+              fill="none"
+              stroke="#4F46E5"
+              strokeWidth={4.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              pointerEvents="none"
+            />
+          ))}
+          {redBorderPaths.map((pts, i) => (
+            <polyline
+              key={`red-edge-${i}`}
+              points={pts}
+              fill="none"
+              stroke="#F43F5E"
+              strokeWidth={4.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              pointerEvents="none"
+            />
+          ))}
         </svg>
 
         <p className="text-[11px] text-center text-slate-500 mt-1.5">

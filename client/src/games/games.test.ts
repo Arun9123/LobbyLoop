@@ -12,6 +12,7 @@ import {
 import { getBotMove as getC4BotMove } from './connect-four/bot.ts';
 import {
   applyMove as applyNutsMove,
+  computePlateRestingPose,
   createInitialState as createNutsState,
 } from './nuts-and-bolts/rules.ts';
 import {
@@ -110,6 +111,37 @@ test('nuts-and-bolts allows moving accessible bolt and undo', () => {
 
   const undone = applyNutsMove(movedState, 'human', { type: 'undo' });
   assert.equal(undone.ok, true);
+});
+
+test('nuts-and-bolts blocks swinging bar when a physical bolt sits in its path', () => {
+  const plate = {
+    id: 'p0',
+    color: 'amber' as const,
+    layer: 0,
+    boltHoles: [0, 2],
+    coveredHoles: [1],
+    shapePath: [0, 2],
+    dropped: false,
+  };
+  // Bolt at 0 (pivot) + bolt at 4 (directly below 0) -> blocks bar from swinging 90° down
+  const boltsBlocked = [
+    1, 0, 0, 0,
+    1, 0, 0, 0,
+    0, 0, 0, 0,
+    0, 0, 0, 0,
+  ];
+  const blockedPose = computePlateRestingPose(plate, boltsBlocked);
+  assert.ok(blockedPose.targetAngle > 0 && blockedPose.targetAngle < Math.PI / 2 - 0.1);
+
+  // Once blocking bolt at 4 is removed, bar swings full 90° downward
+  const boltsClear = [
+    1, 0, 0, 0,
+    0, 0, 0, 0,
+    0, 0, 0, 0,
+    0, 0, 0, 0,
+  ];
+  const freePose = computePlateRestingPose(plate, boltsClear);
+  assert.ok(Math.abs(freePose.targetAngle - Math.PI / 2) < 0.02);
 });
 
 test('maze generates connected path from start to goal', () => {

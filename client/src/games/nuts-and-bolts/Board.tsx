@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, Undo2 } from 'lucide-react';
 import type { GameBoardProps } from '../../types/game';
 import {
+  computePlateRestingPose,
   getCoveredHolesSet,
   GRID_SIZE,
   HOLE_COUNT,
@@ -35,18 +36,13 @@ const PLATE_COLORS: Record<PlateColor, { fill: string; stroke: string; holeRing:
 };
 
 interface PlatePhysics {
-  /** Current rotation angle (radians) around pivot */
   angle: number;
-  /** Angular velocity (rad/s) */
   angVel: number;
-  /** Center of rotation in SVG coords */
   pivotX: number;
   pivotY: number;
-  /** Free-fall displacement when 0 bolts remain */
   fallY: number;
   fallVel: number;
   opacity: number;
-  /** Previous attached bolt count to detect release impulses */
   prevBoltCount: number;
 }
 
@@ -69,34 +65,6 @@ function computePlateCenterOfMass(plate: PlateState): { x: number; y: number } {
   return { x: sx / n, y: sy / n };
 }
 
-function computeEquilibriumAngle(plate: PlateState, pivotHole: number): {
-  pivotX: number;
-  pivotY: number;
-  baseComAngle: number;
-  targetDelta: number;
-  leverArm: number;
-} {
-  const pivot = holeCoords(pivotHole);
-  const com = computePlateCenterOfMass(plate);
-  const dx = com.x - pivot.x;
-  const dy = com.y - pivot.y;
-  const leverArm = Math.max(24, Math.hypot(dx, dy));
-  const baseComAngle = Math.atan2(dy, dx);
-  // Gravity pulls center of mass straight down (+Y => +PI/2)
-  let targetDelta = normalizeAngle(Math.PI / 2 - baseComAngle);
-  if (Math.abs(Math.abs(targetDelta) - Math.PI) < 0.08) {
-    // Top-heavy vertical bar: deterministic slight rightward tip
-    targetDelta = Math.PI;
-  }
-  return {
-    pivotX: pivot.x,
-    pivotY: pivot.y,
-    baseComAngle,
-    targetDelta,
-    leverArm,
-  };
-}
-
 export function NutsAndBoltsBoard({
   state,
   currentPlayerId,
@@ -109,21 +77,24 @@ export function NutsAndBoltsBoard({
   const physicsRef = useRef<Record<string, PlatePhysics>>({});
   const board = state.boards[currentPlayerId] ?? state.boards[state.playerIds[0]];
 
-  // Real-time 2D gravity pendulum & free-fall simulation
+  // Real-time 2D gravity pendulum + physical bolt-collision clamping + free-fall simulation
   useEffect(() => {
     if (!board) return;
 
-    // Reset physics if board was restarted (moves === 0)
     if (board.moves === 0) {
       const fresh: Record<string, PlatePhysics> = {};
       for (const plate of board.plates) {
         const attached = plate.boltHoles.filter((h) => board.bolts[h] === 1);
-        const com = computePlateCenterOfMass(plate);
+        const pose = computePlateRestingPose(plate, board.bolts);
+        const pivot =
+          pose.pivotHole !== null
+            ? holeCoords(pose.pivotHole)
+            : computePlateCenterOfMass(plate);
         fresh[plate.id] = {
-          angle: 0,
+          angle: pose.targetAngle,
           angVel: 0,
-          pivotX: com.x,
-          pivotY: com.y,
+          pivotX: pivot.x,
+          pivotY: pivot.y,
           fallY: 0,
           fallVel: 0,
           opacity: 1,
@@ -145,13 +116,17 @@ export function NutsAndBoltsBoard({
         const attached = plate.boltHoles.filter((h) => board.bolts[h] === 1);
         let p = physicsRef.current[plate.id];
         if (!p) {
-          const com = computePlateCenterOfMass(plate);
+          const pose = computePlateRestingPose(plate, board.bolts);
+          const pivot =
+            pose.pivotHole !== null
+              ? holeCoords(pose.pivotHole)
+              : computePlateCenterOfMass(plate);
           p = {
-            angle: 0,
+            angle: pose.targetAngle,
             angVel: 0,
-            pivotX: com.x,
-            pivotY: com.y,
-            fallY: 0,
+            pivotX: pivot.x,
+            pivotY: pivot.y,
+            fallY: plate.dropped ? 320 : 0,
             fallVel: 0,
             opacity: plate.dropped ? 0 : 1,
             prevBoltCount: attached.length,
@@ -160,7 +135,6 @@ export function NutsAndBoltsBoard({
         }
 
         if (plate.dropped || attached.length === 0) {
-          // 0 bolts remaining: free-fall downward under gravity
           if (p.prevBoltCount > 0) {
             p.angVel += p.angle >= 0 ? 1.8 : -1.8;
             p.prevBoltCount = 0;
@@ -173,33 +147,56 @@ export function NutsAndBoltsBoard({
             needsRender = true;
           }
         } else if (attached.length === 1) {
-          // 1 bolt remaining: pivot around that bolt under gravity torque
-          const eq = computeEquilibriumAngle(plate, attached[0]);
+          const pose = computePlateRestingPose(plate, board.bolts);
+          const pivotPt = holeCoords(attached[0]);
           if (p.prevBoltCount >= 2) {
-            p.pivotX = eq.pivotX;
-            p.pivotY = eq.pivotY;
-            // Give a small initial nudge if top-heavy vertical (targetDelta ~ PI)
-            if (Math.abs(Math.abs(eq.targetDelta) - Math.PI) < 0.08) {
-              p.angVel += 0.9;
-            }
+            p.pivotX = pivotPt.x;
+            p.pivotY = pivotPt.y;
             p.prevBoltCount = 1;
           }
-          const worldAngle = eq.baseComAngle + p.angle;
-          // Pendulum torque proportional to sin(worldAngle - PI/2) => pulls toward PI/2
-          const gravTorque = -(2400 / eq.leverArm) * Math.sin(worldAngle - Math.PI / 2);
+
+          const freeTarget = normalizeAngle(Math.PI / 2 - pose.baseComAngle);
+          const fullSpin = Math.abs(Math.abs(freeTarget) - Math.PI) < 0.08 ? Math.PI : freeTarget;
+          const isBlockedByBolt = Math.abs(pose.targetAngle - fullSpin) > 0.05;
+
+          const worldAngle = pose.baseComAngle + p.angle;
+          const leverPx = Math.max(24, pose.leverArm * STEP);
+          let gravTorque = -(2600 / leverPx) * Math.sin(worldAngle - Math.PI / 2);
+          // Give top-heavy vertical bar a slight nudge if near unstable equilibrium
+          if (Math.abs(Math.sin(worldAngle - Math.PI / 2)) < 0.08 && Math.abs(p.angle - pose.targetAngle) > 0.2) {
+            gravTorque += pose.targetAngle >= 0 ? 8 : -8;
+          }
           const damping = -4.2 * p.angVel;
           p.angVel += (gravTorque + damping) * dt;
           p.angle += p.angVel * dt;
 
-          const err = Math.abs(normalizeAngle(p.angle - eq.targetDelta));
-          if (err > 0.004 || Math.abs(p.angVel) > 0.01) {
+          // Physical hard stop against obstacle bolt (inelastic bounce, never passes through!)
+          if (isBlockedByBolt) {
+            if (pose.targetAngle >= 0 && p.angle > pose.targetAngle) {
+              p.angle = pose.targetAngle;
+              if (p.angVel > 0.25) {
+                p.angVel = -p.angVel * 0.24;
+              } else {
+                p.angVel = 0;
+              }
+            } else if (pose.targetAngle <= 0 && p.angle < pose.targetAngle) {
+              p.angle = pose.targetAngle;
+              if (p.angVel < -0.25) {
+                p.angVel = -p.angVel * 0.24;
+              } else {
+                p.angVel = 0;
+              }
+            }
+          }
+
+          const err = Math.abs(normalizeAngle(p.angle - pose.targetAngle));
+          if (err > 0.004 || Math.abs(p.angVel) > 0.015) {
             needsRender = true;
           } else {
-            p.angle = eq.targetDelta;
+            p.angle = pose.targetAngle;
             p.angVel = 0;
           }
         } else {
-          // 2+ bolts (e.g. after Undo): snap smoothly back to 0
           p.prevBoltCount = attached.length;
           if (Math.abs(p.angle) > 0.004 || p.fallY > 0.5 || p.opacity < 0.99) {
             p.angle *= Math.max(0, 1 - 14 * dt);
@@ -414,12 +411,12 @@ export function NutsAndBoltsBoard({
             );
           })}
 
-          {/* Trapped bolts underneath covering/hanging planks */}
+          {/* Trapped bolts underneath covering/resting planks */}
           {Array.from({ length: HOLE_COUNT }, (_, h) =>
             board.bolts[h] === 1 && covered.has(h) ? renderBolt(h, true) : null
           )}
 
-          {/* Plates ordered bottom-to-top by layer with live gravity physics */}
+          {/* Plates ordered bottom-to-top by layer with live gravity + collision physics */}
           {sortedPlates.map((plate) => {
             const palette = PLATE_COLORS[plate.color];
             const pointsStr = plate.shapePath
@@ -444,7 +441,6 @@ export function NutsAndBoltsBoard({
                 opacity={plate.dropped ? opacity : Math.min(0.93, opacity)}
                 style={{ pointerEvents: plate.dropped ? 'none' : 'auto' }}
               >
-                {/* Drop shadow */}
                 <polyline
                   points={pointsStr}
                   fill="none"
@@ -455,7 +451,6 @@ export function NutsAndBoltsBoard({
                   strokeLinejoin="round"
                   transform="translate(0, 4)"
                 />
-                {/* Outer border */}
                 <polyline
                   points={pointsStr}
                   fill="none"
@@ -464,7 +459,6 @@ export function NutsAndBoltsBoard({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                {/* Plate body */}
                 <polyline
                   points={pointsStr}
                   fill="none"
@@ -473,7 +467,6 @@ export function NutsAndBoltsBoard({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                {/* Bolt holes drilled through this plate */}
                 {plate.boltHoles.map((h) => {
                   const { x, y } = holeCoords(h);
                   const canDropHere =
@@ -523,7 +516,7 @@ export function NutsAndBoltsBoard({
         <p className="text-[11px] text-center text-slate-500 mt-2">
           {selectedHole !== null
             ? 'Tap a highlighted empty hole to move this bolt.'
-            : 'Unscrew one end to let a bar swing under gravity, or remove every bolt to drop it.'}
+            : 'Bars swing around a single bolt until hitting another nut or hanging down.'}
         </p>
       </div>
     </div>
