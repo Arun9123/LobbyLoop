@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { createServer } from 'node:http';
 import jwt from 'jsonwebtoken';
-import { Server } from 'socket.io';
+import { Server, type Socket } from 'socket.io';
 import { connectDB, isDBConnected } from './db.js';
 import { FriendshipModel } from './models/Friendship.js';
 import { UserModel } from './models/User.js';
@@ -11,8 +11,14 @@ import authRouter from './routes/auth.js';
 import friendsRouter from './routes/friends.js';
 import notificationsRouter from './routes/notifications.js';
 import { PresenceManager } from './presenceManager.js';
-import { RoomManager } from './roomManager.js';
-import { setEconomyIO } from './services/economy.js';
+import { HOST_DISCONNECT_TRANSFER_MS, RoomManager } from './roomManager.js';
+import {
+  ECONOMY_REWARDS,
+  awardBadgesAndNotify,
+  awardMatchXp,
+  creditRubies,
+  setEconomyIO,
+} from './services/economy.js';
 import type { PlayerInfo, RoomState } from './types.js';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -46,6 +52,8 @@ app.use('/api/notifications', notificationsRouter);
 
 const roomManager = new RoomManager();
 const presenceManager = new PresenceManager();
+const socketRoomMap = new Map<string, string>();
+const hostTransferTimers = new Map<string, NodeJS.Timeout>();
 
 function verifySocketToken(token: unknown): string | null {
   if (typeof token !== 'string' || !token) return null;
@@ -84,36 +92,137 @@ async function broadcastPresenceToFriends(userId: string): Promise<void> {
 }
 
 async function cancelPendingInvitesForBusyUser(userId: string): Promise<void> {
-  const cancelled = presenceManager.cancelInvitesForTarget(userId);
-  if (cancelled.length === 0) return;
+  const incomingCancelled = presenceManager.cancelInvitesForTarget(userId);
+  const outgoingCancelled = presenceManager.cancelInvitesFromUser(userId);
 
-  const busyUser = isDBConnected()
-    ? await UserModel.findById(userId).select('displayName').lean()
-    : null;
-  const displayName = busyUser?.displayName || 'Your friend';
+  if (incomingCancelled.length > 0) {
+    const busyUser = isDBConnected()
+      ? await UserModel.findById(userId).select('displayName').lean()
+      : null;
+    const displayName = busyUser?.displayName || 'Your friend';
 
-  io.to(`user:${userId}`).emit('direct:invite-cancelled', {
-    inviteIds: cancelled.map((c) => c.inviteId),
-  });
-
-  for (const inv of cancelled) {
-    io.to(`user:${inv.fromUserId}`).emit('direct:invite-declined', {
-      inviteId: inv.inviteId,
-      byDisplayName: displayName,
-      reason: 'in_game',
+    io.to(`user:${userId}`).emit('direct:invite-cancelled', {
+      inviteIds: incomingCancelled.map((c) => c.inviteId),
     });
+
+    for (const inv of incomingCancelled) {
+      io.to(`user:${inv.fromUserId}`).emit('direct:invite-declined', {
+        inviteId: inv.inviteId,
+        byDisplayName: displayName,
+        reason: 'in_game',
+      });
+    }
+  }
+
+  for (const inv of outgoingCancelled) {
+    io.to(`user:${inv.toUserId}`).emit('direct:invite-cancelled', {
+      inviteIds: [inv.inviteId],
+    });
+  }
+}
+
+function clearHostTransferTimer(code: string): void {
+  const existing = hostTransferTimers.get(code);
+  if (existing) {
+    clearTimeout(existing);
+    hostTransferTimers.delete(code);
+  }
+}
+
+function scheduleHostTransfer(code: string): void {
+  clearHostTransferTimer(code);
+  const timer = setTimeout(() => {
+    hostTransferTimers.delete(code);
+    if (roomManager.tryAutoTransferHost(code)) {
+      emitRoomState(code);
+    }
+  }, HOST_DISCONNECT_TRANSFER_MS);
+  timer.unref?.();
+  hostTransferTimers.set(code, timer);
+}
+
+function emitRoomState(code: string): void {
+  const recipients = roomManager.getRoomRecipients(code);
+  for (const r of recipients) {
+    io.to(r.socketId).emit('room:state', r.state);
+  }
+}
+
+function switchSocketToRoom(socket: Socket, nextCode: string | null): void {
+  const prevCode = socketRoomMap.get(socket.id);
+  if (prevCode && prevCode !== nextCode) {
+    socket.leave(prevCode);
+    socketRoomMap.delete(socket.id);
+  }
+  if (nextCode) {
+    socket.join(nextCode);
+    socketRoomMap.set(socket.id, nextCode);
   }
 }
 
 async function syncRoomPresence(room: RoomState): Promise<void> {
   const inGame = room.phase === 'playing';
-  for (const p of room.players) {
-    if (!p.isGuest && p.id) {
-      presenceManager.setUserInGame(p.id, inGame, room.gameId, room.code);
+  const metas = roomManager.getPlayerMeta(room.code);
+  for (const m of metas) {
+    if (!m.isGuest && m.authUserId) {
+      presenceManager.setSocketInGame(m.socketId, inGame, room.gameId, room.code);
       if (inGame) {
-        await cancelPendingInvitesForBusyUser(p.id);
+        await cancelPendingInvitesForBusyUser(m.authUserId);
       }
-      await broadcastPresenceToFriends(p.id);
+      await broadcastPresenceToFriends(m.authUserId);
+    }
+  }
+}
+
+async function recordMultiplayerMatchResults(
+  room: RoomState,
+  durationSeconds: number
+): Promise<void> {
+  if (!isDBConnected()) return;
+  if (!room.outcome || room.outcome.status === 'ongoing') return;
+  if (!roomManager.markRoundRecorded(room.code, room.roundNumber)) return;
+
+  const metas = roomManager.getPlayerMeta(room.code);
+  for (const m of metas) {
+    if (m.isGuest || !m.authUserId) continue;
+    try {
+      const user = await UserModel.findById(m.authUserId);
+      if (!user) continue;
+      const won = room.outcome.status === 'won' && room.outcome.winnerId === m.playerId;
+
+      user.stats.gamesPlayed += 1;
+      user.stats.totalTimeSeconds += durationSeconds;
+      if (won) {
+        user.stats.gamesWon += 1;
+        user.stats.currentStreak += 1;
+        user.stats.bestStreak = Math.max(user.stats.bestStreak, user.stats.currentStreak);
+      } else {
+        user.stats.currentStreak = 0;
+      }
+
+      if (!user.stats.perGame) {
+        user.stats.perGame = new Map();
+      }
+      const prev = user.stats.perGame.get(room.gameId) ?? { played: 0, won: 0 };
+      user.stats.perGame.set(room.gameId, {
+        played: prev.played + 1,
+        won: prev.won + (won ? 1 : 0),
+      });
+
+      const matchRubies =
+        ECONOMY_REWARDS.MATCH_PLAYED + (won ? ECONOMY_REWARDS.MATCH_WON_BONUS : 0);
+      await creditRubies(user, matchRubies, 'match_reward', undefined, {
+        gameId: room.gameId,
+        won,
+        mode: 'multiplayer',
+      });
+      awardMatchXp(user, won, 'multiplayer');
+      await awardBadgesAndNotify(user);
+      await user.save();
+
+      io.to(m.socketId).emit('profile:updated');
+    } catch {
+      // Non-fatal stats recording failure
     }
   }
 }
@@ -186,7 +295,7 @@ io.on('connection', (socket) => {
       const userId = presenceManager.getUserIdBySocket(socket.id);
       if (!userId) return;
       const inGame = Boolean(payload?.inGame && payload?.gameId);
-      presenceManager.setUserInGame(userId, inGame, payload?.gameId);
+      presenceManager.setSocketInGame(socket.id, inGame, payload?.gameId);
       if (inGame) {
         await cancelPendingInvitesForBusyUser(userId);
       }
@@ -232,8 +341,13 @@ io.on('connection', (socket) => {
         fromUserId,
         fromUsername: fromUser?.username ?? payload.player.name,
         fromDisplayName: fromUser?.displayName ?? payload.player.name,
-        fromAvatarId: fromUser?.avatarId,
-        fromPlayer: { ...payload.player, id: fromUserId, isGuest: false },
+        fromAvatarId: fromUser?.avatarId ?? payload.player.avatarId,
+        fromPlayer: {
+          ...payload.player,
+          id: fromUserId,
+          isGuest: false,
+          avatarId: fromUser?.avatarId ?? payload.player.avatarId,
+        },
         fromSessionId: payload.sessionId,
         fromSocketId: socket.id,
         toUserId: payload.toUserId,
@@ -262,8 +376,13 @@ io.on('connection', (socket) => {
       ack?: AckCallback
     ) => {
       const toUserId = presenceManager.getUserIdBySocket(socket.id);
+      if (!toUserId) {
+        ack?.({ ok: false, error: 'Sign in required to respond to invites.' });
+        return;
+      }
+
       const invite = presenceManager.consumeInvite(payload.inviteId);
-      if (!invite || (toUserId && invite.toUserId !== toUserId)) {
+      if (!invite || invite.toUserId !== toUserId) {
         ack?.({ ok: false, error: 'Invite expired or no longer valid.' });
         return;
       }
@@ -277,12 +396,36 @@ io.on('connection', (socket) => {
         return;
       }
 
+      const fromSocket = io.sockets.sockets.get(invite.fromSocketId);
+      if (!fromSocket || !fromSocket.connected) {
+        ack?.({ ok: false, error: `${invite.fromDisplayName} is no longer connected.` });
+        return;
+      }
+
+      const fromStatus = presenceManager.getStatus(invite.fromUserId);
+      if (fromStatus.status === 'in_game') {
+        ack?.({ ok: false, error: `${invite.fromDisplayName} is already in another game.` });
+        return;
+      }
+
+      // Cleanly leave any previous room before starting the direct match
+      const fromPrevRoom = socketRoomMap.get(fromSocket.id);
+      if (fromPrevRoom) {
+        roomManager.leaveRoom(fromPrevRoom, invite.fromSessionId);
+        emitRoomState(fromPrevRoom);
+      }
+      const toPrevRoom = socketRoomMap.get(socket.id);
+      if (toPrevRoom) {
+        roomManager.leaveRoom(toPrevRoom, payload.sessionId);
+        emitRoomState(toPrevRoom);
+      }
+
       const created = roomManager.createRoom(
         invite.gameId,
         invite.fromPlayer,
         invite.fromSessionId,
         invite.fromSocketId,
-        { isDirect: true }
+        { isDirect: true, authUserId: invite.fromUserId }
       );
       if (!created.ok) {
         ack?.(created);
@@ -291,42 +434,56 @@ io.on('connection', (socket) => {
 
       const joined = roomManager.joinRoom(
         created.room.code,
-        { ...payload.player, id: toUserId || payload.player.id, isGuest: !toUserId },
+        { ...payload.player, id: toUserId, isGuest: false },
         payload.sessionId,
-        socket.id
+        socket.id,
+        toUserId
       );
       if (!joined.ok) {
         ack?.(joined);
         return;
       }
 
-      // Join both sockets to the internal room channel
-      const fromSocket = io.sockets.sockets.get(invite.fromSocketId);
-      fromSocket?.join(created.room.code);
-      socket.join(created.room.code);
+      switchSocketToRoom(fromSocket, created.room.code);
+      switchSocketToRoom(socket, created.room.code);
 
       // Auto-start immediately if the game supports 2 players
-      const started = roomManager.startGame(created.room.code, invite.fromSessionId);
+      const started = roomManager.startGame(created.room.code, invite.fromSessionId, {
+        skipReadyCheck: true,
+      });
       const finalRoom = started.ok ? started.room : joined.room;
 
-      ack?.({ ok: true, room: finalRoom });
-      io.to(finalRoom.code).emit('room:state', finalRoom);
-      io.to(`user:${invite.fromUserId}`).emit('direct:matched', { room: finalRoom });
-      io.to(`user:${invite.toUserId}`).emit('direct:matched', { room: finalRoom });
+      const recipients = roomManager.getRoomRecipients(finalRoom.code);
+      const fromRecipient = recipients.find((r) => r.socketId === invite.fromSocketId);
+      const toRecipient = recipients.find((r) => r.socketId === socket.id);
+
+      ack?.({ ok: true, room: toRecipient?.state ?? finalRoom });
+      emitRoomState(finalRoom.code);
+
+      // Emit direct:matched ONLY to the two participating sockets (not idle tabs!)
+      if (fromRecipient) {
+        io.to(fromRecipient.socketId).emit('direct:matched', { room: fromRecipient.state });
+      }
+      if (toRecipient) {
+        io.to(toRecipient.socketId).emit('direct:matched', { room: toRecipient.state });
+      }
       void syncRoomPresence(finalRoom);
     }
   );
+
   socket.on(
     'room:create',
     (
       payload: { gameId: string; player: PlayerInfo; sessionId: string },
       ack?: AckCallback
     ) => {
+      const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
       const result = roomManager.createRoom(
         payload.gameId,
         payload.player,
         payload.sessionId,
-        socket.id
+        socket.id,
+        { authUserId }
       );
 
       if (!result.ok) {
@@ -334,9 +491,9 @@ io.on('connection', (socket) => {
         return;
       }
 
-      socket.join(result.room.code);
+      switchSocketToRoom(socket, result.room.code);
       ack?.(result);
-      io.to(result.room.code).emit('room:state', result.room);
+      emitRoomState(result.room.code);
     }
   );
 
@@ -346,11 +503,13 @@ io.on('connection', (socket) => {
       payload: { code: string; player: PlayerInfo; sessionId: string },
       ack?: AckCallback
     ) => {
+      const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
       const result = roomManager.joinRoom(
         payload.code,
         payload.player,
         payload.sessionId,
-        socket.id
+        socket.id,
+        authUserId
       );
 
       if (!result.ok) {
@@ -358,9 +517,13 @@ io.on('connection', (socket) => {
         return;
       }
 
-      socket.join(result.room.code);
+      clearHostTransferTimer(result.room.code);
+      switchSocketToRoom(socket, result.room.code);
       ack?.(result);
-      io.to(result.room.code).emit('room:state', result.room);
+      emitRoomState(result.room.code);
+      if (result.room.phase === 'playing') {
+        void syncRoomPresence(result.room);
+      }
     }
   );
 
@@ -370,11 +533,13 @@ io.on('connection', (socket) => {
       payload: { code: string; sessionId: string; player?: Partial<PlayerInfo> },
       ack?: AckCallback
     ) => {
+      const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
       const result = roomManager.reconnectRoom(
         payload.code,
         payload.sessionId,
         socket.id,
-        payload.player
+        payload.player,
+        authUserId
       );
 
       if (!result.ok) {
@@ -382,9 +547,26 @@ io.on('connection', (socket) => {
         return;
       }
 
-      socket.join(result.room.code);
+      if (!result.room.hostDisconnectDeadline) {
+        clearHostTransferTimer(result.room.code);
+      }
+      switchSocketToRoom(socket, result.room.code);
       ack?.(result);
-      io.to(result.room.code).emit('room:state', result.room);
+      emitRoomState(result.room.code);
+      if (result.room.phase === 'playing') {
+        void syncRoomPresence(result.room);
+      }
+    }
+  );
+
+  socket.on(
+    'room:ready',
+    (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
+      const result = roomManager.toggleReady(payload.code, payload.sessionId);
+      ack?.(result);
+      if (result.ok) {
+        emitRoomState(result.room.code);
+      }
     }
   );
 
@@ -394,7 +576,7 @@ io.on('connection', (socket) => {
       const result = roomManager.switchGame(payload.code, payload.sessionId, payload.gameId);
       ack?.(result);
       if (result.ok) {
-        io.to(result.room.code).emit('room:state', result.room);
+        emitRoomState(result.room.code);
       }
     }
   );
@@ -405,7 +587,8 @@ io.on('connection', (socket) => {
       const result = roomManager.startGame(payload.code, payload.sessionId);
       ack?.(result);
       if (result.ok) {
-        io.to(result.room.code).emit('room:state', result.room);
+        clearHostTransferTimer(result.room.code);
+        emitRoomState(result.room.code);
         void syncRoomPresence(result.room);
       }
     }
@@ -417,9 +600,15 @@ io.on('connection', (socket) => {
       const result = roomManager.makeMove(payload.code, payload.sessionId, payload.move);
       ack?.(result);
       if (result.ok) {
-        io.to(result.room.code).emit('room:state', result.room);
+        emitRoomState(result.room.code);
         if (result.room.phase !== 'playing') {
           void syncRoomPresence(result.room);
+        }
+        if (result.justFinished) {
+          void recordMultiplayerMatchResults(
+            result.room,
+            result.matchDurationSeconds ?? 60
+          );
         }
       }
     }
@@ -431,8 +620,10 @@ io.on('connection', (socket) => {
       const result = roomManager.playAgain(payload.code, payload.sessionId);
       ack?.(result);
       if (result.ok) {
-        io.to(result.room.code).emit('room:state', result.room);
-        void syncRoomPresence(result.room);
+        emitRoomState(result.room.code);
+        if (result.started) {
+          void syncRoomPresence(result.room);
+        }
       }
     }
   );
@@ -443,7 +634,7 @@ io.on('connection', (socket) => {
       const result = roomManager.backToLobby(payload.code, payload.sessionId);
       ack?.(result);
       if (result.ok) {
-        io.to(result.room.code).emit('room:state', result.room);
+        emitRoomState(result.room.code);
         void syncRoomPresence(result.room);
       }
     }
@@ -453,39 +644,51 @@ io.on('connection', (socket) => {
     'room:leave',
     (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
       const code = payload.code.trim().toUpperCase();
-      socket.leave(code);
+      switchSocketToRoom(socket, null);
       const outcome = roomManager.leaveRoom(code, payload.sessionId);
       ack?.({ ok: true });
+
+      if (outcome.roomDeleted) {
+        clearHostTransferTimer(code);
+      }
 
       if (outcome.directEndedByName !== undefined) {
         io.to(code).emit('direct:ended', { byDisplayName: outcome.directEndedByName });
         io.in(code).socketsLeave(code);
-        for (const p of outcome.remainingPlayers ?? []) {
-          if (!p.isGuest && p.id) {
-            presenceManager.setUserInGame(p.id, false);
-            void broadcastPresenceToFriends(p.id);
-          }
+        for (const remUid of outcome.remainingAuthUserIds ?? []) {
+          presenceManager.clearUserRoomActivity(remUid, code);
+          void broadcastPresenceToFriends(remUid);
         }
       } else if (!outcome.roomDeleted && outcome.room) {
-        io.to(code).emit('room:state', outcome.room);
+        emitRoomState(code);
       }
 
       const uid = presenceManager.getUserIdBySocket(socket.id);
       if (uid) {
-        presenceManager.setUserInGame(uid, false);
+        presenceManager.setSocketInGame(socket.id, false);
         void broadcastPresenceToFriends(uid);
       }
     }
   );
 
   socket.on('disconnect', () => {
+    socketRoomMap.delete(socket.id);
     const affectedRooms = roomManager.handleDisconnect(socket.id);
-    for (const room of affectedRooms) {
-      io.to(room.code).emit('room:state', room);
+    for (const info of affectedRooms) {
+      if (info.hostDisconnectedInLobby) {
+        scheduleHostTransfer(info.code);
+      }
+      emitRoomState(info.code);
     }
+
     const res = presenceManager.unregisterSocket(socket.id);
-    if (res?.wentOffline) {
-      void broadcastPresenceToFriends(res.userId);
+    if (res) {
+      if (res.wentOffline) {
+        void cancelPendingInvitesForBusyUser(res.userId);
+        void broadcastPresenceToFriends(res.userId);
+      } else if (res.wasInGame) {
+        void broadcastPresenceToFriends(res.userId);
+      }
     }
   });
 });

@@ -27,7 +27,7 @@ const INVITE_TTL_MS = 60_000;
 export class PresenceManager {
   private userSockets = new Map<string, Set<string>>();
   private socketToUser = new Map<string, string>();
-  private userInGame = new Map<string, { gameId: string; roomCode?: string }>();
+  private socketInGame = new Map<string, { gameId: string; roomCode?: string }>();
   private pendingInvites = new Map<string, DirectInvite>();
 
   registerSocket(userId: string, socketId: string): boolean {
@@ -47,8 +47,9 @@ export class PresenceManager {
     return wasOffline;
   }
 
-  unregisterSocket(socketId: string): { userId: string; wentOffline: boolean } | null {
+  unregisterSocket(socketId: string): { userId: string; wentOffline: boolean; wasInGame: boolean } | null {
     const userId = this.socketToUser.get(socketId);
+    const wasInGame = this.socketInGame.delete(socketId);
     if (!userId) return null;
     this.socketToUser.delete(socketId);
 
@@ -57,22 +58,46 @@ export class PresenceManager {
       sockets.delete(socketId);
       if (sockets.size === 0) {
         this.userSockets.delete(userId);
-        this.userInGame.delete(userId);
-        return { userId, wentOffline: true };
+        return { userId, wentOffline: true, wasInGame };
       }
     }
-    return { userId, wentOffline: false };
+    return { userId, wentOffline: false, wasInGame };
   }
 
   getUserIdBySocket(socketId: string): string | undefined {
     return this.socketToUser.get(socketId);
   }
 
-  setUserInGame(userId: string, inGame: boolean, gameId?: string, roomCode?: string): void {
+  setSocketInGame(socketId: string, inGame: boolean, gameId?: string, roomCode?: string): void {
     if (inGame && gameId) {
-      this.userInGame.set(userId, { gameId, roomCode });
+      this.socketInGame.set(socketId, { gameId, roomCode });
     } else {
-      this.userInGame.delete(userId);
+      this.socketInGame.delete(socketId);
+    }
+  }
+
+  setUserInGame(userId: string, inGame: boolean, gameId?: string, roomCode?: string): void {
+    const sockets = this.userSockets.get(userId);
+    if (!sockets) return;
+    if (inGame && gameId) {
+      for (const sid of sockets) {
+        this.socketInGame.set(sid, { gameId, roomCode });
+      }
+    } else {
+      for (const sid of sockets) {
+        this.socketInGame.delete(sid);
+      }
+    }
+  }
+
+  clearUserRoomActivity(userId: string, roomCode: string): void {
+    const sockets = this.userSockets.get(userId);
+    if (!sockets) return;
+    for (const sid of sockets) {
+      const info = this.socketInGame.get(sid);
+      if (info?.roomCode === roomCode) {
+        this.socketInGame.delete(sid);
+      }
     }
   }
 
@@ -81,9 +106,11 @@ export class PresenceManager {
     if (!sockets || sockets.size === 0) {
       return { status: 'offline' };
     }
-    const gameInfo = this.userInGame.get(userId);
-    if (gameInfo) {
-      return { status: 'in_game', gameId: gameInfo.gameId };
+    for (const sid of sockets) {
+      const gameInfo = this.socketInGame.get(sid);
+      if (gameInfo) {
+        return { status: 'in_game', gameId: gameInfo.gameId };
+      }
     }
     return { status: 'online' };
   }
@@ -122,6 +149,20 @@ export class PresenceManager {
     const now = Date.now();
     for (const [id, inv] of this.pendingInvites.entries()) {
       if (inv.toUserId === toUserId) {
+        this.pendingInvites.delete(id);
+        if (now - inv.createdAt <= INVITE_TTL_MS) {
+          cancelled.push(inv);
+        }
+      }
+    }
+    return cancelled;
+  }
+
+  cancelInvitesFromUser(fromUserId: string): DirectInvite[] {
+    const cancelled: DirectInvite[] = [];
+    const now = Date.now();
+    for (const [id, inv] of this.pendingInvites.entries()) {
+      if (inv.fromUserId === fromUserId) {
         this.pendingInvites.delete(id);
         if (now - inv.createdAt <= INVITE_TTL_MS) {
           cancelled.push(inv);
