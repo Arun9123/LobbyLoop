@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { getServerGame } from './games/registry.js';
 import type {
   GameOutcome,
@@ -29,7 +30,8 @@ interface InternalRoom {
   lastGameSwitch?: GameSwitchNotice;
   hostDisconnectDeadline: number | null;
   startedAt?: number;
-  recordedRound: number;
+  matchSeq: number;
+  recordedMatchSeq: number;
   createdAt: number;
   updatedAt: number;
   allDisconnectedAt: number | null;
@@ -41,6 +43,7 @@ export type RoomActionResult<T = RoomState> =
       room: T;
       started?: boolean;
       justFinished?: boolean;
+      matchSeq?: number;
       matchDurationSeconds?: number;
       wasPlaying?: boolean;
       endedByName?: string;
@@ -55,16 +58,21 @@ const IDLE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const HOST_DISCONNECT_TRANSFER_MS = 20_000; // 20 seconds
 export const PLAYER_DISCONNECT_TIMEOUT_MS = 90_000; // 90 seconds
 
+function generateSeatId(): string {
+  return `p_${crypto.randomBytes(6).toString('hex')}`;
+}
+
 function sanitizePlayer(player: PlayerInfo): PlayerInfo {
-  const cleanName = (player.name || 'Guest').trim().slice(0, 20) || 'Guest';
+  const rawName = typeof player?.name === 'string' ? player.name : 'Guest';
+  const cleanName = (rawName || 'Guest').trim().slice(0, 20) || 'Guest';
   const cleanAvatar =
-    typeof player.avatarId === 'string' && player.avatarId.trim()
+    typeof player?.avatarId === 'string' && player.avatarId.trim()
       ? player.avatarId.trim().slice(0, 40)
       : undefined;
   return {
-    id: player.id,
+    id: typeof player?.id === 'string' && player.id.trim() ? player.id.trim() : generateSeatId(),
     name: cleanName,
-    isGuest: Boolean(player.isGuest),
+    isGuest: Boolean(player?.isGuest),
     ...(cleanAvatar ? { avatarId: cleanAvatar } : {}),
   };
 }
@@ -94,6 +102,7 @@ function toRoomState(room: InternalRoom, viewerPlayerId?: string): RoomState {
     code: room.code,
     gameId: room.gameId,
     hostId: room.hostId,
+    ...(viewerPlayerId ? { viewerId: viewerPlayerId } : {}),
     isDirect: room.isDirect,
     directOpponentLeft: room.directOpponentLeft,
     directOpponentLeftName: room.directOpponentLeftName,
@@ -143,12 +152,12 @@ export class RoomManager {
     }));
   }
 
-  markRoundRecorded(rawCode: string, roundNumber: number): boolean {
+  markMatchRecorded(rawCode: string, matchSeq: number): boolean {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
     if (!room) return false;
-    if (room.recordedRound === roundNumber) return false;
-    room.recordedRound = roundNumber;
+    if (room.recordedMatchSeq === matchSeq) return false;
+    room.recordedMatchSeq = matchSeq;
     return true;
   }
 
@@ -205,6 +214,7 @@ export class RoomManager {
     }
 
     const player = sanitizePlayer(rawPlayer);
+    const seatId = generateSeatId();
     const code = this.generateCode();
     const now = Date.now();
     const authUserId = options?.authUserId ?? undefined;
@@ -212,13 +222,14 @@ export class RoomManager {
     const room: InternalRoom = {
       code,
       gameId,
-      hostId: player.id,
+      hostId: seatId,
       isDirect: Boolean(options?.isDirect),
       directOpponentLeft: false,
       phase: 'lobby',
       players: [
         {
           ...player,
+          id: seatId,
           sessionId,
           socketId,
           authUserId,
@@ -233,14 +244,15 @@ export class RoomManager {
       startingPlayerIndex: 0,
       rematchVotes: [],
       hostDisconnectDeadline: null,
-      recordedRound: 0,
+      matchSeq: 0,
+      recordedMatchSeq: 0,
       createdAt: now,
       updatedAt: now,
       allDisconnectedAt: null,
     };
 
     this.rooms.set(code, room);
-    return { ok: true, room: toRoomState(room, player.id) };
+    return { ok: true, room: toRoomState(room, seatId) };
   }
 
   joinRoom(
@@ -290,10 +302,7 @@ export class RoomManager {
       return { ok: false, error: 'Room is full.' };
     }
 
-    let playerId = player.id;
-    if (room.players.some((p) => p.id === playerId)) {
-      playerId = `${player.id}-${sessionId.slice(0, 4)}`;
-    }
+    const playerId = generateSeatId();
 
     room.players.push({
       ...player,
@@ -401,7 +410,6 @@ export class RoomManager {
     room.roundNumber = 0;
     room.startingPlayerIndex = 0;
     room.rematchVotes = [];
-    room.recordedRound = 0;
     room.lastGameSwitch = {
       gameId,
       byName: requester.name,
@@ -458,6 +466,7 @@ export class RoomManager {
     room.directOpponentLeft = false;
     room.directOpponentLeftName = undefined;
     room.startedAt = Date.now();
+    room.matchSeq += 1;
     room.roundNumber = room.roundNumber === 0 ? 1 : room.roundNumber;
     this.touch(room);
 
@@ -535,6 +544,7 @@ export class RoomManager {
       room.phase = 'playing';
       room.rematchVotes = [];
       room.startedAt = Date.now();
+      room.matchSeq += 1;
       if ((move as { type?: string } | null)?.type === 'play_again') {
         room.roundNumber += 1;
       }
@@ -545,6 +555,7 @@ export class RoomManager {
       ok: true,
       room: toRoomState(room, player.id),
       justFinished,
+      ...(justFinished ? { matchSeq: room.matchSeq } : {}),
       matchDurationSeconds,
     };
   }
@@ -604,6 +615,7 @@ export class RoomManager {
     room.phase = 'playing';
     room.rematchVotes = [];
     room.startedAt = Date.now();
+    room.matchSeq += 1;
     room.roundNumber += 1;
     this.touch(room);
 

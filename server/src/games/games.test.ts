@@ -153,12 +153,16 @@ test('roomManager supports create, join, ready, reconnect, rematch voting, and g
     assert.equal(mv.ok, true);
   }
 
+  const p1SeatId = created.room.viewerId!;
+  const p2SeatId = joined.room.viewerId!;
+  assert.ok(p1SeatId && p2SeatId && p1SeatId !== p2SeatId);
+
   // Mutual rematch voting
   const vote1 = manager.playAgain(code, 'sess-1');
   assert.equal(vote1.ok, true);
   if (vote1.ok) {
     assert.equal(vote1.started, false);
-    assert.deepEqual(vote1.room.rematchVotes, ['p1']);
+    assert.deepEqual(vote1.room.rematchVotes, [p1SeatId]);
   }
 
   const vote2 = manager.playAgain(code, 'sess-2-other-tab');
@@ -178,7 +182,66 @@ test('roomManager supports create, join, ready, reconnect, rematch voting, and g
   manager.handleDisconnect('sock-1');
   assert.equal(manager.tryAutoTransferHost(code), true);
   const recipients = manager.getRoomRecipients(code);
-  assert.equal(recipients[0].state.hostId, 'p2');
+  assert.equal(recipients[0].state.hostId, p2SeatId);
+});
+
+test('roomManager increments matchSeq across backToLobby and assigns unique seatIds for 3 tabs', () => {
+  const manager = new RoomManager();
+  const created = manager.createRoom('ludo', p1, 'sess_aaaa', 'sock-1');
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const code = created.room.code;
+
+  const j2 = manager.joinRoom(code, p1, 'sess_bbbb', 'sock-2');
+  const j3 = manager.joinRoom(code, p1, 'sess_cccc', 'sock-3');
+  assert.equal(j2.ok, true);
+  assert.equal(j3.ok, true);
+  if (!j2.ok || !j3.ok) return;
+
+  const ids = new Set([created.room.viewerId, j2.room.viewerId, j3.room.viewerId]);
+  assert.equal(ids.size, 3);
+
+  // Use a 2P tic-tac-toe room to verify matchSeq increments after backToLobby
+  const ttt = manager.createRoom('tic-tac-toe', p1, 'sess-1', 'sock-t1');
+  assert.equal(ttt.ok, true);
+  if (!ttt.ok) return;
+  const tCode = ttt.room.code;
+  manager.joinRoom(tCode, p2, 'sess-2', 'sock-t2');
+  manager.toggleReady(tCode, 'sess-2');
+  manager.startGame(tCode, 'sess-1');
+  let lastSeq = 0;
+  for (const [sess, idx] of [
+    ['sess-1', 0],
+    ['sess-2', 3],
+    ['sess-1', 1],
+    ['sess-2', 4],
+    ['sess-1', 2],
+  ] as const) {
+    const mv = manager.makeMove(tCode, sess, { index: idx });
+    assert.equal(mv.ok, true);
+    if (mv.ok && mv.justFinished) lastSeq = mv.matchSeq ?? 0;
+  }
+  assert.equal(lastSeq, 1);
+  assert.equal(manager.markMatchRecorded(tCode, lastSeq), true);
+  assert.equal(manager.markMatchRecorded(tCode, lastSeq), false);
+
+  manager.backToLobby(tCode, 'sess-1');
+  manager.toggleReady(tCode, 'sess-2');
+  manager.startGame(tCode, 'sess-1');
+  let secondSeq = 0;
+  for (const [sess, idx] of [
+    ['sess-1', 0],
+    ['sess-2', 3],
+    ['sess-1', 1],
+    ['sess-2', 4],
+    ['sess-1', 2],
+  ] as const) {
+    const mv = manager.makeMove(tCode, sess, { index: idx });
+    assert.equal(mv.ok, true);
+    if (mv.ok && mv.justFinished) secondSeq = mv.matchSeq ?? 0;
+  }
+  assert.equal(secondSeq, 2);
+  assert.equal(manager.markMatchRecorded(tCode, secondSeq), true);
 });
 
 test('direct match finished leave keeps opponent on scoreboard', () => {

@@ -415,13 +415,8 @@ export function App() {
     },
   });
 
-  // Determine our player id inside a live room (handles multi-tab same browser & post-login)
-  const myRoomPlayerId = room
-    ? room.players.find((p) => p.id === `${player.id}-${sessionId.slice(0, 4)}`)?.id ??
-      room.players.find((p) => p.id === player.id)?.id ??
-      (authUser ? room.players.find((p) => !p.isGuest && p.id === authUser.id)?.id : undefined) ??
-      player.id
-    : player.id;
+  // Use server-assigned viewerId so multi-tab sessions in the same browser never collide
+  const myRoomPlayerId = room?.viewerId ?? player.id;
 
   const didAutoJoinRef = useRef(false);
   const lastRecordedMatchRef = useRef<string>('');

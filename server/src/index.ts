@@ -266,11 +266,12 @@ async function syncRoomPresence(room: RoomState): Promise<void> {
 
 async function recordMultiplayerMatchResults(
   room: RoomState,
+  matchSeq: number,
   durationSeconds: number
 ): Promise<void> {
   if (!isDBConnected()) return;
   if (!room.outcome || room.outcome.status === 'ongoing') return;
-  if (!roomManager.markRoundRecorded(room.code, room.roundNumber)) return;
+  if (!roomManager.markMatchRecorded(room.code, matchSeq)) return;
 
   const metas = roomManager.getPlayerMeta(room.code);
   for (const m of metas) {
@@ -795,9 +796,10 @@ io.on('connection', (socket) => {
         if (result.room.phase !== 'playing') {
           void syncRoomPresence(result.room);
         }
-        if (result.justFinished) {
+        if (result.justFinished && result.matchSeq !== undefined) {
           void recordMultiplayerMatchResults(
             result.room,
+            result.matchSeq,
             result.matchDurationSeconds ?? 60
           );
         }

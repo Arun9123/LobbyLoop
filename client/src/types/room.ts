@@ -21,6 +21,7 @@ export interface RoomState {
   code: string;
   gameId: string;
   hostId: string;
+  viewerId?: string;
   isDirect?: boolean;
   directOpponentLeft?: boolean;
   directOpponentLeftName?: string;
