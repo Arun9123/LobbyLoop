@@ -12,6 +12,7 @@ import { colorSortGame } from './color-sort';
 import { game2048 } from './2048';
 import { wordCrossGame } from './word-cross';
 import { googleFeudGame } from './google-feud';
+import { hexDuelsGame } from './hex-duels';
 
 export const GAME_MODULES: GameModule<any, any>[] = [
   ticTacToeGame,
@@ -27,6 +28,7 @@ export const GAME_MODULES: GameModule<any, any>[] = [
   game2048,
   wordCrossGame,
   googleFeudGame,
+  hexDuelsGame,
 ];
 
 export function getGameModule(gameId: string): GameModule<any, any> | undefined {

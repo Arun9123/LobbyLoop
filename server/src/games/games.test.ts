@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ticTacToeServerGame } from './tic-tac-toe/rules.js';
 import { connectFourServerGame } from './connect-four/rules.js';
+import { googleFeudServerGame } from './google-feud/rules.js';
+import { hexDuelsServerGame } from './hex-duels/rules.js';
 import { RoomManager } from '../roomManager.js';
 
 const p1 = { id: 'p1', name: 'SwiftFox', isGuest: true };
@@ -102,5 +104,54 @@ test('roomManager supports create, join, reconnect via sessionId, playAgain, and
   assert.equal(back.ok, true);
   if (back.ok) {
     assert.equal(back.room.phase, 'lobby');
+  }
+});
+
+test('google-feud scores top answer and handles strikes across rounds', () => {
+  let state = googleFeudServerGame.createInitialState([p1, p2]);
+  const topAnswer = state.currentPrompt.answers[0].text;
+  const hit = googleFeudServerGame.applyMove(state, 'p1', { type: 'guess', text: topAnswer });
+  assert.equal(hit.ok, true);
+  if (!hit.ok) return;
+  state = hit.state;
+  assert.equal(state.scores.p1, 10000);
+  assert.equal(state.currentPlayerId, 'p2');
+
+  const miss = googleFeudServerGame.applyMove(state, 'p2', { type: 'guess', text: 'zzz-not-an-answer' });
+  assert.equal(miss.ok, true);
+  if (miss.ok) {
+    assert.equal(miss.state.strikes.p2, 1);
+  }
+});
+
+test('hex-duels server detects horizontal red win after pie swap', () => {
+  let state = hexDuelsServerGame.createInitialState([p1, p2]);
+  const r1 = hexDuelsServerGame.applyMove(state, 'p1', { type: 'place', index: 0 });
+  assert.equal(r1.ok, true);
+  if (!r1.ok) return;
+  state = r1.state;
+
+  // p2 swaps -> p2 is now blue, p1 is now red (Left-Right)
+  const sw = hexDuelsServerGame.applyMove(state, 'p2', { type: 'swap' });
+  assert.equal(sw.ok, true);
+  if (!sw.ok) return;
+  state = sw.state;
+
+  for (let col = 0; col < 9; col++) {
+    const m1 = hexDuelsServerGame.applyMove(state, 'p1', { type: 'place', index: 4 * 9 + col });
+    assert.equal(m1.ok, true);
+    if (!m1.ok) return;
+    state = m1.state;
+    if (col < 8) {
+      const m2 = hexDuelsServerGame.applyMove(state, 'p2', { type: 'place', index: 8 * 9 + col });
+      assert.equal(m2.ok, true);
+      if (!m2.ok) return;
+      state = m2.state;
+    }
+  }
+  const outcome = hexDuelsServerGame.evaluateOutcome(state);
+  assert.equal(outcome.status, 'won');
+  if (outcome.status === 'won') {
+    assert.equal(outcome.winnerId, 'p1');
   }
 });
