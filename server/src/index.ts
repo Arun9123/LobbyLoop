@@ -24,7 +24,16 @@ import {
   creditRubies,
   setEconomyIO,
 } from './services/economy.js';
-import type { PlayerInfo, RoomState } from './types.js';
+import {
+  isNonEmptyString,
+  isRecord,
+  parsePartialPlayerInfo,
+  parsePlayerInfo,
+  safeAck,
+  wrapSocketHandler,
+  type AckCallback,
+} from './utils/socketGuard.js';
+import type { RoomState } from './types.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -326,11 +335,10 @@ const io = new Server(httpServer, {
     credentials: true,
   },
   transports: ['polling', 'websocket'],
+  maxHttpBufferSize: 64 * 1024,
 });
 app.set('io', io);
 setEconomyIO(io);
-
-type AckCallback<T = unknown> = (response: T) => void;
 
 io.on('connection', (socket) => {
   const initialUserId = verifySocketToken(socket.handshake.auth?.token);
@@ -342,63 +350,94 @@ io.on('connection', (socket) => {
     }
   }
 
-  socket.on('auth:identify', (payload: { token?: string | null }, ack?: AckCallback) => {
-    const prevUserId = presenceManager.getUserIdBySocket(socket.id);
-    if (prevUserId) {
-      socket.leave(`user:${prevUserId}`);
-      const res = presenceManager.unregisterSocket(socket.id);
-      if (res?.wentOffline) {
-        void broadcastPresenceToFriends(res.userId);
+  socket.on(
+    'auth:identify',
+    wrapSocketHandler('auth:identify', (payload, ack) => {
+      const prevUserId = presenceManager.getUserIdBySocket(socket.id);
+      if (prevUserId) {
+        socket.leave(`user:${prevUserId}`);
+        const res = presenceManager.unregisterSocket(socket.id);
+        if (res?.wentOffline) {
+          void broadcastPresenceToFriends(res.userId);
+        }
       }
-    }
 
-    const nextUserId = verifySocketToken(payload?.token);
-    if (nextUserId) {
-      socket.join(`user:${nextUserId}`);
-      const becameOnline = presenceManager.registerSocket(nextUserId, socket.id);
-      if (becameOnline) {
-        void broadcastPresenceToFriends(nextUserId);
+      const token = isRecord(payload) ? payload.token : null;
+      const nextUserId = verifySocketToken(token);
+      if (nextUserId) {
+        socket.join(`user:${nextUserId}`);
+        const becameOnline = presenceManager.registerSocket(nextUserId, socket.id);
+        if (becameOnline) {
+          void broadcastPresenceToFriends(nextUserId);
+        }
+        safeAck(ack, { ok: true, userId: nextUserId });
+      } else {
+        safeAck(ack, { ok: true, userId: null });
       }
-      ack?.({ ok: true, userId: nextUserId });
-    } else {
-      ack?.({ ok: true, userId: null });
-    }
-  });
+    })
+  );
 
-  socket.on('presence:get', (payload: { friendIds?: string[] }, ack?: AckCallback) => {
-    const ids = Array.isArray(payload?.friendIds) ? payload.friendIds.slice(0, 100) : [];
-    ack?.({ ok: true, presence: presenceManager.getBulkStatus(ids) });
-  });
+  socket.on(
+    'presence:get',
+    wrapSocketHandler('presence:get', async (payload, ack) => {
+      const userId = presenceManager.getUserIdBySocket(socket.id);
+      if (!userId) {
+        safeAck(ack, { ok: false, error: 'Sign in required to view friend presence.' });
+        return;
+      }
+      const rawIds =
+        isRecord(payload) && Array.isArray(payload.friendIds)
+          ? payload.friendIds.filter((id): id is string => isNonEmptyString(id, 100)).slice(0, 100)
+          : [];
+      if (rawIds.length === 0) {
+        safeAck(ack, { ok: true, presence: {} });
+        return;
+      }
+      const accepted = new Set(await getAcceptedFriendIds(userId));
+      const allowedIds = rawIds.filter((id) => accepted.has(id));
+      safeAck(ack, { ok: true, presence: presenceManager.getBulkStatus(allowedIds) });
+    })
+  );
 
   socket.on(
     'presence:set-activity',
-    async (payload: { inGame?: boolean; gameId?: string }) => {
+    wrapSocketHandler('presence:set-activity', async (payload) => {
       const userId = presenceManager.getUserIdBySocket(socket.id);
-      if (!userId) return;
-      const inGame = Boolean(payload?.inGame && payload?.gameId);
-      presenceManager.setSocketInGame(socket.id, inGame, payload?.gameId);
+      if (!userId || !isRecord(payload)) return;
+      const gameId = isNonEmptyString(payload.gameId, 60) ? payload.gameId : undefined;
+      const inGame = Boolean(payload.inGame && gameId);
+      presenceManager.setSocketInGame(socket.id, inGame, gameId);
       if (inGame) {
         await cancelPendingInvitesForBusyUser(userId);
       }
       await broadcastPresenceToFriends(userId);
-    }
+    })
   );
 
   socket.on(
     'direct:invite',
-    async (
-      payload: { toUserId: string; gameId: string; player: PlayerInfo; sessionId: string },
-      ack?: AckCallback
-    ) => {
+    wrapSocketHandler('direct:invite', async (payload, ack) => {
       const fromUserId = presenceManager.getUserIdBySocket(socket.id);
       if (!fromUserId) {
-        ack?.({ ok: false, error: 'Sign in required to invite friends.' });
+        safeAck(ack, { ok: false, error: 'Sign in required to invite friends.' });
+        return;
+      }
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid invite payload.' });
+        return;
+      }
+      const toUserId = isNonEmptyString(payload.toUserId, 100) ? payload.toUserId : null;
+      const gameId = isNonEmptyString(payload.gameId, 60) ? payload.gameId : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      const player = parsePlayerInfo(payload.player);
+      if (!toUserId || !gameId || !sessionId || !player) {
+        safeAck(ack, { ok: false, error: 'Invalid invite payload.' });
         return;
       }
 
-      const targetStatus = presenceManager.getStatus(payload.toUserId);
+      const targetStatus = presenceManager.getStatus(toUserId);
       if (targetStatus.status !== 'online') {
-        ack?.({
+        safeAck(ack, {
           ok: false,
           error:
             targetStatus.status === 'in_game'
@@ -409,8 +448,8 @@ io.on('connection', (socket) => {
       }
 
       const friendIds = await getAcceptedFriendIds(fromUserId);
-      if (!friendIds.includes(payload.toUserId)) {
-        ack?.({ ok: false, error: 'You can only invite accepted friends.' });
+      if (!friendIds.includes(toUserId)) {
+        safeAck(ack, { ok: false, error: 'You can only invite accepted friends.' });
         return;
       }
 
@@ -420,22 +459,22 @@ io.on('connection', (socket) => {
 
       const invite = presenceManager.createInvite({
         fromUserId,
-        fromUsername: fromUser?.username ?? payload.player.name,
-        fromDisplayName: fromUser?.displayName ?? payload.player.name,
-        fromAvatarId: fromUser?.avatarId ?? payload.player.avatarId,
+        fromUsername: fromUser?.username ?? player.name,
+        fromDisplayName: fromUser?.displayName ?? player.name,
+        fromAvatarId: fromUser?.avatarId ?? player.avatarId,
         fromPlayer: {
-          ...payload.player,
+          ...player,
           id: fromUserId,
           isGuest: false,
-          avatarId: fromUser?.avatarId ?? payload.player.avatarId,
+          avatarId: fromUser?.avatarId ?? player.avatarId,
         },
-        fromSessionId: payload.sessionId,
+        fromSessionId: sessionId,
         fromSocketId: socket.id,
-        toUserId: payload.toUserId,
-        gameId: payload.gameId,
+        toUserId,
+        gameId,
       });
 
-      io.to(`user:${payload.toUserId}`).emit('direct:invite-received', {
+      io.to(`user:${toUserId}`).emit('direct:invite-received', {
         inviteId: invite.inviteId,
         fromUser: {
           id: invite.fromUserId,
@@ -446,46 +485,55 @@ io.on('connection', (socket) => {
         gameId: invite.gameId,
       });
 
-      ack?.({ ok: true, inviteId: invite.inviteId });
-    }
+      safeAck(ack, { ok: true, inviteId: invite.inviteId });
+    })
   );
 
   socket.on(
     'direct:respond',
-    async (
-      payload: { inviteId: string; accept: boolean; player: PlayerInfo; sessionId: string },
-      ack?: AckCallback
-    ) => {
+    wrapSocketHandler('direct:respond', async (payload, ack) => {
       const toUserId = presenceManager.getUserIdBySocket(socket.id);
       if (!toUserId) {
-        ack?.({ ok: false, error: 'Sign in required to respond to invites.' });
+        safeAck(ack, { ok: false, error: 'Sign in required to respond to invites.' });
+        return;
+      }
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid response payload.' });
+        return;
+      }
+      const inviteId = isNonEmptyString(payload.inviteId, 100) ? payload.inviteId : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      const player = parsePlayerInfo(payload.player);
+      const accept = Boolean(payload.accept);
+      if (!inviteId || !sessionId || !player) {
+        safeAck(ack, { ok: false, error: 'Invalid response payload.' });
         return;
       }
 
-      const invite = presenceManager.consumeInvite(payload.inviteId);
+      const invite = presenceManager.consumeInvite(inviteId);
       if (!invite || invite.toUserId !== toUserId) {
-        ack?.({ ok: false, error: 'Invite expired or no longer valid.' });
+        safeAck(ack, { ok: false, error: 'Invite expired or no longer valid.' });
         return;
       }
 
-      if (!payload.accept) {
+      if (!accept) {
         io.to(`user:${invite.fromUserId}`).emit('direct:invite-declined', {
           inviteId: invite.inviteId,
-          byDisplayName: payload.player.name,
+          byDisplayName: player.name,
         });
-        ack?.({ ok: true });
+        safeAck(ack, { ok: true });
         return;
       }
 
       const fromSocket = io.sockets.sockets.get(invite.fromSocketId);
       if (!fromSocket || !fromSocket.connected) {
-        ack?.({ ok: false, error: `${invite.fromDisplayName} is no longer connected.` });
+        safeAck(ack, { ok: false, error: `${invite.fromDisplayName} is no longer connected.` });
         return;
       }
 
       const fromStatus = presenceManager.getStatus(invite.fromUserId);
       if (fromStatus.status === 'in_game') {
-        ack?.({ ok: false, error: `${invite.fromDisplayName} is already in another game.` });
+        safeAck(ack, { ok: false, error: `${invite.fromDisplayName} is already in another game.` });
         return;
       }
 
@@ -497,7 +545,7 @@ io.on('connection', (socket) => {
       }
       const toPrevRoom = socketRoomMap.get(socket.id);
       if (toPrevRoom) {
-        roomManager.leaveRoom(toPrevRoom, payload.sessionId);
+        roomManager.leaveRoom(toPrevRoom, sessionId);
         emitRoomState(toPrevRoom);
       }
 
@@ -509,19 +557,19 @@ io.on('connection', (socket) => {
         { isDirect: true, authUserId: invite.fromUserId }
       );
       if (!created.ok) {
-        ack?.(created);
+        safeAck(ack, created);
         return;
       }
 
       const joined = roomManager.joinRoom(
         created.room.code,
-        { ...payload.player, id: toUserId, isGuest: false },
-        payload.sessionId,
+        { ...player, id: toUserId, isGuest: false },
+        sessionId,
         socket.id,
         toUserId
       );
       if (!joined.ok) {
-        ack?.(joined);
+        safeAck(ack, joined);
         return;
       }
 
@@ -538,7 +586,7 @@ io.on('connection', (socket) => {
       const fromRecipient = recipients.find((r) => r.socketId === invite.fromSocketId);
       const toRecipient = recipients.find((r) => r.socketId === socket.id);
 
-      ack?.({ ok: true, room: toRecipient?.state ?? finalRoom });
+      safeAck(ack, { ok: true, room: toRecipient?.state ?? finalRoom });
       emitRoomState(finalRoom.code);
 
       // Emit direct:matched ONLY to the two participating sockets (not idle tabs!)
@@ -549,52 +597,56 @@ io.on('connection', (socket) => {
         io.to(toRecipient.socketId).emit('direct:matched', { room: toRecipient.state });
       }
       void syncRoomPresence(finalRoom);
-    }
+    })
   );
 
   socket.on(
     'room:create',
-    (
-      payload: { gameId: string; player: PlayerInfo; sessionId: string },
-      ack?: AckCallback
-    ) => {
+    wrapSocketHandler('room:create', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid room payload.' });
+        return;
+      }
+      const gameId = isNonEmptyString(payload.gameId, 60) ? payload.gameId : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      const player = parsePlayerInfo(payload.player);
+      if (!gameId || !sessionId || !player) {
+        safeAck(ack, { ok: false, error: 'Invalid room payload.' });
+        return;
+      }
       const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
-      const result = roomManager.createRoom(
-        payload.gameId,
-        payload.player,
-        payload.sessionId,
-        socket.id,
-        { authUserId }
-      );
+      const result = roomManager.createRoom(gameId, player, sessionId, socket.id, { authUserId });
 
       if (!result.ok) {
-        ack?.(result);
+        safeAck(ack, result);
         return;
       }
 
       switchSocketToRoom(socket, result.room.code);
-      ack?.(result);
+      safeAck(ack, result);
       emitRoomState(result.room.code);
-    }
+    })
   );
 
   socket.on(
     'room:join',
-    (
-      payload: { code: string; player: PlayerInfo; sessionId: string },
-      ack?: AckCallback
-    ) => {
+    wrapSocketHandler('room:join', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid join payload.' });
+        return;
+      }
+      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      const player = parsePlayerInfo(payload.player);
+      if (!code || !sessionId || !player) {
+        safeAck(ack, { ok: false, error: 'Invalid join payload.' });
+        return;
+      }
       const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
-      const result = roomManager.joinRoom(
-        payload.code,
-        payload.player,
-        payload.sessionId,
-        socket.id,
-        authUserId
-      );
+      const result = roomManager.joinRoom(code, player, sessionId, socket.id, authUserId);
 
       if (!result.ok) {
-        ack?.(result);
+        safeAck(ack, result);
         return;
       }
 
@@ -606,31 +658,38 @@ io.on('connection', (socket) => {
       }
       evictStaleSocket(result.evictedSocketId, socket.id);
       switchSocketToRoom(socket, result.room.code);
-      ack?.(result);
+      safeAck(ack, result);
       emitRoomState(result.room.code);
       if (result.room.phase === 'playing') {
         void syncRoomPresence(result.room);
       }
-    }
+    })
   );
 
   socket.on(
     'room:reconnect',
-    (
-      payload: { code: string; sessionId: string; player?: Partial<PlayerInfo> },
-      ack?: AckCallback
-    ) => {
+    wrapSocketHandler('room:reconnect', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid reconnect payload.' });
+        return;
+      }
+      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      if (!code || !sessionId) {
+        safeAck(ack, { ok: false, error: 'Invalid reconnect payload.' });
+        return;
+      }
       const authUserId = presenceManager.getUserIdBySocket(socket.id) ?? null;
       const result = roomManager.reconnectRoom(
-        payload.code,
-        payload.sessionId,
+        code,
+        sessionId,
         socket.id,
-        payload.player,
+        parsePartialPlayerInfo(payload.player),
         authUserId
       );
 
       if (!result.ok) {
-        ack?.(result);
+        safeAck(ack, result);
         return;
       }
 
@@ -642,54 +701,95 @@ io.on('connection', (socket) => {
       }
       evictStaleSocket(result.evictedSocketId, socket.id);
       switchSocketToRoom(socket, result.room.code);
-      ack?.(result);
+      safeAck(ack, result);
       emitRoomState(result.room.code);
       if (result.room.phase === 'playing') {
         void syncRoomPresence(result.room);
       }
-    }
+    })
   );
 
   socket.on(
     'room:ready',
-    (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
-      const result = roomManager.toggleReady(payload.code, payload.sessionId);
-      ack?.(result);
+    wrapSocketHandler('room:ready', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      if (!code || !sessionId) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const result = roomManager.toggleReady(code, sessionId);
+      safeAck(ack, result);
       if (result.ok) {
         emitRoomState(result.room.code);
       }
-    }
+    })
   );
 
   socket.on(
     'room:switch-game',
-    (payload: { code: string; sessionId: string; gameId: string }, ack?: AckCallback) => {
-      const result = roomManager.switchGame(payload.code, payload.sessionId, payload.gameId);
-      ack?.(result);
+    wrapSocketHandler('room:switch-game', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      const gameId = isNonEmptyString(payload.gameId, 60) ? payload.gameId : null;
+      if (!code || !sessionId || !gameId) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const result = roomManager.switchGame(code, sessionId, gameId);
+      safeAck(ack, result);
       if (result.ok) {
         emitRoomState(result.room.code);
       }
-    }
+    })
   );
 
   socket.on(
     'room:start',
-    (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
-      const result = roomManager.startGame(payload.code, payload.sessionId);
-      ack?.(result);
+    wrapSocketHandler('room:start', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      if (!code || !sessionId) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const result = roomManager.startGame(code, sessionId);
+      safeAck(ack, result);
       if (result.ok) {
         clearHostTransferTimer(result.room.code);
         emitRoomState(result.room.code);
         void syncRoomPresence(result.room);
       }
-    }
+    })
   );
 
   socket.on(
     'room:move',
-    (payload: { code: string; sessionId: string; move: unknown }, ack?: AckCallback) => {
-      const result = roomManager.makeMove(payload.code, payload.sessionId, payload.move);
-      ack?.(result);
+    wrapSocketHandler('room:move', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid move payload.' });
+        return;
+      }
+      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      if (!code || !sessionId) {
+        safeAck(ack, { ok: false, error: 'Invalid move payload.' });
+        return;
+      }
+      const result = roomManager.makeMove(code, sessionId, payload.move);
+      safeAck(ack, result);
       if (result.ok) {
         emitRoomState(result.room.code);
         if (result.room.phase !== 'playing') {
@@ -702,28 +802,48 @@ io.on('connection', (socket) => {
           );
         }
       }
-    }
+    })
   );
 
   socket.on(
     'room:play-again',
-    (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
-      const result = roomManager.playAgain(payload.code, payload.sessionId);
-      ack?.(result);
+    wrapSocketHandler('room:play-again', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      if (!code || !sessionId) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const result = roomManager.playAgain(code, sessionId);
+      safeAck(ack, result);
       if (result.ok) {
         emitRoomState(result.room.code);
         if (result.started) {
           void syncRoomPresence(result.room);
         }
       }
-    }
+    })
   );
 
   socket.on(
     'room:back-to-lobby',
-    (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
-      const result = roomManager.backToLobby(payload.code, payload.sessionId);
-      ack?.(result);
+    wrapSocketHandler('room:back-to-lobby', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const code = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      if (!code || !sessionId) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const result = roomManager.backToLobby(code, sessionId);
+      safeAck(ack, result);
       if (result.ok) {
         clearRoomDisconnectTimers(result.room.code);
         emitRoomState(result.room.code);
@@ -734,22 +854,32 @@ io.on('connection', (socket) => {
           });
         }
       }
-    }
+    })
   );
 
   socket.on(
     'room:close',
-    (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
-      const code = payload.code.trim().toUpperCase();
-      const result = roomManager.closeRoom(code, payload.sessionId);
+    wrapSocketHandler('room:close', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const rawCode = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      if (!rawCode || !sessionId) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const code = rawCode.trim().toUpperCase();
+      const result = roomManager.closeRoom(code, sessionId);
       if (!result.ok) {
-        ack?.({ ok: false, error: result.error });
+        safeAck(ack, { ok: false, error: result.error });
         return;
       }
 
       clearHostTransferTimer(code);
       clearRoomDisconnectTimers(code);
-      ack?.({ ok: true });
+      safeAck(ack, { ok: true });
 
       socket.to(code).emit('room:closed', {
         code,
@@ -760,27 +890,31 @@ io.on('connection', (socket) => {
         presenceManager.clearUserRoomActivity(uid, code);
         void broadcastPresenceToFriends(uid);
       }
-    }
+    })
   );
 
   socket.on(
     'room:kick',
-    (
-      payload: { code: string; sessionId: string; targetPlayerId: string },
-      ack?: AckCallback
-    ) => {
-      const code = payload.code.trim().toUpperCase();
-      const result = roomManager.kickPlayer(
-        code,
-        payload.sessionId,
-        payload.targetPlayerId
-      );
+    wrapSocketHandler('room:kick', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const rawCode = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      const targetPlayerId = isNonEmptyString(payload.targetPlayerId, 100) ? payload.targetPlayerId : null;
+      if (!rawCode || !sessionId || !targetPlayerId) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const code = rawCode.trim().toUpperCase();
+      const result = roomManager.kickPlayer(code, sessionId, targetPlayerId);
       if (!result.ok) {
-        ack?.({ ok: false, error: result.error });
+        safeAck(ack, { ok: false, error: result.error });
         return;
       }
 
-      ack?.({ ok: true });
+      safeAck(ack, { ok: true });
 
       const kickedSocket = io.sockets.sockets.get(result.kickedSocketId);
       if (kickedSocket) {
@@ -800,16 +934,26 @@ io.on('connection', (socket) => {
       }
 
       emitRoomState(code);
-    }
+    })
   );
 
   socket.on(
     'room:leave',
-    (payload: { code: string; sessionId: string }, ack?: AckCallback) => {
-      const code = payload.code.trim().toUpperCase();
+    wrapSocketHandler('room:leave', (payload, ack) => {
+      if (!isRecord(payload)) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const rawCode = isNonEmptyString(payload.code, 16) ? payload.code : null;
+      const sessionId = isNonEmptyString(payload.sessionId, 100) ? payload.sessionId : null;
+      if (!rawCode || !sessionId) {
+        safeAck(ack, { ok: false, error: 'Invalid payload.' });
+        return;
+      }
+      const code = rawCode.trim().toUpperCase();
       switchSocketToRoom(socket, null);
-      const outcome = roomManager.leaveRoom(code, payload.sessionId);
-      ack?.({ ok: true });
+      const outcome = roomManager.leaveRoom(code, sessionId);
+      safeAck(ack, { ok: true });
 
       if (outcome.roomDeleted) {
         clearHostTransferTimer(code);
@@ -845,7 +989,7 @@ io.on('connection', (socket) => {
         presenceManager.setSocketInGame(socket.id, false);
         void broadcastPresenceToFriends(uid);
       }
-    }
+    })
   );
 
   socket.on('disconnect', () => {
