@@ -218,19 +218,114 @@ export function MemoryIconSvg({
 }
 
 export function MemoryCardArt({ className = 'w-full h-full' }: { className?: string }) {
+  // 4x4 grid (16 squares, 1-indexed):
+  //   7th (row 1, col 2) & 11th (row 2, col 2) = matched Hearts
+  //   1st (row 0, col 0) = "?" mystery card (away from hearts)
+  //   13th (row 3, col 0) = Moon card (away from hearts)
+  const size = 22;
+  const gap = 4.5;
+  const startX = (160 - (4 * size + 3 * gap)) / 2;
+  const startY = (120 - (4 * size + 3 * gap)) / 2;
+
   return (
     <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">
       <rect width="160" height="120" fill="#EEF2FF" />
-      <rect x="34" y="14" width="42" height="42" rx="9" fill="#4F46E5" stroke="#312E81" strokeWidth="2" />
-      <text x="55" y="42" textAnchor="middle" fill="#FFFFFF" fontSize="20" fontWeight="800">
-        ?
-      </text>
-      <rect x="84" y="14" width="42" height="42" rx="9" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="2.2" />
-      <MemoryIconSvg symbolId={0} x={91} y={21} width={28} height={28} />
-      <rect x="34" y="64" width="42" height="42" rx="9" fill="#FFE4E6" stroke="#F43F5E" strokeWidth="2.2" />
-      <MemoryIconSvg symbolId={1} x={41} y={71} width={28} height={28} />
-      <rect x="84" y="64" width="42" height="42" rx="9" fill="#FEF3C7" stroke="#10B981" strokeWidth="2.5" />
-      <MemoryIconSvg symbolId={0} x={91} y={71} width={28} height={28} />
+      {Array.from({ length: 16 }).map((_, i) => {
+        const sq = i + 1;
+        const r = Math.floor(i / 4);
+        const c = i % 4;
+        const x = startX + c * (size + gap);
+        const y = startY + r * (size + gap);
+
+        if (sq === 7 || sq === 11) {
+          return (
+            <g key={sq}>
+              <rect
+                x={x}
+                y={y}
+                width={size}
+                height={size}
+                rx="5"
+                fill="#FFE4E6"
+                stroke="#10B981"
+                strokeWidth="2"
+              />
+              <MemoryIconSvg symbolId={1} x={x + 3} y={y + 3} width={size - 6} height={size - 6} />
+            </g>
+          );
+        }
+
+        if (sq === 13) {
+          return (
+            <g key={sq}>
+              <rect
+                x={x}
+                y={y}
+                width={size}
+                height={size}
+                rx="5"
+                fill="#F1F5F9"
+                stroke="#64748B"
+                strokeWidth="1.6"
+              />
+              <MemoryIconSvg symbolId={7} x={x + 3} y={y + 3} width={size - 6} height={size - 6} />
+            </g>
+          );
+        }
+
+        if (sq === 1) {
+          return (
+            <g key={sq}>
+              <rect
+                x={x}
+                y={y}
+                width={size}
+                height={size}
+                rx="5"
+                fill="#6366F1"
+                stroke="#312E81"
+                strokeWidth="1.6"
+              />
+              <text
+                x={x + size / 2}
+                y={y + size / 2 + 4.5}
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize="13"
+                fontWeight="800"
+              >
+                ?
+              </text>
+            </g>
+          );
+        }
+
+        return (
+          <g key={sq}>
+            <rect
+              x={x}
+              y={y}
+              width={size}
+              height={size}
+              rx="5"
+              fill="#4F46E5"
+              stroke="#3730A3"
+              strokeWidth="1.2"
+            />
+            <rect
+              x={x + 3.5}
+              y={y + 3.5}
+              width={size - 7}
+              height={size - 7}
+              rx="2.5"
+              fill="none"
+              stroke="#818CF8"
+              strokeOpacity="0.45"
+              strokeWidth="1"
+            />
+          </g>
+        );
+      })}
     </svg>
   );
 }
