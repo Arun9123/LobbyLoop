@@ -401,6 +401,15 @@ router.post('/record-match', async (req: Request, res: Response) => {
   const gameId = typeof req.body?.gameId === 'string' ? req.body.gameId.trim() : '';
   const durationSeconds = Math.max(0, Math.min(3600, Number(req.body?.durationSeconds) || 0));
 
+  // Multiplayer match stats/rewards are recorded authoritatively by the socket server
+  if (req.body?.mode === 'multiplayer') {
+    res.status(403).json({
+      ok: false,
+      error: 'Multiplayer matches are recorded automatically by the server.',
+    });
+    return;
+  }
+
   user.stats.gamesPlayed += 1;
   user.stats.totalTimeSeconds += durationSeconds;
   if (won) {
