@@ -38,7 +38,10 @@ export function CarromBoard({
   disabled,
   onMove,
   onVisualBusyChange,
+  onVisualSettled,
 }: GameBoardProps<CarromState, CarromMove>) {
+  const onVisualSettledRef = useRef(onVisualSettled);
+  onVisualSettledRef.current = onVisualSettled;
   const svgRef = useRef<SVGSVGElement>(null);
   const isVsBot = players.some((p) => p.id === 'bot');
   const isPassAndPlay = players[1]?.id === 'local-p2';
@@ -152,6 +155,7 @@ export function CarromBoard({
     if (sim.frames.length <= 1) {
       setSettledSeq(state.shotSeq);
       setAnimFrame(null);
+      onVisualSettledRef.current?.();
       return;
     }
 
@@ -169,6 +173,7 @@ export function CarromBoard({
       } else {
         setAnimFrame(null);
         setSettledSeq(state.shotSeq);
+        onVisualSettledRef.current?.();
       }
     };
 

@@ -26,6 +26,8 @@ export interface GameBoardProps<TState, TMove> {
   disabled?: boolean;
   /** Optional signal when the board is still playing a shot/movement animation after state updates. */
   onVisualBusyChange?: (busy: boolean) => void;
+  /** Fired once when the latest animated move/shot finishes its final visual frame. */
+  onVisualSettled?: () => void;
 }
 
 export interface TutorialSlide {

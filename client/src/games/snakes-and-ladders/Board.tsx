@@ -42,7 +42,10 @@ export function SnakesAndLaddersBoard({
   onMove,
   disabled = false,
   onVisualBusyChange,
+  onVisualSettled,
 }: GameBoardProps<SnakesAndLaddersState, SnakesAndLaddersMove>) {
+  const onVisualSettledRef = useRef(onVisualSettled);
+  onVisualSettledRef.current = onVisualSettled;
   const canRoll = !disabled && outcome.status === 'ongoing' && !state.winnerId;
   const rolling = useRollAnimation(state.lastMove, 600);
   const rollSeedRef = useRef(0);
@@ -95,11 +98,16 @@ export function SnakesAndLaddersBoard({
     prevLastMoveRef.current = move;
     clearScheduled();
 
-    // Overshoot or zero movement: just sync resting positions
+    // Overshoot or zero movement: let the die spin settle, then release turn
     if (move.event === 'overshoot' || move.landed === move.from) {
       setAnimOverride(null);
-      setIsAnimating(false);
-      setVisualPositions({ ...state.positions });
+      setIsAnimating(true);
+      const id = window.setTimeout(() => {
+        setVisualPositions({ ...state.positions });
+        setIsAnimating(false);
+        onVisualSettledRef.current?.();
+      }, 620);
+      timersRef.current.push(id);
       return;
     }
 
@@ -162,6 +170,7 @@ export function SnakesAndLaddersBoard({
           setAnimOverride(null);
           setVisualPositions({ ...state.positions });
           setIsAnimating(false);
+          onVisualSettledRef.current?.();
         }
       };
 
@@ -192,6 +201,7 @@ export function SnakesAndLaddersBoard({
             setAnimOverride(null);
             setVisualPositions({ ...state.positions });
             setIsAnimating(false);
+            onVisualSettledRef.current?.();
           }
           return;
         }

@@ -29,7 +29,10 @@ export function CannonDuelsBoard({
   outcome,
   disabled,
   onMove,
+  onVisualSettled,
 }: GameBoardProps<CannonDuelsState, CannonMove>) {
+  const onVisualSettledRef = useRef(onVisualSettled);
+  onVisualSettledRef.current = onVisualSettled;
   const svgRef = useRef<SVGSVGElement>(null);
   const canInteract = !disabled && outcome.status === 'ongoing' && !state.winnerId && !state.isDraw;
   const isBotTurn =
@@ -174,6 +177,7 @@ export function CannonDuelsBoard({
         timeout = window.setTimeout(() => {
           setAnimProjectile(null);
           setSettledSeq(state.shotSeq);
+          onVisualSettledRef.current?.();
         }, 360);
       }
     };
