@@ -217,6 +217,9 @@ export function applyMove(
   if (playerId !== state.currentPlayerId) {
     return { ok: false, error: 'Wait for your turn.' };
   }
+  if ((state.strikes[playerId] ?? 0) >= MAX_STRIKES) {
+    return { ok: false, error: 'You are out for this round (3 strikes).' };
+  }
 
   const guessText = move.text.trim();
   if (!guessText) {

@@ -365,6 +365,45 @@ test('continue-policy race games remove leavers and resolve finished/locked boar
   assert.equal(gState.playerStatuses[g2.room.viewerId!], undefined);
 });
 
+test('yatzy and google-feud re-check end conditions on player elimination', () => {
+  // Yatzy: remaining player already has complete scorecard -> resolves winner immediately
+  const yMod = getServerGame('yatzy')!;
+  const yState = yMod.createInitialState([p1, p2, { id: 'p3', name: 'CalmHare', isGuest: true }]);
+  const allCats = [
+    'ones', 'twos', 'threes', 'fours', 'fives', 'sixes',
+    'threeKind', 'fourKind', 'fullHouse', 'smallStraight', 'largeStraight', 'yatzy', 'chance',
+  ];
+  for (const cat of allCats) {
+    yState.scorecards.p1.scores[cat] = 10;
+    yState.scorecards.p2.scores[cat] = 5;
+  }
+  const yAfter = yMod.removePlayer!(yState, 'p3');
+  const yOut = yMod.evaluateOutcome(yAfter);
+  assert.equal(yOut.status, 'won');
+  if (yOut.status === 'won') assert.equal(yOut.winnerId, 'p1');
+
+  // Google Feud: remaining players all have 3 strikes on final round -> finishes & declares leader
+  const gfState = googleFeudServerGame.createInitialState([p1, p2, { id: 'p3', name: 'CalmHare', isGuest: true }]);
+  gfState.roundNumber = 3;
+  gfState.scores.p1 = 5000;
+  gfState.scores.p2 = 2000;
+  gfState.strikes.p1 = 3;
+  gfState.strikes.p2 = 3;
+  gfState.currentPlayerId = 'p3';
+  const gfAfter = googleFeudServerGame.removePlayer!(gfState, 'p3');
+  const gfOut = googleFeudServerGame.evaluateOutcome(gfAfter);
+  assert.equal(gfOut.status, 'won');
+  if (gfOut.status === 'won') assert.equal(gfOut.winnerId, 'p1');
+
+  // Google Feud: 3-strike player cannot submit a guess directly
+  const blocked = googleFeudServerGame.applyMove(
+    { ...gfState, currentPlayerId: 'p1', phase: 'guessing' },
+    'p1',
+    { type: 'guess', text: 'anything' }
+  );
+  assert.equal(blocked.ok, false);
+});
+
 test('PresenceManager and RoomManager detect active games/rooms across sockets for an account', () => {
   const pm = new PresenceManager();
   pm.registerSocket('u1', 'sock-a');
