@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { RotateCw } from 'lucide-react';
 import type { GameBoardProps } from '../../types/game.ts';
 import {
   BASELINE_MAX_X,
@@ -23,7 +22,7 @@ import {
 const MAX_PULL_DIST = 56;
 const MIN_PULL_DIST = 8;
 
-type GestureMode = 'idle' | 'sliding' | 'charging';
+type GestureMode = 'idle' | 'charging';
 
 function getBarColor(filledBars: number): string {
   if (filledBars <= 3) return '#10B981'; // Green (low)
@@ -42,7 +41,6 @@ export function CarromBoard({
   const svgRef = useRef<SVGSVGElement>(null);
   const isVsBot = players.some((p) => p.id === 'bot');
   const isPassAndPlay = players[1]?.id === 'local-p2';
-  const [passFlipEnabled, setPassFlipEnabled] = useState(false);
 
   const canInteract = !disabled && outcome.status === 'ongoing' && !state.winnerId;
   const isBotTurn =
@@ -70,12 +68,12 @@ export function CarromBoard({
   const boardTurnId = isAnimating && state.lastShot ? state.lastShot.playerId : state.currentPlayerId;
 
   // Solo vs Bot: rotate if Bot broke first so Human is ALWAYS at the bottom in every round.
+  // Pass & Play: always rotate so the active shooter is at the bottom right above the slider.
   // Online Room: rotate if local viewer is Player 2 so each phone sees their own baseline at bottom.
-  // Pass & Play: keep fixed tabletop orientation by default (optional Rotate toggle available).
   const rotateBoard = isVsBot
     ? state.playerIds[0] === 'bot'
     : isPassAndPlay
-    ? passFlipEnabled && boardTurnId === state.playerIds[1]
+    ? boardTurnId === state.playerIds[1]
     : viewerPlayerId === state.playerIds[1];
 
   const [visualRotationDeg, setVisualRotationDeg] = useState<number>(rotateBoard ? 180 : 0);
@@ -237,12 +235,11 @@ export function CarromBoard({
       pt.x >= BASELINE_MIN_X - 8 &&
       pt.x <= BASELINE_MAX_X + 8;
 
-    if (distToStriker <= STRIKER_R * 2.6 || onBaselineRail) {
-      // Pressing on striker or baseline starts free pixel-by-pixel horizontal sliding;
-      // pulling vertically off the line automatically switches into aim & power charge!
+    if (distToStriker <= STRIKER_R * 2.8 || onBaselineRail) {
+      if (!strikerSpotValid) return;
       e.currentTarget.setPointerCapture(e.pointerId);
-      setGesture('sliding');
-      setRawStrikerX(Math.max(BASELINE_MIN_X, Math.min(BASELINE_MAX_X, pt.x)));
+      setGesture('charging');
+      setDragPt(pt);
     }
   };
 
@@ -250,29 +247,6 @@ export function CarromBoard({
     if (!canInteract || isAnimating) return;
     const pt = toBoardCoords(e.clientX, e.clientY);
     if (!pt) return;
-
-    if (
-      gesture === 'idle' &&
-      e.pointerType === 'mouse' &&
-      Math.abs(pt.y - baselineY) <= 14 &&
-      pt.x >= BASELINE_MIN_X - 6 &&
-      pt.x <= BASELINE_MAX_X + 6 &&
-      Math.hypot(pt.x - sliderX, pt.y - baselineY) > STRIKER_R * 2.4
-    ) {
-      setRawStrikerX(Math.max(BASELINE_MIN_X, Math.min(BASELINE_MAX_X, pt.x)));
-      return;
-    }
-
-    if (gesture === 'sliding') {
-      if (Math.abs(pt.y - baselineY) > 12 && strikerSpotValid) {
-        // Exited the horizontal baseline strip -> engage slingshot power & angle aiming
-        setGesture('charging');
-        setDragPt(pt);
-      } else {
-        setRawStrikerX(Math.max(BASELINE_MIN_X, Math.min(BASELINE_MAX_X, pt.x)));
-      }
-      return;
-    }
 
     if (gesture === 'charging') {
       setDragPt(pt);
@@ -395,41 +369,25 @@ export function CarromBoard({
     ? { bx: botAimPreview.strikerX, by: baselineY, power: botAimPreview.power }
     : null;
 
+  const displaySliderValue = rotateBoard
+    ? BASELINE_MIN_X + BASELINE_MAX_X - sliderX
+    : sliderX;
+
   return (
     <div className="space-y-2">
-      {/* Status bar + Pass & Play board-flip toggle */}
-      <div className="flex items-center justify-between gap-2 max-w-[360px] mx-auto px-3 py-1.5 rounded-xl bg-slate-100 text-[11px] font-medium text-slate-700">
-        <span className="truncate flex-1 text-center">
+      {/* Status bar */}
+      <div className="flex items-center justify-center max-w-[360px] mx-auto px-3 py-1.5 rounded-xl bg-slate-100 text-[11px] font-medium text-slate-700">
+        <span className="truncate text-center">
           {isBotTurn
             ? 'Bot is lining up its shot...'
             : !strikerSpotValid && canInteract && !isAnimating
-            ? 'Move striker off coin to shoot'
+            ? 'Use the slider to move striker off coin'
             : gesture === 'charging'
             ? activePull?.active
               ? 'Move closer to reduce strength · release to strike'
               : 'Pull back to aim & set power (release here to cancel)'
             : state.statusNote}
         </span>
-        {isPassAndPlay && (
-          <button
-            type="button"
-            onClick={() => setPassFlipEnabled((v) => !v)}
-            title={passFlipEnabled ? 'Auto-flip board: ON' : 'Auto-flip board: OFF'}
-            aria-label={passFlipEnabled ? 'Auto-flip board enabled' : 'Auto-flip board disabled'}
-            aria-pressed={passFlipEnabled}
-            className={[
-              'relative w-6 h-6 rounded-lg flex items-center justify-center transition-colors shrink-0',
-              passFlipEnabled
-                ? 'bg-accent-600 text-white shadow-sm'
-                : 'bg-slate-200/80 text-slate-400 hover:text-slate-600',
-            ].join(' ')}
-          >
-            <RotateCw className="w-3.5 h-3.5" />
-            {!passFlipEnabled && (
-              <span className="absolute w-4 h-[1.5px] bg-current rotate-45 rounded-full pointer-events-none" />
-            )}
-          </button>
-        )}
       </div>
 
       {/* Interactive Carrom Board SVG */}
@@ -593,11 +551,43 @@ export function CarromBoard({
         })()}
       </svg>
 
-      {canInteract && !isAnimating && (
+      {/* Permanent single bottom striker position slider (zero layout shift) */}
+      <div className="max-w-[300px] mx-auto pt-1 space-y-1">
+        <div
+          className={[
+            'relative h-8 rounded-full bg-amber-100 border-2 border-amber-700/60 shadow-inner flex items-center px-3',
+            canInteract && !isAnimating && !isRotating ? 'opacity-100' : 'opacity-45',
+          ].join(' ')}
+        >
+          {/* Baseline guide line */}
+          <div className="absolute inset-x-4 h-[2px] bg-amber-700/35 rounded-full pointer-events-none" />
+          <span className="absolute left-3 w-2 h-2 rounded-full bg-rose-500/80 pointer-events-none" />
+          <span className="absolute right-3 w-2 h-2 rounded-full bg-rose-500/80 pointer-events-none" />
+
+          <input
+            type="range"
+            min={BASELINE_MIN_X}
+            max={BASELINE_MAX_X}
+            step={0.5}
+            value={displaySliderValue}
+            disabled={!canInteract || isAnimating || isRotating}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              const nextX = rotateBoard ? BASELINE_MIN_X + BASELINE_MAX_X - v : v;
+              setRawStrikerX(Math.max(BASELINE_MIN_X, Math.min(BASELINE_MAX_X, nextX)));
+            }}
+            aria-label="Striker position slider"
+            className="relative z-10 w-full h-full appearance-none bg-transparent cursor-pointer disabled:cursor-default [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-6 [&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-indigo-600 [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:shadow-md [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-indigo-600 [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:shadow-md"
+          />
+        </div>
         <p className="text-[11px] text-center text-slate-500">
-          Slide freely along baseline · Drag striker back to aim &amp; power
+          {canInteract && !isAnimating
+            ? 'Slide below to position · Pull striker back to aim & shoot'
+            : isBotTurn
+            ? 'Opponent is taking their shot'
+            : 'Waiting for turn...'}
         </p>
-      )}
+      </div>
     </div>
   );
 }
