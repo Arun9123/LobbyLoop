@@ -7,7 +7,14 @@ export type RoomPhase = 'lobby' | 'playing' | 'finished';
 
 export interface RoomPlayer extends Player {
   connected: boolean;
+  ready?: boolean;
   score: number;
+}
+
+export interface GameSwitchNotice {
+  gameId: string;
+  byName: string;
+  at: number;
 }
 
 export interface RoomState {
@@ -15,12 +22,18 @@ export interface RoomState {
   gameId: string;
   hostId: string;
   isDirect?: boolean;
+  directOpponentLeft?: boolean;
+  directOpponentLeftName?: string;
   phase: RoomPhase;
   players: RoomPlayer[];
   gameState: unknown | null;
   outcome: GameOutcome | null;
   roundNumber: number;
   startingPlayerIndex: number;
+  rematchVotes?: string[];
+  lastGameSwitch?: GameSwitchNotice;
+  hostDisconnectDeadline?: number | null;
+  startedAt?: number;
   createdAt: number;
   updatedAt: number;
 }
