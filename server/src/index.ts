@@ -7,6 +7,7 @@ import { Server, type Socket } from 'socket.io';
 import { connectDB, isDBConnected } from './db.js';
 import { FriendshipModel } from './models/Friendship.js';
 import { UserModel } from './models/User.js';
+import { allowedOrigins, JWT_SECRET } from './config/env.js';
 import authRouter from './routes/auth.js';
 import friendsRouter from './routes/friends.js';
 import notificationsRouter from './routes/notifications.js';
@@ -26,19 +27,6 @@ import {
 import type { PlayerInfo, RoomState } from './types.js';
 
 const PORT = Number(process.env.PORT) || 3001;
-const JWT_SECRET = process.env.JWT_SECRET || 'lobbyloop-dev-secret-change-in-prod';
-
-function parseAllowedOrigins(raw?: string): string[] | '*' {
-  if (!raw || raw.trim() === '' || raw.trim() === '*') {
-    return '*';
-  }
-  return raw
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-}
-
-const allowedOrigins = parseAllowedOrigins(process.env.CLIENT_URL);
 
 const app = express();
 app.set('trust proxy', 1);
@@ -53,6 +41,29 @@ app.use(express.json());
 app.use('/api/auth', authRouter);
 app.use('/api/friends', friendsRouter);
 app.use('/api/notifications', notificationsRouter);
+
+// Global Express error handler (catches invalid ObjectIds / async route errors)
+app.use(
+  (
+    err: unknown,
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    const isCastError =
+      typeof err === 'object' &&
+      err !== null &&
+      (err as { name?: string }).name === 'CastError';
+    if (isCastError) {
+      res.status(400).json({ ok: false, error: 'Invalid identifier.' });
+      return;
+    }
+    console.error('Unhandled HTTP error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ ok: false, error: 'Internal server error.' });
+    }
+  }
+);
 
 const roomManager = new RoomManager();
 const presenceManager = new PresenceManager();

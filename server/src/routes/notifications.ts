@@ -1,10 +1,11 @@
 import { Router, type Request, type Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { JWT_SECRET } from '../config/env.js';
 import { isDBConnected } from '../db.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 import { NotificationModel } from '../models/Notification.js';
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'lobbyloop-dev-secret-change-in-prod';
 
 function getAuthUserId(req: Request): string | null {
   const header = req.headers.authorization;
@@ -26,7 +27,7 @@ router.use((_req, res, next) => {
 });
 
 // List notifications + unread count
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', asyncHandler(async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Unauthorized.' });
@@ -51,10 +52,10 @@ router.get('/', async (req: Request, res: Response) => {
       createdAt: n.createdAt,
     })),
   });
-});
+}));
 
 // Mark one or all notifications as read
-router.post('/read', async (req: Request, res: Response) => {
+router.post('/read', asyncHandler(async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Unauthorized.' });
@@ -72,10 +73,10 @@ router.post('/read', async (req: Request, res: Response) => {
 
   const unreadCount = await NotificationModel.countDocuments({ userId, read: false });
   res.json({ ok: true, unreadCount });
-});
+}));
 
 // Clear all notifications
-router.delete('/', async (req: Request, res: Response) => {
+router.delete('/', asyncHandler(async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Unauthorized.' });
@@ -84,10 +85,10 @@ router.delete('/', async (req: Request, res: Response) => {
 
   await NotificationModel.deleteMany({ userId });
   res.json({ ok: true, unreadCount: 0 });
-});
+}));
 
 // Dismiss a notification
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', asyncHandler(async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Unauthorized.' });
@@ -97,6 +98,6 @@ router.delete('/:id', async (req: Request, res: Response) => {
   await NotificationModel.deleteOne({ _id: req.params.id, userId });
   const unreadCount = await NotificationModel.countDocuments({ userId, read: false });
   res.json({ ok: true, unreadCount });
-});
+}));
 
 export default router;

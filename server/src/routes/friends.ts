@@ -1,13 +1,14 @@
 import { Router, type Request, type Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { JWT_SECRET } from '../config/env.js';
 import { isDBConnected } from '../db.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 import { FriendshipModel } from '../models/Friendship.js';
 import { NotificationModel } from '../models/Notification.js';
 import { UserModel } from '../models/User.js';
 import { awardBadgesAndNotify, createNotification } from '../services/economy.js';
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'lobbyloop-dev-secret-change-in-prod';
 
 function getAuthUserId(req: Request): string | null {
   const header = req.headers.authorization;
@@ -29,7 +30,7 @@ router.use((_req, res, next) => {
 });
 
 // List friends and pending requests
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', asyncHandler(async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Unauthorized.' });
@@ -83,10 +84,10 @@ router.get('/', async (req: Request, res: Response) => {
   }
 
   res.json({ ok: true, friends, incoming, outgoing });
-});
+}));
 
 // Send friend request by username
-router.post('/request', async (req: Request, res: Response) => {
+router.post('/request', asyncHandler(async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Unauthorized.' });
@@ -147,10 +148,10 @@ router.post('/request', async (req: Request, res: Response) => {
   io?.to(`user:${String(created.recipientId)}`).emit('friends:updated');
 
   res.json({ ok: true });
-});
+}));
 
 // Accept friend request
-router.post('/accept', async (req: Request, res: Response) => {
+router.post('/accept', asyncHandler(async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Unauthorized.' });
@@ -205,10 +206,10 @@ router.post('/accept', async (req: Request, res: Response) => {
   io?.to(`user:${String(row.requesterId)}`).emit('friends:updated');
 
   res.json({ ok: true });
-});
+}));
 
 // Remove friend or decline/cancel request
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', asyncHandler(async (req: Request, res: Response) => {
   const userId = getAuthUserId(req);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Unauthorized.' });
@@ -230,6 +231,6 @@ router.delete('/:id', async (req: Request, res: Response) => {
     io?.to(`user:${String(deleted.recipientId)}`).emit('notifications:updated');
   }
   res.json({ ok: true });
-});
+}));
 
 export default router;

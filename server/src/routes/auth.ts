@@ -7,6 +7,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
+import { JWT_SECRET } from '../config/env.js';
 import { isDBConnected } from '../db.js';
 import { BADGE_CATALOG } from '../config/badges.js';
 import { FriendshipModel } from '../models/Friendship.js';
@@ -29,7 +30,6 @@ const router = Router();
 const RP_NAME = 'LobbyLoop';
 const RP_ID = process.env.RP_ID || 'localhost';
 const RP_ORIGIN = process.env.RP_ORIGIN || process.env.CLIENT_URL || 'http://localhost:5173';
-const JWT_SECRET = process.env.JWT_SECRET || 'lobbyloop-dev-secret-change-in-prod';
 
 // In-memory challenge store (short-lived, 5 min TTL)
 const challenges = new Map<string, { challenge: string; expiresAt: number }>();
