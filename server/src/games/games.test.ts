@@ -583,6 +583,36 @@ test('hidden-info games redact secret state per player', () => {
   assert.equal(bProj.shipsRemaining.p2, 5);
 });
 
+test('google-feud prompt bank has 150 unique prompts with non-colliding plausibleMisses', async () => {
+  const { FEUD_PROMPTS } = await import('../../../shared/dist/games/google-feud/prompts.js');
+  const { matchAnswer, createInitialState } = await import('../../../shared/dist/games/google-feud/rules.js');
+
+  assert.equal(FEUD_PROMPTS.length, 150);
+  const seenIds = new Set<string>();
+  const collisions: string[] = [];
+
+  for (const prompt of FEUD_PROMPTS) {
+    assert.ok(!seenIds.has(prompt.id), `Duplicate prompt id: ${prompt.id}`);
+    seenIds.add(prompt.id);
+    assert.equal(prompt.answers.length, 10, `Prompt ${prompt.id} must have 10 answers`);
+    assert.ok(prompt.plausibleMisses && prompt.plausibleMisses.length >= 4, `Prompt ${prompt.id} missing plausibleMisses`);
+
+    for (const miss of prompt.plausibleMisses) {
+      if (matchAnswer(prompt, miss, new Set())) {
+        collisions.push(`${prompt.id}: "${miss}"`);
+      }
+    }
+  }
+  assert.deepEqual(collisions, [], `plausibleMisses collided with answers: ${collisions.join(', ')}`);
+
+  // Recent prompt avoidance
+  const recent = FEUD_PROMPTS.slice(0, 145).map((p) => p.id);
+  const state = createInitialState([p1, p2], undefined, 42, recent);
+  for (const pid of state.promptIds) {
+    assert.ok(!recent.includes(pid), `Expected recent prompt ${pid} to be avoided`);
+  }
+});
+
 test('google-feud scores top answer and handles strikes across rounds', () => {
   let state = googleFeudServerGame.createInitialState([p1, p2]);
   const topAnswer = state.currentPrompt.answers[0].text;

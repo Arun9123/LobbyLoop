@@ -23,6 +23,7 @@ export interface GoogleFeudState {
   scores: Record<string, number>;
   playerIds: string[];
   currentPlayerId: string;
+  wrongGuesses?: string[];
   lastGuess: {
     playerId: string;
     guess: string;
@@ -91,9 +92,11 @@ export function matchAnswer(
   return null;
 }
 
-function pickPrompts(seed: number): string[] {
+function pickPrompts(seed: number, recentPromptIds?: string[]): string[] {
   const rng = mulberry32(seed);
-  const pool = [...FEUD_PROMPTS];
+  const recentSet = new Set(recentPromptIds ?? []);
+  const fresh = FEUD_PROMPTS.filter((p) => !recentSet.has(p.id));
+  const pool = fresh.length >= TOTAL_ROUNDS ? fresh : [...FEUD_PROMPTS];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -144,10 +147,11 @@ function findNextActivePlayer(
 export function createInitialState(
   players: Player[],
   _difficulty?: unknown,
-  customSeed?: number
+  customSeed?: number,
+  recentPromptIds?: string[]
 ): GoogleFeudState {
   const seed = customSeed ?? Math.floor(Math.random() * 1_000_000_000) + 1;
-  const promptIds = pickPrompts(seed);
+  const promptIds = pickPrompts(seed, recentPromptIds);
   const playerIds = players.map((p) => p.id);
   const strikes: Record<string, number> = {};
   const scores: Record<string, number> = {};
@@ -167,6 +171,7 @@ export function createInitialState(
     scores,
     playerIds,
     currentPlayerId: playerIds[0] ?? '',
+    wrongGuesses: [],
     lastGuess: null,
     winnerId: null,
     isDraw: false,
@@ -202,6 +207,7 @@ export function applyMove(
         revealed: [],
         strikes: freshStrikes,
         currentPlayerId: starter,
+        wrongGuesses: [],
         lastGuess: null,
         playerStatuses: buildStatuses(state.playerIds, state.scores, freshStrikes, 'guessing'),
       },
@@ -232,6 +238,7 @@ export function applyMove(
   const nextScores = { ...state.scores };
   const nextStrikes = { ...state.strikes };
   let nextRevealed = state.revealed;
+  let nextWrongGuesses = state.wrongGuesses ?? [];
 
   if (hit) {
     nextScores[playerId] = (nextScores[playerId] ?? 0) + hit.points;
@@ -241,6 +248,10 @@ export function applyMove(
     ];
   } else {
     nextStrikes[playerId] = (nextStrikes[playerId] ?? 0) + 1;
+    const norm = normalizeGuess(guessText);
+    if (norm && !nextWrongGuesses.includes(norm)) {
+      nextWrongGuesses = [...nextWrongGuesses, norm];
+    }
   }
 
   const allFound = nextRevealed.length === state.currentPrompt.answers.length;
@@ -284,6 +295,7 @@ export function applyMove(
       strikes: nextStrikes,
       scores: nextScores,
       currentPlayerId: nextCurrentPlayerId,
+      wrongGuesses: nextWrongGuesses,
       lastGuess: {
         playerId,
         guess: guessText,

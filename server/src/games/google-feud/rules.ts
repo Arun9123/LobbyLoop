@@ -14,10 +14,11 @@ function projectStateForPlayer(state: GoogleFeudState) {
     return state;
   }
   const revealedSet = new Set(state.revealed.map((r) => r.rank));
+  const { plausibleMisses: _omitted, ...promptBase } = state.currentPrompt;
   return {
     ...state,
     currentPrompt: {
-      ...state.currentPrompt,
+      ...promptBase,
       answers: state.currentPrompt.answers.map((ans, idx) =>
         revealedSet.has(idx + 1) ? { text: ans.text } : { text: '' }
       ),
