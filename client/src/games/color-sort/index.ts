@@ -13,14 +13,14 @@ import { colorSortTutorial } from './Tutorial';
 export const colorSortGame: GameModule<ColorSortState, ColorSortMove> = {
   id: 'color-sort',
   name: 'Color Sort',
-  tagline: 'Sort 6 vibrant liquid colors into pure test tubes.',
+  tagline: 'Sort 6 vibrant ball colors into pure test tubes.',
   minPlayers: 1,
   maxPlayers: 4,
   supportsSinglePlayer: true,
   supportsPassAndPlay: false,
   supportsRoom: true,
   uiConfig: {
-    singlePlayerSubtitle: 'Play solo — 6-color liquid sort puzzle',
+    singlePlayerSubtitle: 'Play solo — 6-color ball sort puzzle',
     showBotDifficulty: false,
     simultaneousInRoom: true,
   },
