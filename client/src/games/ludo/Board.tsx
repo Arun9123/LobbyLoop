@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { Dices, Star } from 'lucide-react';
+import { RollingDie } from '../../components/shared/RollingDie';
 import type { GameBoardProps } from '../../types/game';
 import {
   getMovableTokens,
@@ -78,6 +80,27 @@ export function LudoBoard({
   onMove,
   disabled = false,
 }: GameBoardProps<LudoState, LudoMove>) {
+  const [rolling, setRolling] = useState(false);
+  const [rollSeed, setRollSeed] = useState(0);
+  const prevRollRef = useRef<{ dice: number | null; lastAction: string }>({
+    dice: state.dice,
+    lastAction: state.lastAction,
+  });
+
+  useEffect(() => {
+    const prev = prevRollRef.current;
+    const rolledNow =
+      state.dice !== null &&
+      (state.dice !== prev.dice || state.lastAction !== prev.lastAction) &&
+      state.lastAction.startsWith('Rolled ');
+    prevRollRef.current = { dice: state.dice, lastAction: state.lastAction };
+
+    if (!rolledNow) return;
+    setRolling(true);
+    setRollSeed((n) => n + 1);
+    const timer = window.setTimeout(() => setRolling(false), 600);
+    return () => window.clearTimeout(timer);
+  }, [state.dice, state.lastAction]);
   const canAct = !disabled && outcome.status === 'ongoing';
   const activeId = state.currentPlayerId;
   const movable =
@@ -307,22 +330,33 @@ export function LudoBoard({
       </div>
 
       {/* Dice & Status Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 flex items-center justify-between gap-3 shadow-xs">
-        <div className="min-w-0">
-          <div className="text-xs font-bold text-slate-900 truncate">{state.lastAction}</div>
-          <div className="text-[11px] text-slate-500">
-            {state.phase === 'roll' ? 'Tap Roll Dice' : 'Tap a bouncing token to move'}
+      <div className="bg-white rounded-2xl border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {state.dice !== null ? (
+            <RollingDie value={state.dice} rolling={rolling} size={40} rollSeed={rollSeed} />
+          ) : (
+            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+              <Dices className="w-5 h-5" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-slate-900 truncate">
+              {rolling ? 'Rolling...' : state.lastAction}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              {state.phase === 'roll' ? 'Tap Roll Dice' : 'Tap a bouncing token to move'}
+            </div>
           </div>
         </div>
 
         <button
           type="button"
-          disabled={!canAct || state.phase !== 'roll'}
+          disabled={!canAct || state.phase !== 'roll' || rolling}
           onClick={() => onMove({ type: 'roll' })}
           className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center gap-2 shrink-0 transition-colors"
         >
           <Dices className="w-4 h-4" />
-          {state.dice !== null ? `Rolled: ${state.dice}` : 'Roll Dice'}
+          Roll Dice
         </button>
       </div>
     </div>

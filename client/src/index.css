@@ -269,3 +269,52 @@
 .animate-tut-slide-prev {
   animation: tut-slide-prev 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+@keyframes dice-tumble {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  18% {
+    transform: translateY(-10px) rotate(-180deg) scale(1.12);
+  }
+  42% {
+    transform: translateY(2px) rotate(-360deg) scale(0.94);
+  }
+  64% {
+    transform: translateY(-6px) rotate(-540deg) scale(1.06);
+  }
+  84% {
+    transform: translateY(1px) rotate(-690deg) scale(0.98);
+  }
+  100% {
+    transform: translateY(0) rotate(-720deg) scale(1);
+  }
+}
+
+.animate-dice-tumble {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dice-tumble 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.memory-perspective {
+  perspective: 600px;
+}
+
+.memory-card-inner {
+  transform-style: preserve-3d;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.memory-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.memory-card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.memory-card-front {
+  transform: rotateY(180deg);
+}
