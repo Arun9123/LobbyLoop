@@ -256,7 +256,7 @@ test('double disconnect keeps remaining player host transfer deadline valid', ()
   assert.equal(snapAfter.hostDisconnectDeadline, null);
 });
 
-test('Phase 3 disconnectPolicy handles 2P technical victory, 3P Ludo elimination, and 3P->2P->1P technical victory', () => {
+test('leaveRoom handles 2P technical victory, 3P Ludo elimination, and 3P->2P->1P technical victory', () => {
   const manager = new RoomManager();
 
   // 1. Leaving at any point in a 2P room (even after 1 move) awards silent Technical Victory (no rewards)

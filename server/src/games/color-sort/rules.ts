@@ -11,7 +11,6 @@ export const colorSortServerGame: ServerGameModule<any, any> = {
   minPlayers: 2,
   maxPlayers: 4,
   simultaneousInRoom: true,
-  disconnectPolicy: 'continue',
   removePlayer: (state, playerId) => {
     if (!state.playerIds.includes(playerId)) return state;
     const nextIds = state.playerIds.filter((id: string) => id !== playerId);

@@ -10,7 +10,6 @@ export const snakesAndLaddersServerGame: ServerGameModule<any, any> = {
   name: 'Snakes & Ladders',
   minPlayers: 2,
   maxPlayers: 4,
-  disconnectPolicy: 'eliminate',
   removePlayer: (state, playerId) => {
     const idx = state.playerIds.indexOf(playerId);
     if (idx === -1) return state;

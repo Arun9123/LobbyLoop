@@ -5,8 +5,6 @@ export interface PlayerInfo {
   avatarId?: string;
 }
 
-export type DisconnectPolicy = 'forfeit' | 'continue' | 'eliminate';
-
 export interface RoomPlayer extends PlayerInfo {
   sessionId: string;
   socketId: string;
@@ -39,7 +37,6 @@ export interface ServerGameModule<TState = unknown, TMove = unknown> {
   minPlayers: number;
   maxPlayers: number;
   simultaneousInRoom?: boolean;
-  disconnectPolicy?: DisconnectPolicy;
   projectStateForPlayer?: (state: TState, playerId: string) => unknown;
   removePlayer?: (state: TState, playerId: string) => TState;
   createInitialState: (players: PlayerInfo[]) => TState;

@@ -44,12 +44,9 @@ import { playTapSound, playWinSound } from './utils/sound';
 import { SERVER_URL } from './utils/serverUrl';
 const AUTH_RETRY_DELAYS_MS = [3000, 8000, 20000];
 const ROOM_COUNTDOWN_GAMES = new Set(['2048', 'color-sort', 'whack-a-mole', 'maze', 'word-cross']);
-const CONTINUE_GAMES = new Set(['2048', 'color-sort', 'maze', 'whack-a-mole', 'word-cross']);
-const ELIMINATE_GAMES = new Set(['google-feud', 'ludo', 'snakes-and-ladders', 'yatzy']);
 
 function getLeaveMatchDescription(
   room: {
-    gameId: string;
     phase: string;
     isDirect?: boolean;
     players: Array<{ id: string }>;
@@ -62,15 +59,10 @@ function getLeaveMatchDescription(
   if (room.isDirect) {
     return 'Leaving gives your opponent a technical victory.';
   }
-  if (room.players.length >= 3 && CONTINUE_GAMES.has(room.gameId)) {
+  if (room.players.length >= 3) {
     return isHost
       ? 'Remaining players keep playing, and host transfers automatically.'
       : 'You will leave the match while the remaining players keep playing.';
-  }
-  if (room.players.length >= 3 && ELIMINATE_GAMES.has(room.gameId)) {
-    return isHost
-      ? 'You will be removed from turn order, others keep playing, and host transfers.'
-      : 'You will be removed from turn order while the remaining players keep playing.';
   }
   return isHost
     ? 'Leaving gives your opponent a technical victory. Host transfers automatically.'

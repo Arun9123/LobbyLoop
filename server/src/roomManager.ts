@@ -970,7 +970,6 @@ export class RoomManager {
     let matchDurationSeconds: number | undefined;
     if (room.phase !== 'lobby') {
       const game = getServerGame(room.gameId);
-      const policy = game?.disconnectPolicy ?? 'forfeit';
 
       if (room.phase === 'playing' && game && room.gameState) {
         if (room.players.length === 1) {
@@ -983,7 +982,7 @@ export class RoomManager {
           room.directOpponentLeft = true;
           room.directOpponentLeftName = leaving.name;
           winner.disconnectDeadline = null;
-        } else if ((policy === 'continue' || policy === 'eliminate') && game.removePlayer) {
+        } else if (game.removePlayer) {
           room.gameState = game.removePlayer(room.gameState, leaving.id);
           const nextOutcome = game.evaluateOutcome(room.gameState);
           if (nextOutcome.status === 'won' || nextOutcome.status === 'draw') {
@@ -1003,10 +1002,7 @@ export class RoomManager {
               policyNote = `${leaving.name} left — match ended in a draw.`;
             }
           } else {
-            policyNote =
-              policy === 'continue'
-                ? `${leaving.name} left — match continues.`
-                : `${leaving.name} left — removed from turn order.`;
+            policyNote = `${leaving.name} left — match continues.`;
           }
         }
       } else if (!game || room.players.length < game.minPlayers || room.phase === 'playing') {
