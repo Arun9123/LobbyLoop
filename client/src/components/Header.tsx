@@ -6,6 +6,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { RubyIcon } from './shared/RubyIcon';
 
 import { SERVER_URL } from '../utils/serverUrl';
+import { formatCompactNumber } from '../utils/format';
 
 interface NotificationItem {
   id: string;
@@ -341,10 +342,10 @@ export function Header({
                 onOpenWallet?.();
               }}
               className="h-9 px-3 rounded-full bg-white border border-rose-200/80 hover:border-rose-300 shadow-2xs inline-flex items-center gap-1.5 text-xs font-black text-slate-800 transition-colors"
-              title="Ruby Wallet"
+              title={`${rubyBalance.toLocaleString()} Rubies — Ruby Wallet`}
             >
               <RubyIcon className="w-4 h-4" />
-              <span className="tabular-nums">{rubyBalance}</span>
+              <span className="tabular-nums">{formatCompactNumber(rubyBalance)}</span>
             </button>
 
             <button
