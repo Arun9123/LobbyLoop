@@ -34,6 +34,7 @@ interface HeaderProps {
   onUnreadCountChange?: (count: number) => void;
   onFriendsChanged?: () => void;
   compactLogo?: boolean;
+  inRoom?: boolean;
 }
 
 export function Header({
@@ -47,6 +48,7 @@ export function Header({
   onUnreadCountChange,
   onFriendsChanged,
   compactLogo = false,
+  inRoom = false,
 }: HeaderProps) {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -204,9 +206,10 @@ export function Header({
   };
 
   const showWakeBanner =
-    connectionStatus === 'waking' ||
-    connectionStatus === 'connecting' ||
-    connectionStatus === 'reconnecting';
+    inRoom &&
+    (connectionStatus === 'waking' ||
+      connectionStatus === 'connecting' ||
+      connectionStatus === 'reconnecting');
 
   const inboxList = (
     <>

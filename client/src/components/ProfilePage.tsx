@@ -65,6 +65,9 @@ export interface AuthUserProfile {
 interface ProfilePageProps {
   player: Player;
   authUser: AuthUserProfile | null;
+  isRestoringAuth?: boolean;
+  isSyncingAuth?: boolean;
+  onRetryAuth?: () => void;
   onAuthSuccess: (token: string, user: AuthUserProfile) => void;
   onOpenEditProfile: () => void;
   onOpenSettings: () => void;
@@ -137,6 +140,9 @@ function FloatingInput({
 export function ProfilePage({
   player,
   authUser,
+  isRestoringAuth = false,
+  isSyncingAuth = false,
+  onRetryAuth,
   onAuthSuccess,
   onOpenEditProfile,
   onOpenSettings,
@@ -352,8 +358,14 @@ export function ProfilePage({
       {/* Passkey Account / Stats & Badges */}
       {authUser ? (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">
-          <div className="flex items-center">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-bold text-slate-900">Account Stats &amp; Badges</span>
+            {isSyncingAuth && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                Syncing…
+              </span>
+            )}
           </div>
 
           {/* Level (left) & Daily Streak (right) */}
@@ -488,6 +500,34 @@ export function ProfilePage({
             </div>
             <ChevronRight className="w-4 h-4 text-accent-600 shrink-0" />
           </button>
+        </div>
+      ) : isRestoringAuth ? (
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 text-center space-y-2.5">
+          {isSyncingAuth ? (
+            <>
+              <div className="w-6 h-6 mx-auto rounded-full border-2 border-slate-200 border-t-accent-600 animate-spin" />
+              <div className="text-sm font-bold text-slate-900">Restoring your profile…</div>
+              <p className="text-xs text-slate-500">
+                Waking up the server to sync your account.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="text-sm font-bold text-slate-900">Couldn&apos;t reach the server</div>
+              <p className="text-xs text-slate-500">
+                You&apos;re still signed in on this device. Try syncing again when online.
+              </p>
+              {onRetryAuth && (
+                <button
+                  type="button"
+                  onClick={onRetryAuth}
+                  className="px-4 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold transition-colors"
+                >
+                  Retry
+                </button>
+              )}
+            </>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">

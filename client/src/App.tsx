@@ -26,6 +26,14 @@ import type { GameModule, GameOutcome, PlayerCardDisplay } from './types/game';
 import type { Player } from './types/player';
 import type { Difficulty } from './types/room';
 import {
+  AUTH_TOKEN_KEY,
+  clearAuthSession,
+  getCachedAuthUser,
+  getStoredAuthToken,
+  saveCachedAuthUser,
+  setStoredAuthToken,
+} from './utils/authCache';
+import {
   getOrCreatePlayer,
   getOrCreateSessionId,
   getStoredActiveRoom,
@@ -34,7 +42,7 @@ import {
 import { playTapSound, playWinSound } from './utils/sound';
 
 import { SERVER_URL } from './utils/serverUrl';
-const AUTH_TOKEN_KEY = 'lobbyloop_auth_token';
+const AUTH_RETRY_DELAYS_MS = [3000, 8000, 20000];
 const ROOM_COUNTDOWN_GAMES = new Set(['2048', 'color-sort', 'whack-a-mole', 'maze', 'word-cross']);
 const SOLO_COUNTDOWN_GAMES = new Set(['whack-a-mole']);
 const ANIMATED_SETTLE_GAMES = new Set(['carrom', 'snakes-and-ladders', 'cannon-duels']);
@@ -282,7 +290,19 @@ export function App() {
   const [selectedGameId, setSelectedGameId] = useState<string | null>(initialRoute.gameId);
   const [modeFilter, setModeFilter] = useState<'all' | 'solo' | 'pass-and-play' | 'room'>('all');
   const [view, setView] = useState<'home' | 'profile' | 'profile-edit' | 'friends' | 'settings' | 'referral' | 'analytics'>(initialRoute.view);
-  const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUserProfile | null>(() =>
+    getCachedAuthUser<AuthUserProfile>()
+  );
+  const [isSyncingAuth, setIsSyncingAuth] = useState<boolean>(() =>
+    Boolean(getStoredAuthToken())
+  );
+  const [isRestoringAuth, setIsRestoringAuth] = useState<boolean>(() =>
+    Boolean(getStoredAuthToken()) && !getCachedAuthUser<AuthUserProfile>()
+  );
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authRetryTick, setAuthRetryTick] = useState(0);
+  const authSyncedRef = useRef(false);
+  const lastAuthSyncDateRef = useRef<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsRefreshKey, setNotificationsRefreshKey] = useState(0);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
@@ -421,31 +441,103 @@ export function App() {
   const didAutoJoinRef = useRef(false);
   const lastRecordedMatchRef = useRef<string>('');
 
-  // Restore signed-in session (and handle Google OAuth ?token= callback)
+  // Keep cached auth profile in sync whenever authUser updates while signed in
+  useEffect(() => {
+    if (authUser) {
+      saveCachedAuthUser(authUser);
+    }
+  }, [authUser]);
+
+  // Restore signed-in session (and handle Google OAuth ?token= callback) with silent backoff retry
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const oauthToken = params.get('token');
     if (oauthToken) {
-      localStorage.setItem(AUTH_TOKEN_KEY, oauthToken);
+      setStoredAuthToken(oauthToken);
       window.history.replaceState({}, '', window.location.pathname);
     }
 
-    const token = oauthToken || localStorage.getItem(AUTH_TOKEN_KEY);
-    if (!token) return;
+    const token = oauthToken || getStoredAuthToken();
+    if (!token) {
+      setIsSyncingAuth(false);
+      setIsRestoringAuth(false);
+      return;
+    }
 
-    const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const tzQuery = localTz ? `?timeZone=${encodeURIComponent(localTz)}` : '';
+    let cancelled = false;
+    let attempt = 0;
+    let retryTimer: number | null = null;
+    authSyncedRef.current = false;
 
-    fetch(`${SERVER_URL}/api/auth/me${tzQuery}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => res.json())
-      .then((data) => {
+    const clearRetryTimer = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    const scheduleRetry = () => {
+      if (cancelled || authSyncedRef.current) return;
+      if (attempt >= AUTH_RETRY_DELAYS_MS.length) {
+        setIsSyncingAuth(false);
+        return;
+      }
+      const delay = AUTH_RETRY_DELAYS_MS[attempt++];
+      clearRetryTimer();
+      retryTimer = window.setTimeout(() => {
+        void fetchMe();
+      }, delay);
+    };
+
+    const fetchMe = async () => {
+      if (cancelled || authSyncedRef.current) return;
+      const activeToken = getStoredAuthToken();
+      if (!activeToken) {
+        setIsSyncingAuth(false);
+        setIsRestoringAuth(false);
+        return;
+      }
+
+      setIsSyncingAuth(true);
+      const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const tzQuery = localTz ? `?timeZone=${encodeURIComponent(localTz)}` : '';
+
+      try {
+        const res = await fetch(`${SERVER_URL}/api/auth/me${tzQuery}`, {
+          headers: { Authorization: `Bearer ${activeToken}` },
+        });
+        if (cancelled) return;
+
+        // Explicit unauthorized/invalid token: sign out immediately and clear cache
+        if (res.status === 401) {
+          clearAuthSession();
+          localStorage.removeItem('lobbyloop_player_v1');
+          setAuthUser(null);
+          setPlayer(getOrCreatePlayer());
+          setIsSyncingAuth(false);
+          setIsRestoringAuth(false);
+          setAuthNotice('Your session expired. Please sign in again.');
+          return;
+        }
+
+        // Transient server wake-up / gateway errors: keep cached profile and retry gently
+        if (!res.ok) {
+          scheduleRetry();
+          return;
+        }
+
+        const data = await res.json();
+        if (cancelled) return;
+
         if (data.ok && data.user) {
+          authSyncedRef.current = true;
+          lastAuthSyncDateRef.current = new Date().toDateString();
+          clearRetryTimer();
           if (data.token) {
-            localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+            setStoredAuthToken(data.token);
           }
           setAuthUser(data.user);
+          saveCachedAuthUser(data.user);
           if (data.dailyStreakAwarded) {
             setDailyStreakToast(data.dailyStreakAwarded);
           }
@@ -461,14 +553,46 @@ export function App() {
           };
           setPlayer(synced);
           savePlayer(synced);
+          setIsSyncingAuth(false);
+          setIsRestoringAuth(false);
+        } else if (data.ok === false) {
+          clearAuthSession();
+          localStorage.removeItem('lobbyloop_player_v1');
+          setAuthUser(null);
+          setPlayer(getOrCreatePlayer());
+          setIsSyncingAuth(false);
+          setIsRestoringAuth(false);
+          setAuthNotice('Your session expired. Please sign in again.');
         } else {
-          localStorage.removeItem(AUTH_TOKEN_KEY);
+          scheduleRetry();
         }
-      })
-      .catch(() => {
-        // Keep offline/guest fallback if server unreachable
-      });
-  }, []);
+      } catch {
+        // Network offline or backend still waking up — keep cached profile and retry
+        scheduleRetry();
+      }
+    };
+
+    const handleResume = () => {
+      if (document.visibilityState !== 'visible' || !getStoredAuthToken()) return;
+      const isNewDay = lastAuthSyncDateRef.current !== new Date().toDateString();
+      if (!authSyncedRef.current || isNewDay) {
+        if (isNewDay) authSyncedRef.current = false;
+        attempt = 0;
+        void fetchMe();
+      }
+    };
+
+    void fetchMe();
+    window.addEventListener('online', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+
+    return () => {
+      cancelled = true;
+      clearRetryTimer();
+      window.removeEventListener('online', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+    };
+  }, [authRetryTick]);
 
   // Fetch unread notifications & pending friend requests count when signed in
   useEffect(() => {
@@ -1167,6 +1291,7 @@ export function App() {
         unreadCount={unreadCount}
         notificationsRefreshKey={notificationsRefreshKey}
         compactLogo={Boolean((room && room.phase === 'playing') || localSession)}
+        inRoom={Boolean(room)}
         onLogoClick={handleLogoClick}
         onOpenWallet={() => setWalletOpen(true)}
         onUnreadCountChange={setUnreadCount}
@@ -1261,8 +1386,16 @@ export function App() {
           <ProfilePage
             player={player}
             authUser={authUser}
+            isRestoringAuth={isRestoringAuth}
+            isSyncingAuth={isSyncingAuth}
+            onRetryAuth={() => setAuthRetryTick((k) => k + 1)}
             onAuthSuccess={(token, user) => {
-              localStorage.setItem('lobbyloop_auth_token', token);
+              setStoredAuthToken(token);
+              saveCachedAuthUser(user);
+              authSyncedRef.current = true;
+              setIsSyncingAuth(false);
+              setIsRestoringAuth(false);
+              setAuthNotice(null);
               setAuthUser(user);
               const updated: Player = {
                 id: user.id,
@@ -1325,8 +1458,11 @@ export function App() {
             onToggleSound={handleToggleSound}
             onChangeAccent={handleChangeAccent}
             onLogout={() => {
-              localStorage.removeItem(AUTH_TOKEN_KEY);
+              clearAuthSession();
               localStorage.removeItem('lobbyloop_player_v1');
+              authSyncedRef.current = false;
+              setIsSyncingAuth(false);
+              setIsRestoringAuth(false);
               setAuthUser(null);
               const freshGuest = getOrCreatePlayer();
               setPlayer(freshGuest);
@@ -1817,7 +1953,16 @@ export function App() {
       </Toast>
 
       <Toast
-        open={Boolean(directNotice) && !incomingInvite}
+        open={Boolean(authNotice)}
+        tone="dark"
+        autoDismissMs={6000}
+        onDismiss={() => setAuthNotice(null)}
+      >
+        {authNotice}
+      </Toast>
+
+      <Toast
+        open={Boolean(directNotice) && !incomingInvite && !authNotice}
         tone="dark"
         autoDismissMs={5000}
         onDismiss={clearDirectNotice}
