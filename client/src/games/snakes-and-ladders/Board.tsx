@@ -1,9 +1,9 @@
-import { useRef } from 'react';
-import { Dices } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Dices, Star } from 'lucide-react';
 import { RollingDie, useRollAnimation } from '../../components/shared/RollingDie';
 import type { GameBoardProps } from '../../types/game';
 import { playTapSound, triggerHaptic } from '../../utils/sound';
-import { SnlOverlaySvg } from './Art';
+import { getSnakeCurve, sampleCubicBezier, SnlOverlaySvg, squareCenter360 } from './Art';
 import {
   LADDERS,
   SNAKES,
@@ -22,6 +22,19 @@ const TOKEN_HEX: Record<SnlColor, string> = {
 
 const CELL_TINTS = ['#FEF9C3', '#DCFCE7', '#E0F2FE', '#FFE4E6', '#F3E8FF'];
 
+interface AnimOverride {
+  playerId: string;
+  /** Center position in percentage (0..100) of the board */
+  xPct: number;
+  yPct: number;
+  kind: 'walk' | 'pause' | 'ladder' | 'snake';
+  hopPulse?: boolean;
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 export function SnakesAndLaddersBoard({
   state,
   players,
@@ -38,8 +51,162 @@ export function SnakesAndLaddersBoard({
     rollSeedRef.current += 1;
   }
 
+  // Visual resting positions (delayed for the moving player until animation reaches destination)
+  const [visualPositions, setVisualPositions] = useState<Record<string, number>>(
+    () => ({ ...state.positions })
+  );
+  const [animOverride, setAnimOverride] = useState<AnimOverride | null>(null);
+  const [isAnimating, setIsAnimating] = useState(false);
+
+  const prevLastMoveRef = useRef(state.lastMove);
+  const timersRef = useRef<number[]>([]);
+  const rafRef = useRef<number | null>(null);
+
+  const clearScheduled = () => {
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current = [];
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearScheduled();
+  }, []);
+
+  useEffect(() => {
+    const move = state.lastMove;
+    if (!move || move === prevLastMoveRef.current) {
+      setVisualPositions({ ...state.positions });
+      return;
+    }
+    prevLastMoveRef.current = move;
+    clearScheduled();
+
+    // Overshoot or zero movement: just sync resting positions
+    if (move.event === 'overshoot' || move.landed === move.from) {
+      setAnimOverride(null);
+      setIsAnimating(false);
+      setVisualPositions({ ...state.positions });
+      return;
+    }
+
+    // Keep other players synced to latest state; hold the moving player at `from` while animating
+    setVisualPositions({ ...state.positions, [move.playerId]: move.from });
+    setIsAnimating(true);
+
+    const schedule = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(fn, ms);
+      timersRef.current.push(id);
+    };
+
+    const startSlide = () => {
+      const isLadder = move.event === 'ladder';
+      const isSnake = move.event === 'snake';
+      if (!isLadder && !isSnake) {
+        setAnimOverride(null);
+        setVisualPositions({ ...state.positions });
+        setIsAnimating(false);
+        return;
+      }
+
+      const startPt = squareCenter360(move.landed);
+      const endPt = squareCenter360(move.final);
+      const dist = Math.hypot(endPt.x - startPt.x, endPt.y - startPt.y);
+
+      const snakeKeys = Object.keys(SNAKES);
+      const snakeIdx = snakeKeys.indexOf(String(move.landed));
+      const snakeCurve = isSnake
+        ? getSnakeCurve(move.landed, move.final, Math.max(0, snakeIdx))
+        : null;
+
+      const duration = isLadder
+        ? Math.min(900, Math.max(580, dist * 3.4))
+        : Math.min(1150, Math.max(700, dist * 4.2));
+      const startedAt = performance.now();
+
+      const stepFrame = (now: number) => {
+        const rawT = Math.min(1, (now - startedAt) / duration);
+        const eased = easeInOutCubic(rawT);
+
+        const pt = snakeCurve
+          ? sampleCubicBezier(snakeCurve, eased)
+          : {
+              x: startPt.x + (endPt.x - startPt.x) * eased,
+              y: startPt.y + (endPt.y - startPt.y) * eased,
+            };
+
+        setAnimOverride({
+          playerId: move.playerId,
+          xPct: (pt.x / 360) * 100,
+          yPct: (pt.y / 360) * 100,
+          kind: isLadder ? 'ladder' : 'snake',
+        });
+
+        if (rawT < 1) {
+          rafRef.current = window.requestAnimationFrame(stepFrame);
+        } else {
+          rafRef.current = null;
+          setAnimOverride(null);
+          setVisualPositions({ ...state.positions });
+          setIsAnimating(false);
+        }
+      };
+
+      rafRef.current = window.requestAnimationFrame(stepFrame);
+    };
+
+    const startWalk = () => {
+      const startSq = Math.max(1, move.from + 1);
+      const endSq = move.landed;
+      const steps: number[] = [];
+      for (let sq = startSq; sq <= endSq; sq++) steps.push(sq);
+
+      const stepMs = 210;
+
+      const runStep = (i: number) => {
+        if (i >= steps.length) {
+          if (move.event === 'ladder' || move.event === 'snake') {
+            const pt = squareCenter360(move.landed);
+            setVisualPositions((prev) => ({ ...prev, [move.playerId]: move.landed }));
+            setAnimOverride({
+              playerId: move.playerId,
+              xPct: (pt.x / 360) * 100,
+              yPct: (pt.y / 360) * 100,
+              kind: 'pause',
+            });
+            schedule(startSlide, 300);
+          } else {
+            setAnimOverride(null);
+            setVisualPositions({ ...state.positions });
+            setIsAnimating(false);
+          }
+          return;
+        }
+
+        const sq = steps[i];
+        const pt = squareCenter360(sq);
+        setVisualPositions((prev) => ({ ...prev, [move.playerId]: sq }));
+        setAnimOverride({
+          playerId: move.playerId,
+          xPct: (pt.x / 360) * 100,
+          yPct: (pt.y / 360) * 100,
+          kind: 'walk',
+          hopPulse: i % 2 === 0,
+        });
+        schedule(() => runStep(i + 1), stepMs);
+      };
+
+      runStep(0);
+    };
+
+    // Wait briefly so the player sees the rolled die face before moving
+    schedule(startWalk, 480);
+  }, [state.lastMove, state.positions]);
+
   const handleRoll = () => {
-    if (!canRoll || rolling) return;
+    if (!canRoll || rolling || isAnimating) return;
     playTapSound(520);
     triggerHaptic(24);
     onMove({ type: 'roll' });
@@ -94,6 +261,12 @@ export function SnakesAndLaddersBoard({
                   >
                     {sq}
                   </span>
+                  {isGoal && (
+                    <Star
+                      className="w-3.5 h-3.5 text-amber-600 fill-amber-500 absolute bottom-0.5 right-0.5 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
               );
             })}
@@ -102,12 +275,52 @@ export function SnakesAndLaddersBoard({
           {/* Snakes & Ladders SVG overlay */}
           <SnlOverlaySvg />
 
-          {/* Player Tokens */}
+          {/* Player Tokens (color-coded glossy pawns, no redundant numbers) */}
           {state.playerIds.map((pid, idx) => {
-            const pos = state.positions[pid] ?? 0;
-            if (pos <= 0) return null;
+            const isBeingAnimated = animOverride?.playerId === pid;
+            const pos = visualPositions[pid] ?? 0;
+            if (!isBeingAnimated && pos <= 0) return null;
+
+            const color = state.colors[pid] ?? 'blue';
+            const isCurrent = state.currentPlayerId === pid && !state.winnerId;
+
+            if (isBeingAnimated && animOverride) {
+              const scaleClass =
+                animOverride.kind === 'walk'
+                  ? 'scale-125 -translate-y-1'
+                  : animOverride.kind === 'pause'
+                  ? 'scale-125 ring-2 ring-amber-400'
+                  : animOverride.kind === 'ladder'
+                  ? 'scale-120 ring-2 ring-emerald-400'
+                  : 'scale-115 ring-2 ring-rose-400';
+
+              return (
+                <div
+                  key={pid}
+                  className="absolute w-[10%] h-[10%] flex items-center justify-center pointer-events-none z-30"
+                  style={{
+                    left: `${animOverride.xPct - 5}%`,
+                    top: `${animOverride.yPct - 5}%`,
+                  }}
+                >
+                  <div
+                    className={[
+                      'w-[72%] h-[72%] rounded-full border-2 border-white shadow-lg relative transition-transform duration-150',
+                      scaleClass,
+                    ].join(' ')}
+                    style={{ backgroundColor: TOKEN_HEX[color] }}
+                    title={players.find((p) => p.id === pid)?.name ?? `Player ${idx + 1}`}
+                  >
+                    <span className="absolute top-[16%] left-[20%] w-[28%] h-[28%] rounded-full bg-white/50" />
+                  </div>
+                </div>
+              );
+            }
+
             const { row, col } = squareToGridCoord(pos);
-            const sharing = state.playerIds.filter((other) => (state.positions[other] ?? 0) === pos);
+            const sharing = state.playerIds.filter(
+              (other) => animOverride?.playerId !== other && (visualPositions[other] ?? 0) === pos
+            );
             const shareIdx = sharing.indexOf(pid);
             const offsets = [
               { dx: -22, dy: -16 },
@@ -116,12 +329,11 @@ export function SnakesAndLaddersBoard({
               { dx: 22, dy: 20 },
             ];
             const off = sharing.length > 1 ? offsets[shareIdx % 4] : { dx: 0, dy: 0 };
-            const color = state.colors[pid] ?? 'blue';
 
             return (
               <div
                 key={pid}
-                className="absolute w-[10%] h-[10%] flex items-center justify-center transition-all duration-500 ease-out pointer-events-none z-20"
+                className="absolute w-[10%] h-[10%] flex items-center justify-center pointer-events-none z-20 transition-all duration-300 ease-out"
                 style={{
                   left: `${col * 10}%`,
                   top: `${row * 10}%`,
@@ -130,14 +342,14 @@ export function SnakesAndLaddersBoard({
               >
                 <div
                   className={[
-                    'rounded-full border-2 border-white shadow-md flex items-center justify-center text-[8px] font-black text-white',
-                    sharing.length > 1 ? 'w-[58%] h-[58%]' : 'w-[72%] h-[72%]',
-                    state.currentPlayerId === pid && !state.winnerId ? 'ring-2 ring-slate-900 scale-110' : '',
+                    'rounded-full border-2 border-white shadow-md relative',
+                    sharing.length > 1 ? 'w-[58%] h-[58%]' : 'w-[70%] h-[70%]',
+                    isCurrent ? 'ring-2 ring-slate-900 scale-110' : '',
                   ].join(' ')}
                   style={{ backgroundColor: TOKEN_HEX[color] }}
-                  title={players.find((p) => p.id === pid)?.name ?? `P${idx + 1}`}
+                  title={players.find((p) => p.id === pid)?.name ?? `Player ${idx + 1}`}
                 >
-                  {idx + 1}
+                  <span className="absolute top-[16%] left-[20%] w-[28%] h-[28%] rounded-full bg-white/45" />
                 </div>
               </div>
             );
@@ -162,7 +374,13 @@ export function SnakesAndLaddersBoard({
           )}
           <div className="text-xs">
             <div className="font-bold text-slate-900">
-              {rolling ? 'Rolling...' : state.lastDice ? `Rolled ${state.lastDice}` : 'Ready'}
+              {rolling
+                ? 'Rolling...'
+                : isAnimating
+                ? 'Moving...'
+                : state.lastDice
+                ? `Rolled ${state.lastDice}`
+                : 'Ready'}
             </div>
             <div className="text-[11px] text-slate-500">
               {state.playerIds.some((pid) => (state.positions[pid] ?? 0) === 0)
@@ -175,7 +393,7 @@ export function SnakesAndLaddersBoard({
         <button
           type="button"
           onClick={handleRoll}
-          disabled={!canRoll || rolling}
+          disabled={!canRoll || rolling || isAnimating}
           className="px-4 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors"
         >
           <Dices className="w-4 h-4" />
