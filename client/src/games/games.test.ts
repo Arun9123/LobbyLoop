@@ -11,11 +11,6 @@ import {
 } from './connect-four/rules.ts';
 import { getBotMove as getC4BotMove } from './connect-four/bot.ts';
 import {
-  applyMove as applyNutsMove,
-  computePlateRestingPose,
-  createInitialState as createNutsState,
-} from './nuts-and-bolts/rules.ts';
-import {
   applyMove as applyMazeMove,
   createInitialState as createMazeState,
   WALL_BOTTOM,
@@ -44,6 +39,25 @@ import {
   HEX_SIZE,
 } from './hex-duels/rules.ts';
 import { getBotMove as getHexBotMove } from './hex-duels/bot.ts';
+import {
+  applyMove as applyCannonMove,
+  createInitialState as createCannonState,
+  evaluateOutcome as evaluateCannonOutcome,
+} from './cannon-duels/rules.ts';
+import { getBotMove as getCannonBotMove } from './cannon-duels/bot.ts';
+import {
+  applyMove as applyCarromMove,
+  createInitialState as createCarromState,
+  evaluateOutcome as evaluateCarromOutcome,
+} from './carrom/rules.ts';
+import { getBotMove as getCarromBotMove } from './carrom/bot.ts';
+import {
+  applyMove as applyChessMove,
+  createInitialState as createChessState,
+  evaluateOutcome as evaluateChessOutcome,
+  getLegalMoves as getChessLegalMoves,
+} from './chess/rules.ts';
+import { getBotMove as getChessBotMove } from './chess/bot.ts';
 
 const human = { id: 'human', name: 'SwiftFox', isGuest: true };
 const bot = { id: 'bot', name: 'LobbyBot', isGuest: true };
@@ -85,63 +99,6 @@ test('connect-four hard bot takes immediate vertical win', () => {
 
   const move = getC4BotMove(state, 'bot', 'hard');
   assert.equal(move.col, 3);
-});
-
-test('nuts-and-bolts allows moving accessible bolt and undo', () => {
-  const state = createNutsState([human], 'easy', 42);
-  const b = state.boards.human;
-  const openHole = b.bolts.findIndex((v) => v === 0);
-  const boltHole = b.bolts.findIndex((v) => v === 1);
-  assert.ok(openHole >= 0 && boltHole >= 0);
-
-  // Find any legal move
-  let movedState = state;
-  let didMove = false;
-  for (let f = 0; f < 16 && !didMove; f++) {
-    for (let t = 0; t < 16 && !didMove; t++) {
-      const res = applyNutsMove(state, 'human', { type: 'move_bolt', fromHole: f, toHole: t });
-      if (res.ok) {
-        movedState = res.state;
-        didMove = true;
-      }
-    }
-  }
-  assert.equal(didMove, true);
-  assert.equal(movedState.boards.human.moves, 1);
-
-  const undone = applyNutsMove(movedState, 'human', { type: 'undo' });
-  assert.equal(undone.ok, true);
-});
-
-test('nuts-and-bolts blocks swinging bar when a physical bolt sits in its path', () => {
-  const plate = {
-    id: 'p0',
-    color: 'amber' as const,
-    layer: 0,
-    boltHoles: [0, 2],
-    coveredHoles: [1],
-    shapePath: [0, 2],
-    dropped: false,
-  };
-  // Bolt at 0 (pivot) + bolt at 4 (directly below 0) -> blocks bar from swinging 90° down
-  const boltsBlocked = [
-    1, 0, 0, 0,
-    1, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-  ];
-  const blockedPose = computePlateRestingPose(plate, boltsBlocked);
-  assert.ok(blockedPose.targetAngle > 0 && blockedPose.targetAngle < Math.PI / 2 - 0.1);
-
-  // Once blocking bolt at 4 is removed, bar swings full 90° downward
-  const boltsClear = [
-    1, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-  ];
-  const freePose = computePlateRestingPose(plate, boltsClear);
-  assert.ok(Math.abs(freePose.targetAngle - Math.PI / 2) < 0.02);
 });
 
 test('maze generates connected path from start to goal', () => {
@@ -260,4 +217,65 @@ test('hex-duels detects vertical blue win and supports pie swap', () => {
   // Bot returns a valid move
   const botMove = getHexBotMove(r1.state, 'bot', 'hard');
   assert.ok(botMove.type === 'swap' || botMove.type === 'place');
+});
+
+test('cannon-duels supports fuel move, firing crater, and bot shot', () => {
+  let state = createCannonState([human, bot], undefined, 777);
+  const moved = applyCannonMove(state, 'human', { type: 'move', toX: 52 });
+  assert.equal(moved.ok, true);
+  if (!moved.ok) return;
+  state = moved.state;
+  assert.equal(state.tanks.human.x, 52);
+  assert.equal(state.tanks.human.fuelLeft, 87.5);
+
+  const fired = applyCannonMove(state, 'human', { type: 'fire', angleDeg: 45, power: 70 });
+  assert.equal(fired.ok, true);
+  if (!fired.ok) return;
+  state = fired.state;
+  assert.equal(state.currentPlayerId, 'bot');
+  const botShot = getCannonBotMove(state, 'bot', 'hard');
+  assert.ok(botShot.type === 'fire' || botShot.type === 'move');
+  assert.equal(evaluateCannonOutcome(state).status, 'ongoing');
+});
+
+test('carrom simulates break strike and bot selects legal striker shot', () => {
+  const state = createCarromState([human, bot]);
+  assert.equal(state.coins.length, 19);
+  const res = applyCarromMove(state, 'human', {
+    type: 'strike',
+    strikerX: 100,
+    angle: -Math.PI / 2,
+    power: 0.85,
+  });
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  const botShot = getCarromBotMove(res.state, state.playerIds[1], 'hard');
+  assert.equal(botShot.type, 'strike');
+  assert.equal(evaluateCarromOutcome(res.state).status, 'ongoing');
+});
+
+test('chess detects Fool’s Mate checkmate and generates legal moves + bot move', () => {
+  let state = createChessState([human, bot]);
+  assert.equal(getChessLegalMoves(state.board, state.turn, state.castling, state.enPassantTarget).length, 20);
+  // Fool's Mate: 1. f3 e5 2. g4 Qh4#
+  const seq: Array<[string, number, number]> = [
+    ['human', 53, 45], // f2->f3
+    ['bot', 12, 28],   // e7->e5
+    ['human', 54, 38], // g2->g4
+    ['bot', 3, 39],    // Qd8->h4#
+  ];
+  for (const [pid, from, to] of seq) {
+    const res = applyChessMove(state, pid, { from, to });
+    assert.equal(res.ok, true);
+    if (!res.ok) return;
+    state = res.state;
+  }
+  assert.equal(state.inCheck, true);
+  const outcome = evaluateChessOutcome(state);
+  assert.equal(outcome.status, 'won');
+  if (outcome.status === 'won') assert.equal(outcome.winnerId, 'bot');
+
+  const fresh = createChessState([human, bot]);
+  const botMove = getChessBotMove(fresh, 'human', 'medium');
+  assert.ok(botMove.from >= 0 && botMove.to >= 0);
 });

@@ -4,6 +4,9 @@ import { ticTacToeServerGame } from './tic-tac-toe/rules.js';
 import { connectFourServerGame } from './connect-four/rules.js';
 import { googleFeudServerGame } from './google-feud/rules.js';
 import { hexDuelsServerGame } from './hex-duels/rules.js';
+import { cannonDuelsServerGame } from './cannon-duels/rules.js';
+import { carromServerGame } from './carrom/rules.js';
+import { chessServerGame } from './chess/rules.js';
 import { RoomManager } from '../roomManager.js';
 
 const p1 = { id: 'p1', name: 'SwiftFox', isGuest: true };
@@ -154,4 +157,26 @@ test('hex-duels server detects horizontal red win after pie swap', () => {
   if (outcome.status === 'won') {
     assert.equal(outcome.winnerId, 'p1');
   }
+});
+
+test('new turn-based games initialize and apply valid server moves', () => {
+  // Cannon Duels
+  const cState = cannonDuelsServerGame.createInitialState([p1, p2]);
+  assert.equal(cannonDuelsServerGame.applyMove(cState, 'p1', { type: 'fire', angleDeg: 45, power: 60 }).ok, true);
+
+  // Carrom
+  const carState = carromServerGame.createInitialState([p1, p2]);
+  assert.equal(
+    carromServerGame.applyMove(carState, 'p1', {
+      type: 'strike',
+      strikerX: 100,
+      angle: -Math.PI / 2,
+      power: 0.8,
+    }).ok,
+    true
+  );
+
+  // Chess
+  const chState = chessServerGame.createInitialState([p1, p2]);
+  assert.equal(chessServerGame.applyMove(chState, 'p1', { from: 52, to: 36 }).ok, true);
 });

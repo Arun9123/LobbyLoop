@@ -6,13 +6,15 @@ import { escapeRoomGame } from './escape-room';
 import { othelloGame } from './othello';
 import { battleshipGame } from './battleship';
 import { ludoGame } from './ludo';
-import { nutsAndBoltsGame } from './nuts-and-bolts';
 import { mazeGame } from './maze';
 import { colorSortGame } from './color-sort';
 import { game2048 } from './2048';
 import { wordCrossGame } from './word-cross';
 import { googleFeudGame } from './google-feud';
 import { hexDuelsGame } from './hex-duels';
+import { cannonDuelsGame } from './cannon-duels';
+import { carromGame } from './carrom';
+import { chessGame } from './chess';
 
 export const GAME_MODULES: GameModule<any, any>[] = [
   ticTacToeGame,
@@ -22,13 +24,15 @@ export const GAME_MODULES: GameModule<any, any>[] = [
   othelloGame,
   battleshipGame,
   ludoGame,
-  nutsAndBoltsGame,
   mazeGame,
   colorSortGame,
   game2048,
   wordCrossGame,
   googleFeudGame,
   hexDuelsGame,
+  cannonDuelsGame,
+  carromGame,
+  chessGame,
 ];
 
 export function getGameModule(gameId: string): GameModule<any, any> | undefined {
