@@ -94,6 +94,10 @@ export function useSocketRoom(
     lastStateVersionRef.current = version;
     setRoom(nextRoom);
     setStoredActiveRoom(code);
+    setError(null);
+    setDirectNotice((prev) =>
+      prev && /disconnect|could not reach|timed out/i.test(prev) ? null : prev
+    );
   }, []);
 
   const clearWakeTimer = useCallback(() => {
@@ -132,6 +136,9 @@ export function useSocketRoom(
         clearWakeTimer();
         setStatus('connected');
         setError(null);
+        setDirectNotice((prev) =>
+          prev && /disconnect|could not reach|timed out/i.test(prev) ? null : prev
+        );
 
         const activeCode = getStoredActiveRoom();
         if (activeCode) {
@@ -279,6 +286,50 @@ export function useSocketRoom(
       });
     });
   }, [clearWakeTimer, sessionId]);
+
+  useEffect(() => {
+    const handleResume = () => {
+      if (document.visibilityState !== 'visible') return;
+      const socket = socketRef.current;
+      const activeCode = getStoredActiveRoom();
+      if (!socket) {
+        if (activeCode) {
+          void ensureSocket().catch(() => {});
+        }
+        return;
+      }
+      if (!socket.connected) {
+        setStatus('reconnecting');
+        socket.connect();
+        return;
+      }
+      if (activeCode) {
+        socket.timeout(8000).emit(
+          'room:reconnect',
+          { code: activeCode, sessionId, player: playerRef.current },
+          (err: Error | null, res: AckResponse) => {
+            if (!err && res?.ok && res.room) {
+              applyRoomState(res.room, { acceptAnyCode: true });
+            } else if (!err && res?.ok === false) {
+              setStoredActiveRoom(null);
+              applyRoomState(null);
+              setDirectNotice('You were disconnected from the room.');
+              onRoomEndedRef.current?.();
+            }
+          }
+        );
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('online', handleResume);
+    window.addEventListener('pageshow', handleResume);
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('online', handleResume);
+      window.removeEventListener('pageshow', handleResume);
+    };
+  }, [ensureSocket, applyRoomState, sessionId]);
 
   useEffect(() => {
     return () => {
