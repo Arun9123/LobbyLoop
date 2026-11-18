@@ -1,0 +1,43 @@
+import type { ComponentType } from 'react';
+import type { Player } from './player';
+import type { Difficulty } from './room';
+
+export type GameOutcome =
+  | { status: 'ongoing' }
+  | {
+      status: 'won';
+      winnerId: string;
+      winningLine?: number[];
+      winningCells?: Array<[number, number]>;
+    }
+  | { status: 'draw' };
+
+export type MoveResult<TState> =
+  | { ok: true; state: TState }
+  | { ok: false; error: string };
+
+export interface GameBoardProps<TState, TMove> {
+  state: TState;
+  currentPlayerId: string;
+  players: Player[];
+  outcome: GameOutcome;
+  onMove: (move: TMove) => void;
+  disabled?: boolean;
+}
+
+export interface GameModule<TState = any, TMove = any> {
+  id: string;
+  name: string;
+  tagline: string;
+  minPlayers: number;
+  maxPlayers: number;
+  supportsSinglePlayer: boolean;
+  supportsPassAndPlay: boolean;
+  supportsRoom: boolean;
+  createInitialState: (players: Player[]) => TState;
+  applyMove: (state: TState, playerId: string, move: TMove) => MoveResult<TState>;
+  evaluateOutcome: (state: TState) => GameOutcome;
+  getBotMove?: (state: TState, botPlayerId: string, difficulty: Difficulty) => TMove;
+  Board: ComponentType<GameBoardProps<TState, TMove>>;
+  CardArt: ComponentType<{ className?: string }>;
+}

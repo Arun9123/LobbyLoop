@@ -1,0 +1,388 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, X } from 'lucide-react';
+import { GameCard } from './components/GameCard';
+import { Header } from './components/Header';
+import { ModeSelector } from './components/ModeSelector';
+import { RoomLobby } from './components/RoomLobby';
+import { Scoreboard } from './components/Scoreboard';
+import { GAME_MODULES, getGameModule } from './games/registry';
+import { useSocketRoom } from './hooks/useSocketRoom';
+import type { GameOutcome } from './types/game';
+import type { Player } from './types/player';
+import type { Difficulty } from './types/room';
+import {
+  getOrCreatePlayer,
+  getOrCreateSessionId,
+  getStoredActiveRoom,
+  savePlayer,
+} from './utils/identity';
+import { playTapSound, playWinSound } from './utils/sound';
+
+interface LocalSession {
+  mode: 'single' | 'pass-and-play';
+  gameId: string;
+  difficulty?: Difficulty;
+  players: Array<Player & { score: number }>;
+  startingPlayerIndex: number;
+  roundNumber: number;
+  gameState: any;
+  outcome: GameOutcome;
+}
+
+export function App() {
+  const [player, setPlayer] = useState<Player>(() => getOrCreatePlayer());
+  const sessionId = useMemo(() => getOrCreateSessionId(), []);
+  const [selectedGameId, setSelectedGameId] = useState<string>(GAME_MODULES[0].id);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [localSession, setLocalSession] = useState<LocalSession | null>(null);
+
+  const {
+    status: connectionStatus,
+    room,
+    error: socketError,
+    clearError,
+    createRoom,
+    joinRoom,
+    reconnectRoom,
+    switchGame,
+    startGame,
+    sendMove,
+    playAgain: roomPlayAgain,
+    backToLobby: roomBackToLobby,
+    leaveRoom,
+  } = useSocketRoom(player, sessionId);
+
+  const didAutoJoinRef = useRef(false);
+
+  // Auto-join from ?room=K7M2 or reconnect to active room in sessionStorage
+  useEffect(() => {
+    if (didAutoJoinRef.current) return;
+    didAutoJoinRef.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam && roomParam.trim().length === 4) {
+      const cleanCode = roomParam.trim().toUpperCase();
+      window.history.replaceState({}, '', window.location.pathname);
+      void joinRoom(cleanCode);
+      return;
+    }
+
+    const storedCode = getStoredActiveRoom();
+    if (storedCode) {
+      void reconnectRoom(storedCode);
+    }
+  }, [joinRoom, reconnectRoom]);
+
+  const handleUpdateName = (name: string) => {
+    const updated: Player = { ...player, name };
+    setPlayer(updated);
+    savePlayer(updated);
+  };
+
+  // Start Single Player
+  const handleStartSingle = (difficulty: Difficulty) => {
+    const game = getGameModule(selectedGameId);
+    if (!game) return;
+
+    const botName =
+      difficulty === 'easy'
+        ? 'Bot (Easy)'
+        : difficulty === 'medium'
+        ? 'Bot (Medium)'
+        : 'Bot (Hard)';
+
+    const players: Array<Player & { score: number }> = [
+      { ...player, score: 0 },
+      { id: 'bot', name: botName, isGuest: true, score: 0 },
+    ];
+
+    setLocalSession({
+      mode: 'single',
+      gameId: game.id,
+      difficulty,
+      players,
+      startingPlayerIndex: 0,
+      roundNumber: 1,
+      gameState: game.createInitialState(players),
+      outcome: { status: 'ongoing' },
+    });
+  };
+
+  // Start Pass & Play
+  const handleStartPassAndPlay = (p2Name: string) => {
+    const game = getGameModule(selectedGameId);
+    if (!game) return;
+
+    const players: Array<Player & { score: number }> = [
+      { ...player, score: 0 },
+      { id: 'local-p2', name: p2Name, isGuest: true, score: 0 },
+    ];
+
+    setLocalSession({
+      mode: 'pass-and-play',
+      gameId: game.id,
+      players,
+      startingPlayerIndex: 0,
+      roundNumber: 1,
+      gameState: game.createInitialState(players),
+      outcome: { status: 'ongoing' },
+    });
+  };
+
+  // Apply move in local mode
+  const handleLocalMove = (move: unknown) => {
+    setLocalSession((prev) => {
+      if (!prev || prev.outcome.status !== 'ongoing') return prev;
+      const game = getGameModule(prev.gameId);
+      if (!game) return prev;
+
+      const activeId = prev.gameState.currentPlayerId as string;
+      const result = game.applyMove(prev.gameState, activeId, move);
+      if (!result.ok) return prev;
+
+      const nextOutcome = game.evaluateOutcome(result.state);
+      let nextPlayers = prev.players;
+
+      if (nextOutcome.status === 'won') {
+        nextPlayers = prev.players.map((p) =>
+          p.id === nextOutcome.winnerId ? { ...p, score: p.score + 1 } : p
+        );
+        if (soundEnabled) playWinSound();
+      } else if (soundEnabled) {
+        playTapSound(activeId === prev.players[0].id ? 480 : 380);
+      }
+
+      return {
+        ...prev,
+        players: nextPlayers,
+        gameState: result.state,
+        outcome: nextOutcome,
+      };
+    });
+  };
+
+  // Trigger Bot move when it is the bot's turn
+  useEffect(() => {
+    if (!localSession || localSession.mode !== 'single') return;
+    if (localSession.outcome.status !== 'ongoing') return;
+    if (localSession.gameState.currentPlayerId !== 'bot') return;
+
+    const game = getGameModule(localSession.gameId);
+    if (!game?.getBotMove) return;
+
+    const timer = window.setTimeout(() => {
+      const botMove = game.getBotMove!(
+        localSession.gameState,
+        'bot',
+        localSession.difficulty ?? 'medium'
+      );
+      handleLocalMove(botMove);
+    }, 420);
+
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localSession]);
+
+  const handleLocalPlayAgain = () => {
+    setLocalSession((prev) => {
+      if (!prev) return prev;
+      const game = getGameModule(prev.gameId);
+      if (!game) return prev;
+
+      const nextStart = (prev.startingPlayerIndex + 1) % prev.players.length;
+      const ordered = [
+        ...prev.players.slice(nextStart),
+        ...prev.players.slice(0, nextStart),
+      ];
+
+      return {
+        ...prev,
+        startingPlayerIndex: nextStart,
+        roundNumber: prev.roundNumber + 1,
+        gameState: game.createInitialState(ordered),
+        outcome: { status: 'ongoing' },
+      };
+    });
+  };
+
+  const handleLogoClick = () => {
+    if (room) {
+      void leaveRoom();
+    }
+    setLocalSession(null);
+    clearError();
+  };
+
+  const selectedGame = getGameModule(selectedGameId) ?? GAME_MODULES[0];
+  const isConnecting =
+    connectionStatus === 'connecting' || connectionStatus === 'waking';
+
+  // Determine our player id inside a live room (handles multi-tab same browser)
+  const myRoomPlayerId = room
+    ? room.players.find((p) => p.id === `${player.id}-${sessionId.slice(0, 4)}`)?.id ??
+      player.id
+    : player.id;
+
+  return (
+    <div className="min-h-dvh flex flex-col bg-slate-50 text-slate-900">
+      <Header
+        player={player}
+        onUpdateName={handleUpdateName}
+        connectionStatus={connectionStatus}
+        soundEnabled={soundEnabled}
+        onToggleSound={() => setSoundEnabled((v) => !v)}
+        onLogoClick={handleLogoClick}
+      />
+
+      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-7 space-y-5">
+        {socketError && (
+          <div className="rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 flex items-center justify-between gap-3 text-xs font-medium">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+              <span>{socketError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearError}
+              className="p-1 rounded-lg hover:bg-rose-100 text-rose-600"
+              aria-label="Dismiss error"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* 1. Live Room View */}
+        {room ? (
+          room.phase === 'lobby' ? (
+            <RoomLobby
+              room={room}
+              currentPlayerId={myRoomPlayerId}
+              onStartGame={async () => {
+                await startGame();
+              }}
+              onSwitchGame={async (gameId) => {
+                await switchGame(gameId);
+              }}
+              onLeaveRoom={leaveRoom}
+            />
+          ) : (
+            (() => {
+              const roomGame = getGameModule(room.gameId);
+              if (!roomGame || !room.gameState) return null;
+              const Board = roomGame.Board;
+              const currentTurnPlayerId = (room.gameState as { currentPlayerId: string })
+                .currentPlayerId;
+              const outcome = room.outcome ?? { status: 'ongoing' as const };
+              const isMyTurn = currentTurnPlayerId === myRoomPlayerId;
+
+              return (
+                <div className="space-y-5">
+                  <Scoreboard
+                    players={room.players}
+                    currentPlayerId={currentTurnPlayerId}
+                    outcome={outcome}
+                    roundNumber={room.roundNumber}
+                    subtitle={`Room ${room.code}`}
+                    onPlayAgain={() => void roomPlayAgain()}
+                    onBackToLobby={() => void roomBackToLobby()}
+                  />
+                  <Board
+                    state={room.gameState}
+                    currentPlayerId={currentTurnPlayerId}
+                    players={room.players}
+                    outcome={outcome}
+                    disabled={!isMyTurn || outcome.status !== 'ongoing'}
+                    onMove={(move) => {
+                      if (!isMyTurn) return;
+                      if (soundEnabled) playTapSound(460);
+                      void sendMove(move);
+                    }}
+                  />
+                </div>
+              );
+            })()
+          )
+        ) : localSession ? (
+          /* 2. Local Single-Player or Pass & Play View */
+          (() => {
+            const game = getGameModule(localSession.gameId);
+            if (!game) return null;
+            const Board = game.Board;
+            const currentTurnPlayerId = localSession.gameState.currentPlayerId as string;
+            const isBotTurn =
+              localSession.mode === 'single' && currentTurnPlayerId === 'bot';
+
+            return (
+              <div className="space-y-5">
+                <Scoreboard
+                  players={localSession.players}
+                  currentPlayerId={currentTurnPlayerId}
+                  outcome={localSession.outcome}
+                  roundNumber={localSession.roundNumber}
+                  subtitle={
+                    localSession.mode === 'single'
+                      ? `Solo (${localSession.difficulty})`
+                      : 'Pass & Play'
+                  }
+                  onPlayAgain={handleLocalPlayAgain}
+                  onBackToLobby={() => setLocalSession(null)}
+                />
+                <Board
+                  state={localSession.gameState}
+                  currentPlayerId={currentTurnPlayerId}
+                  players={localSession.players}
+                  outcome={localSession.outcome}
+                  disabled={isBotTurn || localSession.outcome.status !== 'ongoing'}
+                  onMove={(move) => {
+                    if (isBotTurn) return;
+                    handleLocalMove(move);
+                  }}
+                />
+              </div>
+            );
+          })()
+        ) : (
+          /* 3. Home Lobby View */
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+                Pick a game, play in seconds.
+              </h1>
+              <p className="text-sm text-slate-500 mt-1">
+                No accounts needed. Challenge a bot, pass the phone, or share a 4-letter room link.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {GAME_MODULES.map((game) => (
+                <GameCard
+                  key={game.id}
+                  game={game}
+                  selected={game.id === selectedGame.id}
+                  onSelect={() => setSelectedGameId(game.id)}
+                />
+              ))}
+            </div>
+
+            <ModeSelector
+              game={selectedGame}
+              onStartSingle={handleStartSingle}
+              onStartPassAndPlay={handleStartPassAndPlay}
+              onCreateRoom={async () => {
+                await createRoom(selectedGame.id);
+              }}
+              onJoinRoom={async (code) => {
+                await joinRoom(code);
+              }}
+              isConnecting={isConnecting}
+            />
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;
