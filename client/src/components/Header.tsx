@@ -53,22 +53,14 @@ export function Header({
           onClick={onLogoClick}
           className="flex items-center gap-2.5 text-left group focus:outline-none"
         >
-          <svg
-            viewBox="0 0 40 40"
-            fill="none"
-            className="w-8 h-8 shrink-0 transition-transform group-hover:scale-105"
-            aria-hidden="true"
-          >
-            <rect width="40" height="40" rx="11" fill="#0F172A" />
-            <circle cx="16" cy="20" r="7.5" stroke="#6366F1" strokeWidth="3.2" />
-            <circle cx="24" cy="20" r="7.5" stroke="#FB7185" strokeWidth="3.2" />
-          </svg>
+          <img
+            src="/icon.svg"
+            alt="LobbyLoop"
+            className="w-8 h-8 shrink-0 rounded-xl transition-transform group-hover:scale-105"
+          />
           <div>
             <span className="font-bold tracking-tight text-slate-900 text-base leading-none block">
               LobbyLoop
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium leading-none">
-              Zero-signup mini-games
             </span>
           </div>
         </button>

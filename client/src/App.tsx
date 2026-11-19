@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, X } from 'lucide-react';
 import { GameCard } from './components/GameCard';
 import { Header } from './components/Header';
 import { ModeSelector } from './components/ModeSelector';
@@ -32,7 +32,10 @@ interface LocalSession {
 export function App() {
   const [player, setPlayer] = useState<Player>(() => getOrCreatePlayer());
   const sessionId = useMemo(() => getOrCreateSessionId(), []);
-  const [selectedGameId, setSelectedGameId] = useState<string>(GAME_MODULES[0].id);
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('game');
+  });
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [localSession, setLocalSession] = useState<LocalSession | null>(null);
 
@@ -54,6 +57,37 @@ export function App() {
 
   const didAutoJoinRef = useRef(false);
 
+  // Sync URL with browser Back/Forward buttons
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const gameParam = params.get('game');
+      const modeParam = params.get('mode');
+      const roomParam = params.get('room');
+
+      setSelectedGameId(gameParam);
+      if (!modeParam) {
+        setLocalSession(null);
+      }
+      if (!roomParam && room) {
+        void leaveRoom();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [room, leaveRoom]);
+
+  // Keep ?room=CODE in the URL while inside a room
+  useEffect(() => {
+    if (room) {
+      const targetSearch = `?room=${room.code}`;
+      if (window.location.search !== targetSearch) {
+        window.history.pushState({}, '', `${window.location.pathname}${targetSearch}`);
+      }
+    }
+  }, [room]);
+
   // Auto-join from ?room=K7M2 or reconnect to active room in sessionStorage
   useEffect(() => {
     if (didAutoJoinRef.current) return;
@@ -63,7 +97,6 @@ export function App() {
     const roomParam = params.get('room');
     if (roomParam && roomParam.trim().length === 4) {
       const cleanCode = roomParam.trim().toUpperCase();
-      window.history.replaceState({}, '', window.location.pathname);
       void joinRoom(cleanCode);
       return;
     }
@@ -80,10 +113,18 @@ export function App() {
     savePlayer(updated);
   };
 
+  const handleSelectGame = (gameId: string) => {
+    setSelectedGameId(gameId);
+    window.history.pushState({}, '', `${window.location.pathname}?game=${gameId}`);
+  };
+
   // Start Single Player
   const handleStartSingle = (difficulty: Difficulty) => {
+    if (!selectedGameId) return;
     const game = getGameModule(selectedGameId);
     if (!game) return;
+
+    window.history.pushState({}, '', `${window.location.pathname}?game=${game.id}&mode=single`);
 
     const botName =
       difficulty === 'easy'
@@ -111,8 +152,11 @@ export function App() {
 
   // Start Pass & Play
   const handleStartPassAndPlay = (p2Name: string) => {
+    if (!selectedGameId) return;
     const game = getGameModule(selectedGameId);
     if (!game) return;
+
+    window.history.pushState({}, '', `${window.location.pathname}?game=${game.id}&mode=pass-and-play`);
 
     const players: Array<Player & { score: number }> = [
       { ...player, score: 0 },
@@ -211,10 +255,14 @@ export function App() {
       void leaveRoom();
     }
     setLocalSession(null);
+    setSelectedGameId(null);
     clearError();
+    if (window.location.search) {
+      window.history.pushState({}, '', window.location.pathname);
+    }
   };
 
-  const selectedGame = getGameModule(selectedGameId) ?? GAME_MODULES[0];
+  const selectedGame = selectedGameId ? getGameModule(selectedGameId) : undefined;
   const isConnecting =
     connectionStatus === 'connecting' || connectionStatus === 'waking';
 
@@ -327,7 +375,16 @@ export function App() {
                       : 'Pass & Play'
                   }
                   onPlayAgain={handleLocalPlayAgain}
-                  onBackToLobby={() => setLocalSession(null)}
+                  onBackToLobby={() => {
+                    setLocalSession(null);
+                    if (selectedGameId) {
+                      window.history.pushState(
+                        {},
+                        '',
+                        `${window.location.pathname}?game=${selectedGameId}`
+                      );
+                    }
+                  }}
                 />
                 <Board
                   state={localSession.gameState}
@@ -343,28 +400,20 @@ export function App() {
               </div>
             );
           })()
-        ) : (
-          /* 3. Home Lobby View */
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-                Pick a game, play in seconds.
-              </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                No accounts needed. Challenge a bot, pass the phone, or share a 4-letter room link.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {GAME_MODULES.map((game) => (
-                <GameCard
-                  key={game.id}
-                  game={game}
-                  selected={game.id === selectedGame.id}
-                  onSelect={() => setSelectedGameId(game.id)}
-                />
-              ))}
-            </div>
+        ) : selectedGame ? (
+          /* 3. Selected Game Mode Page (?game=<id>) */
+          <div className="space-y-4">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedGameId(null);
+                window.history.pushState({}, '', window.location.pathname);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              All Games
+            </button>
 
             <ModeSelector
               game={selectedGame}
@@ -378,6 +427,25 @@ export function App() {
               }}
               isConnecting={isConnecting}
             />
+          </div>
+        ) : (
+          /* 4. Home Lobby View (/) */
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+                Pick a game, play in seconds.
+              </h1>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {GAME_MODULES.map((game) => (
+                <GameCard
+                  key={game.id}
+                  game={game}
+                  onSelect={() => handleSelectGame(game.id)}
+                />
+              ))}
+            </div>
           </div>
         )}
       </main>

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowRight, Bot, Loader2, Plus, Smartphone, Users } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowRight, Bot, Loader2, Pencil, Plus, Smartphone, Users } from 'lucide-react';
 import type { GameModule } from '../types/game';
 import type { Difficulty } from '../types/room';
 
@@ -29,6 +29,7 @@ export function ModeSelector({
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [p2Name, setP2Name] = useState('Player 2');
   const [roomCode, setRoomCode] = useState('');
+  const p2InputRef = useRef<HTMLInputElement>(null);
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
@@ -104,14 +105,28 @@ export function ModeSelector({
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
-            <input
-              type="text"
-              value={p2Name}
-              onChange={(e) => setP2Name(e.target.value)}
-              maxLength={20}
-              placeholder="Player 2 name"
-              className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+            <div className="relative">
+              <input
+                ref={p2InputRef}
+                type="text"
+                value={p2Name}
+                onChange={(e) => setP2Name(e.target.value)}
+                maxLength={20}
+                placeholder="Player 2 name"
+                className="w-full pl-3 pr-9 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  p2InputRef.current?.focus();
+                  p2InputRef.current?.select();
+                }}
+                aria-label="Edit Player 2 name"
+                className="p-1 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-100 absolute right-1.5 top-1/2 -translate-y-1/2 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
 
