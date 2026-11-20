@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Loader2, Plus, Users, X } from 'lucide-react';
 import { GameCard } from './components/GameCard';
 import { Header } from './components/Header';
 import { ModeSelector } from './components/ModeSelector';
@@ -38,6 +38,7 @@ export function App() {
   });
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [localSession, setLocalSession] = useState<LocalSession | null>(null);
+  const [homeRoomCode, setHomeRoomCode] = useState('');
 
   const {
     status: connectionStatus,
@@ -445,6 +446,63 @@ export function App() {
                   onSelect={() => handleSelectGame(game.id)}
                 />
               ))}
+            </div>
+
+            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900">Play with Friends</div>
+                    <div className="text-xs text-slate-500">Create a room or join with a 4-letter code</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isConnecting}
+                  onClick={() => void createRoom(GAME_MODULES[0].id)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                >
+                  {isConnecting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                  Create Room
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (homeRoomCode.trim().length === 4) {
+                    void joinRoom(homeRoomCode.trim().toUpperCase());
+                  }
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={homeRoomCode}
+                  onChange={(e) =>
+                    setHomeRoomCode(
+                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4)
+                    )
+                  }
+                  placeholder="Enter 4-char code (e.g. K7M2)"
+                  maxLength={4}
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono uppercase tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <button
+                  type="submit"
+                  disabled={isConnecting || homeRoomCode.trim().length < 4}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+                >
+                  Join
+                </button>
+              </form>
             </div>
           </div>
         )}
