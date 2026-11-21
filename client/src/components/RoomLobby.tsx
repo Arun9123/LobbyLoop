@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Crown, LogOut, Play, Wifi, WifiOff } from 'lucide-react';
+import { Check, Copy, LogOut, Play, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { GAME_MODULES, getGameModule } from '../games/registry';
 import type { RoomState } from '../types/room';
 
@@ -104,30 +104,28 @@ export function RoomLobby({
               key={p.id}
               className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80"
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2 min-w-0">
                 {p.connected ? (
-                  <Wifi className="w-3.5 h-3.5 text-emerald-500" />
+                  <Wifi className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 ) : (
-                  <WifiOff className="w-3.5 h-3.5 text-rose-400" />
+                  <WifiOff className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                 )}
-                <span className="text-sm font-semibold text-slate-900">
+                <span className="text-sm font-semibold text-slate-900 truncate">
                   {p.name}
                   {p.id === currentPlayerId ? ' (You)' : ''}
                 </span>
-              </div>
-              <div className="flex items-center gap-2">
-                {p.score > 0 && (
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
-                    {p.score} pts
-                  </span>
-                )}
                 {p.id === room.hostId && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                    <Crown className="w-3 h-3" />
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 shrink-0">
+                    <ShieldCheck className="w-3 h-3" />
                     Host
                   </span>
                 )}
               </div>
+              {p.score > 0 && (
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 shrink-0">
+                  {p.score} pts
+                </span>
+              )}
             </div>
           ))}
         </div>

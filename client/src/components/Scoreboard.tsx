@@ -5,6 +5,7 @@ import type { Player } from '../types/player';
 interface ScoreboardProps {
   players: Array<Player & { score: number; connected?: boolean }>;
   currentPlayerId: string;
+  viewerPlayerId?: string;
   outcome: GameOutcome;
   roundNumber: number;
   subtitle?: string;
@@ -15,6 +16,7 @@ interface ScoreboardProps {
 export function Scoreboard({
   players,
   currentPlayerId,
+  viewerPlayerId,
   outcome,
   roundNumber,
   subtitle,
@@ -84,7 +86,9 @@ export function Scoreboard({
                   : isWinner
                   ? 'Winner!'
                   : isTurn
-                  ? 'Your turn'
+                  ? !viewerPlayerId || viewerPlayerId === p.id
+                    ? 'Your turn'
+                    : 'Their turn'
                   : 'Waiting'}
               </div>
             </div>

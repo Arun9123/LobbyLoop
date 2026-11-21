@@ -331,6 +331,7 @@ export function App() {
                   <Scoreboard
                     players={room.players}
                     currentPlayerId={currentTurnPlayerId}
+                    viewerPlayerId={myRoomPlayerId}
                     outcome={outcome}
                     roundNumber={room.roundNumber}
                     subtitle={`Room ${room.code}`}
@@ -368,6 +369,9 @@ export function App() {
                 <Scoreboard
                   players={localSession.players}
                   currentPlayerId={currentTurnPlayerId}
+                  viewerPlayerId={
+                    localSession.mode === 'single' ? player.id : undefined
+                  }
                   outcome={localSession.outcome}
                   roundNumber={localSession.roundNumber}
                   subtitle={
