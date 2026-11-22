@@ -135,11 +135,9 @@ export function Header({
         <div className="bg-indigo-600 text-white text-xs font-medium py-1.5 px-4 flex items-center justify-center gap-2">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
           <span>
-            {connectionStatus === 'waking'
-              ? 'Waking up game server... (Render free tier cold start may take a few seconds)'
-              : connectionStatus === 'reconnecting'
-              ? 'Reconnecting to room...'
-              : 'Connecting to game server...'}
+            {connectionStatus === 'reconnecting'
+              ? 'Reconnecting to the game...'
+              : 'Connecting to the game...'}
           </span>
         </div>
       )}
