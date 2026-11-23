@@ -6,6 +6,7 @@ interface ScoreboardProps {
   players: Array<Player & { score: number; connected?: boolean }>;
   currentPlayerId: string;
   viewerPlayerId?: string;
+  playerColors?: Record<string, string>;
   outcome: GameOutcome;
   roundNumber: number;
   subtitle?: string;
@@ -17,6 +18,7 @@ export function Scoreboard({
   players,
   currentPlayerId,
   viewerPlayerId,
+  playerColors,
   outcome,
   roundNumber,
   subtitle,
@@ -68,7 +70,7 @@ export function Scoreboard({
                   <span
                     className={[
                       'w-2.5 h-2.5 rounded-full shrink-0',
-                      idx === 0 ? 'bg-indigo-600' : 'bg-rose-500',
+                      playerColors?.[p.id] ?? (idx === 0 ? 'bg-indigo-600' : 'bg-rose-500'),
                       isTurn ? 'animate-pulse' : '',
                     ].join(' ')}
                   />

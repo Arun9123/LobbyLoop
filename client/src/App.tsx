@@ -29,6 +29,24 @@ interface LocalSession {
   outcome: GameOutcome;
 }
 
+function getPlayerDotColors(gameState: unknown): Record<string, string> {
+  const state = gameState as {
+    colors?: Record<string, string>;
+    marks?: Record<string, string>;
+  } | null;
+  const map: Record<string, string> = {};
+  if (state?.colors) {
+    for (const [pid, color] of Object.entries(state.colors)) {
+      map[pid] = color === 'coral' ? 'bg-rose-500' : 'bg-amber-400';
+    }
+  } else if (state?.marks) {
+    for (const [pid, mark] of Object.entries(state.marks)) {
+      map[pid] = mark === 'X' ? 'bg-indigo-600' : 'bg-rose-500';
+    }
+  }
+  return map;
+}
+
 export function App() {
   const [player, setPlayer] = useState<Player>(() => getOrCreatePlayer());
   const sessionId = useMemo(() => getOrCreateSessionId(), []);
@@ -332,6 +350,7 @@ export function App() {
                     players={room.players}
                     currentPlayerId={currentTurnPlayerId}
                     viewerPlayerId={myRoomPlayerId}
+                    playerColors={getPlayerDotColors(room.gameState)}
                     outcome={outcome}
                     roundNumber={room.roundNumber}
                     subtitle={`Room ${room.code}`}
@@ -372,6 +391,7 @@ export function App() {
                   viewerPlayerId={
                     localSession.mode === 'single' ? player.id : undefined
                   }
+                  playerColors={getPlayerDotColors(localSession.gameState)}
                   outcome={localSession.outcome}
                   roundNumber={localSession.roundNumber}
                   subtitle={
@@ -442,16 +462,6 @@ export function App() {
               </h1>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {GAME_MODULES.map((game) => (
-                <GameCard
-                  key={game.id}
-                  game={game}
-                  onSelect={() => handleSelectGame(game.id)}
-                />
-              ))}
-            </div>
-
             <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
@@ -507,6 +517,16 @@ export function App() {
                   Join
                 </button>
               </form>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {GAME_MODULES.map((game) => (
+                <GameCard
+                  key={game.id}
+                  game={game}
+                  onSelect={() => handleSelectGame(game.id)}
+                />
+              ))}
             </div>
           </div>
         )}
