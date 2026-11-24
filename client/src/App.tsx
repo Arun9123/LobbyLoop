@@ -37,7 +37,10 @@ function getPlayerDotColors(gameState: unknown): Record<string, string> {
   const map: Record<string, string> = {};
   if (state?.colors) {
     for (const [pid, color] of Object.entries(state.colors)) {
-      map[pid] = color === 'coral' ? 'bg-rose-500' : 'bg-amber-400';
+      if (color === 'coral') map[pid] = 'bg-rose-500';
+      else if (color === 'amber') map[pid] = 'bg-amber-400';
+      else if (color === 'indigo') map[pid] = 'bg-indigo-600';
+      else if (color === 'rose') map[pid] = 'bg-rose-500';
     }
   } else if (state?.marks) {
     for (const [pid, mark] of Object.entries(state.marks)) {
