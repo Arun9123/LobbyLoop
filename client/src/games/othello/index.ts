@@ -1,0 +1,28 @@
+import type { GameModule } from '../../types/game';
+import { OthelloCardArt } from './Art';
+import { OthelloBoard } from './Board';
+import { getBotMove } from './bot';
+import {
+  applyMove,
+  createInitialState,
+  evaluateOutcome,
+  type OthelloMove,
+  type OthelloState,
+} from './rules';
+
+export const othelloGame: GameModule<OthelloState, OthelloMove> = {
+  id: 'othello',
+  name: 'Othello',
+  tagline: 'Flank opponent discs on a 6×6 board to flip them.',
+  minPlayers: 2,
+  maxPlayers: 2,
+  supportsSinglePlayer: true,
+  supportsPassAndPlay: true,
+  supportsRoom: true,
+  createInitialState,
+  applyMove,
+  evaluateOutcome,
+  getBotMove,
+  Board: OthelloBoard,
+  CardArt: OthelloCardArt,
+};
