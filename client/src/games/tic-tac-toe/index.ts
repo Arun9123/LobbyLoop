@@ -7,7 +7,7 @@ import { applyMove, createInitialState, evaluateOutcome, type TicTacToeMove, typ
 export const ticTacToeGame: GameModule<TicTacToeState, TicTacToeMove> = {
   id: 'tic-tac-toe',
   name: 'Tic-Tac-Toe',
-  tagline: 'Classic 3×3 tactics with a sharp Minimax bot.',
+  tagline: 'Quick 3×3 rounds - line up three in a row to win.',
   minPlayers: 2,
   maxPlayers: 2,
   supportsSinglePlayer: true,
