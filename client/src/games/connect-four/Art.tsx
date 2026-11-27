@@ -1,7 +1,7 @@
 export function ConnectFourCardArt({ className = 'w-full h-full' }: { className?: string }) {
   return (
     <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">
-      <rect width="160" height="120" rx="16" fill="#FFF1F2" />
+      <rect width="160" height="120" fill="#FFF1F2" />
       {/* Board body */}
       <rect x="26" y="20" width="108" height="84" rx="12" fill="#312E81" />
       {/* 5x4 stylized slots */}

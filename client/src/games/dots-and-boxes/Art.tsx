@@ -1,7 +1,7 @@
 export function DotsAndBoxesCardArt({ className = 'w-full h-full' }: { className?: string }) {
   return (
     <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">
-      <rect width="160" height="120" rx="16" fill="#F0FDF4" />
+      <rect width="160" height="120" fill="#F0FDF4" />
       {/* Claimed boxes */}
       <rect x="44" y="24" width="36" height="36" rx="4" fill="#E0E7FF" />
       <rect x="80" y="60" width="36" height="36" rx="4" fill="#FFE4E6" />

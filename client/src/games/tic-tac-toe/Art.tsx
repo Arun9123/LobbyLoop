@@ -1,7 +1,7 @@
 export function TicTacToeCardArt({ className = 'w-full h-full' }: { className?: string }) {
   return (
     <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">
-      <rect width="160" height="120" rx="16" fill="#EEF2FF" />
+      <rect width="160" height="120" fill="#EEF2FF" />
       {/* Square 3x3 grid (90x90 centered: x=35..125, y=15..105) */}
       <line x1="65" y1="15" x2="65" y2="105" stroke="#C7D2FE" strokeWidth="3.5" strokeLinecap="round" />
       <line x1="95" y1="15" x2="95" y2="105" stroke="#C7D2FE" strokeWidth="3.5" strokeLinecap="round" />
