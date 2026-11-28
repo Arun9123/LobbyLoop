@@ -4,7 +4,7 @@ import type { Player } from '../../types/player';
 export const ROWS = 6;
 export const COLS = 7;
 
-export type DiscColor = 'coral' | 'amber';
+export type DiscColor = 'blue' | 'red';
 
 export interface ConnectFourState {
   board: Array<Array<string | null>>;
@@ -25,8 +25,8 @@ export function createInitialState(players: Player[]): ConnectFourState {
     board: Array.from({ length: ROWS }, () => Array<string | null>(COLS).fill(null)),
     players: [p1.id, p2.id],
     colors: {
-      [p1.id]: 'coral',
-      [p2.id]: 'amber',
+      [p1.id]: 'blue',
+      [p2.id]: 'red',
     },
     currentPlayerId: p1.id,
     moveCount: 0,

@@ -60,7 +60,7 @@ export function DotsAndBoxesBoard({
                   >
                     <span
                       className={[
-                        'w-full h-2 rounded-full transition-all duration-150',
+                        'w-full h-2 transition-all duration-150',
                         color === 'indigo'
                           ? 'bg-indigo-600'
                           : color === 'rose'
@@ -97,7 +97,7 @@ export function DotsAndBoxesBoard({
                   >
                     <span
                       className={[
-                        'h-full w-2 rounded-full transition-all duration-150',
+                        'h-full w-2 transition-all duration-150',
                         color === 'indigo'
                           ? 'bg-indigo-600'
                           : color === 'rose'
@@ -122,23 +122,14 @@ export function DotsAndBoxesBoard({
                 <div
                   key={`${gr}-${gc}`}
                   className={[
-                    'w-full h-10 sm:h-12 rounded-lg transition-all duration-200 flex items-center justify-center',
+                    'w-full h-10 sm:h-12 rounded-lg transition-all duration-200',
                     boxColor === 'indigo'
-                      ? 'bg-indigo-100/90 animate-pop-in'
+                      ? 'bg-indigo-300/80 animate-pop-in'
                       : boxColor === 'rose'
-                      ? 'bg-rose-100/90 animate-pop-in'
+                      ? 'bg-rose-300/80 animate-pop-in'
                       : 'bg-transparent',
                   ].join(' ')}
-                >
-                  {boxColor && (
-                    <span
-                      className={[
-                        'w-3 h-3 rounded-full',
-                        boxColor === 'indigo' ? 'bg-indigo-500' : 'bg-rose-500',
-                      ].join(' ')}
-                    />
-                  )}
-                </div>
+                />
               );
             })
           )}

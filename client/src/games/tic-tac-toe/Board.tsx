@@ -3,15 +3,15 @@ import { MarkO, MarkX } from './Art';
 import type { TicTacToeMove, TicTacToeState } from './rules';
 
 const CELL_CENTERS: ReadonlyArray<[number, number]> = [
-  [50, 50],
-  [150, 50],
-  [250, 50],
-  [50, 150],
+  [46.5, 46.5],
+  [150, 46.5],
+  [253.5, 46.5],
+  [46.5, 150],
   [150, 150],
-  [250, 150],
-  [50, 250],
-  [150, 250],
-  [250, 250],
+  [253.5, 150],
+  [46.5, 253.5],
+  [150, 253.5],
+  [253.5, 253.5],
 ];
 
 export function TicTacToeBoard({
@@ -24,6 +24,10 @@ export function TicTacToeBoard({
   const hasWinner = outcome.status === 'won' && winningLine.length === 3;
   const startCoord = hasWinner ? CELL_CENTERS[winningLine[0]] : null;
   const endCoord = hasWinner ? CELL_CENTERS[winningLine[2]] : null;
+  const winStrokeColor =
+    outcome.status === 'won' && state.marks[outcome.winnerId] === 'O'
+      ? '#F43F5E'
+      : '#4F46E5';
 
   return (
     <div className="relative w-full max-w-[340px] mx-auto aspect-square select-none">
@@ -80,11 +84,11 @@ export function TicTacToeBoard({
             y1={startCoord[1]}
             x2={endCoord[0]}
             y2={endCoord[1]}
-            stroke="#4F46E5"
-            strokeWidth="10"
+            stroke={winStrokeColor}
+            strokeWidth="4.5"
             strokeLinecap="round"
-            strokeDasharray="400"
-            className="animate-draw-line opacity-85"
+            strokeDasharray="7 7"
+            className="opacity-90"
           />
         </svg>
       )}

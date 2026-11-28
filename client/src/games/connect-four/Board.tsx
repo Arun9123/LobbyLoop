@@ -14,7 +14,7 @@ export function ConnectFourBoard({
   const isWinningCell = (r: number, c: number) =>
     winningCells.some(([wr, wc]) => wr === r && wc === c);
 
-  const activeColor = state.colors[state.currentPlayerId] ?? 'coral';
+  const activeColor = state.colors[state.currentPlayerId] ?? 'blue';
 
   return (
     <div className="w-full max-w-[390px] mx-auto select-none">
@@ -30,7 +30,7 @@ export function ConnectFourBoard({
                 <div
                   className={[
                     'w-4 h-4 rounded-full transition-opacity duration-150 shadow-sm',
-                    activeColor === 'coral' ? 'bg-rose-500' : 'bg-amber-400',
+                    activeColor === 'blue' ? 'bg-indigo-500' : 'bg-rose-500',
                   ].join(' ')}
                 />
               )}
@@ -40,7 +40,7 @@ export function ConnectFourBoard({
       </div>
 
       {/* Main 7x6 board */}
-      <div className="bg-indigo-950 p-2.5 sm:p-3 rounded-3xl shadow-md border border-indigo-900">
+      <div className="bg-slate-700 p-2.5 sm:p-3 rounded-3xl shadow-md border border-slate-600">
         <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
           {Array.from({ length: ROWS }).map((_, r) =>
             Array.from({ length: COLS }).map((__, c) => {
@@ -63,7 +63,7 @@ export function ConnectFourBoard({
                   onClick={() => onMove({ col: c })}
                   aria-label={`Column ${c + 1}, Row ${r + 1}${discColor ? `, ${discColor}` : ''}`}
                   className={[
-                    'relative aspect-square rounded-full bg-indigo-900/90 p-0.5',
+                    'relative aspect-square rounded-full bg-slate-800/90 p-0.5',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80',
                     canClick ? 'cursor-pointer' : 'cursor-default',
                   ].join(' ')}
@@ -72,9 +72,9 @@ export function ConnectFourBoard({
                     <span
                       className={[
                         'block w-full h-full rounded-full shadow-inner',
-                        discColor === 'coral'
-                          ? 'bg-gradient-to-br from-rose-400 to-rose-600'
-                          : 'bg-gradient-to-br from-amber-300 to-amber-500',
+                        discColor === 'blue'
+                          ? 'bg-gradient-to-br from-indigo-400 to-indigo-600'
+                          : 'bg-gradient-to-br from-rose-400 to-rose-600',
                         isLast ? 'animate-drop-in' : '',
                         isWin
                           ? 'ring-[3px] ring-white shadow-[0_0_12px_rgba(255,255,255,0.75)] scale-[1.03]'

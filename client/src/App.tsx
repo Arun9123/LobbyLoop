@@ -37,10 +37,8 @@ function getPlayerDotColors(gameState: unknown): Record<string, string> {
   const map: Record<string, string> = {};
   if (state?.colors) {
     for (const [pid, color] of Object.entries(state.colors)) {
-      if (color === 'coral') map[pid] = 'bg-rose-500';
-      else if (color === 'amber') map[pid] = 'bg-amber-400';
-      else if (color === 'indigo') map[pid] = 'bg-indigo-600';
-      else if (color === 'rose') map[pid] = 'bg-rose-500';
+      if (color === 'blue' || color === 'indigo') map[pid] = 'bg-indigo-600';
+      else if (color === 'red' || color === 'rose') map[pid] = 'bg-rose-500';
       else if (color === 'dark') map[pid] = 'bg-slate-900';
       else if (color === 'emerald') map[pid] = 'bg-emerald-400';
     }
@@ -50,6 +48,29 @@ function getPlayerDotColors(gameState: unknown): Record<string, string> {
     }
   }
   return map;
+}
+
+function getTurnBackgroundClass(gameState: unknown, outcome: GameOutcome): string {
+  if (outcome.status !== 'ongoing' || !gameState) return 'bg-slate-50';
+  const state = gameState as {
+    currentPlayerId?: string;
+    colors?: Record<string, string>;
+    marks?: Record<string, string>;
+  };
+  const pid = state.currentPlayerId;
+  if (!pid) return 'bg-slate-50';
+
+  const color = state.colors?.[pid];
+  if (color === 'blue' || color === 'indigo') return 'bg-indigo-100';
+  if (color === 'red' || color === 'rose') return 'bg-rose-100';
+  if (color === 'dark') return 'bg-slate-200';
+  if (color === 'emerald') return 'bg-emerald-100';
+
+  const mark = state.marks?.[pid];
+  if (mark === 'X') return 'bg-indigo-100';
+  if (mark === 'O') return 'bg-rose-100';
+
+  return 'bg-slate-50';
 }
 
 export function App() {
@@ -296,8 +317,16 @@ export function App() {
       player.id
     : player.id;
 
+  const activeBgClass = room
+    ? room.phase === 'playing' && room.gameState
+      ? getTurnBackgroundClass(room.gameState, room.outcome ?? { status: 'ongoing' })
+      : 'bg-slate-50'
+    : localSession
+    ? getTurnBackgroundClass(localSession.gameState, localSession.outcome)
+    : 'bg-slate-50';
+
   return (
-    <div className="min-h-dvh flex flex-col bg-slate-50 text-slate-900">
+    <div className={`min-h-dvh flex flex-col text-slate-900 transition-colors duration-300 ${activeBgClass}`}>
       <Header
         player={player}
         onUpdateName={handleUpdateName}
