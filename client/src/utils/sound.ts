@@ -44,19 +44,20 @@ export function playWinSound(): void {
     if (ctx.state === 'suspended') {
       void ctx.resume();
     }
-    const notes = [523.25, 659.25, 783.99];
+    const notes = [392.0, 523.25, 659.25, 783.99]; // G4 -> C5 -> E5 -> G5
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      const start = ctx.currentTime + idx * 0.075;
-      osc.type = 'triangle';
+      const start = ctx.currentTime + idx * 0.08;
+      const duration = idx === notes.length - 1 ? 0.24 : 0.09;
+      osc.type = 'square';
       osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.06, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+      gain.gain.setValueAtTime(0.04, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(start);
-      osc.stop(start + 0.19);
+      osc.stop(start + duration + 0.01);
     });
   } catch {
     // Ignore audio errors

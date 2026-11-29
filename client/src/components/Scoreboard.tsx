@@ -1,4 +1,4 @@
-import { ArrowLeft, RotateCcw, Trophy } from 'lucide-react';
+import { ArrowLeft, Handshake, RotateCcw, Trophy } from 'lucide-react';
 import type { GameOutcome } from '../types/game';
 import type { Player } from '../types/player';
 
@@ -98,33 +98,39 @@ export function Scoreboard({
         })}
       </div>
 
-      {/* Post-game banner */}
+      {/* Post-game floating bottom banner (zero layout shift) */}
       {outcome.status !== 'ongoing' && (
-        <div className="rounded-2xl bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-3 animate-pop-in">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-              <Trophy className="w-4 h-4 text-amber-300" />
-            </div>
-            <div>
-              <div className="text-sm font-bold leading-tight">
-                {outcome.status === 'won'
-                  ? `${winner?.name ?? 'Player'} wins!`
-                  : "It's a draw!"}
+        <div className="fixed bottom-4 inset-x-4 z-40 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-900 text-white px-4 py-3 shadow-xl border border-slate-800 flex items-center justify-between gap-3 animate-pop-in">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                {outcome.status === 'won' ? (
+                  <Trophy className="w-4 h-4 text-amber-300" />
+                ) : (
+                  <Handshake className="w-4 h-4 text-sky-300" />
+                )}
               </div>
-              <div className="text-[11px] text-slate-300">
-                Ready for round {roundNumber + 1}?
+              <div>
+                <div className="text-sm font-bold leading-tight">
+                  {outcome.status === 'won'
+                    ? `${winner?.name ?? 'Player'} wins!`
+                    : "It's a draw!"}
+                </div>
+                <div className="text-[11px] text-slate-300">
+                  Ready for round {roundNumber + 1}?
+                </div>
               </div>
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={onPlayAgain}
-            className="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Play Again
-          </button>
+            <button
+              type="button"
+              onClick={onPlayAgain}
+              className="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Play Again
+            </button>
+          </div>
         </div>
       )}
     </div>
