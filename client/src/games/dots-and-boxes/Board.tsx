@@ -8,10 +8,20 @@ export function DotsAndBoxesBoard({
   disabled = false,
 }: GameBoardProps<DotsAndBoxesState, DotsAndBoxesMove>) {
   const canPlay = !disabled && outcome.status === 'ongoing';
-
-  // 7x7 CSS grid: even indices = dots/edges, odd indices = boxes
-  // Actually: rows & cols 0..6 (BOX_SIZE * 2 + 1)
   const gridSize = BOX_SIZE * 2 + 1;
+
+  const getEdgeClass = (owner: string | null, isLast: boolean) => {
+    if (!owner) {
+      return canPlay
+        ? 'bg-slate-200/85 group-hover:bg-indigo-300'
+        : 'bg-slate-100';
+    }
+    if (isLast) {
+      const color = state.colors[owner];
+      return color === 'indigo' ? 'bg-indigo-500' : 'bg-rose-500';
+    }
+    return 'bg-slate-700';
+  };
 
   return (
     <div className="w-full max-w-[340px] mx-auto select-none">
@@ -19,8 +29,8 @@ export function DotsAndBoxesBoard({
         <div
           className="grid items-center justify-items-center"
           style={{
-            gridTemplateColumns: `repeat(${BOX_SIZE}, 16px 1fr) 16px`,
-            gridTemplateRows: `repeat(${BOX_SIZE}, 16px 1fr) 16px`,
+            gridTemplateColumns: `repeat(${BOX_SIZE}, 14px 1fr) 14px`,
+            gridTemplateRows: `repeat(${BOX_SIZE}, 14px 1fr) 14px`,
           }}
         >
           {Array.from({ length: gridSize }).map((_, gr) =>
@@ -38,12 +48,11 @@ export function DotsAndBoxesBoard({
                 );
               }
 
-              // 2. Horizontal Edge
+              // 2. Horizontal Edge (overlaps slightly behind dots for seamless join)
               if (isDotRow && !isDotCol) {
                 const r = gr / 2;
                 const c = (gc - 1) / 2;
                 const owner = state.hEdges[r][c];
-                const color = owner ? state.colors[owner] : null;
                 const isLast =
                   state.lastMove?.type === 'h' &&
                   state.lastMove.r === r &&
@@ -56,31 +65,23 @@ export function DotsAndBoxesBoard({
                     disabled={!canPlay || owner !== null}
                     onClick={() => onMove({ type: 'h', r, c })}
                     aria-label={`Horizontal edge ${r},${c}`}
-                    className="w-full h-7 flex items-center justify-center group focus:outline-none"
+                    className="w-[calc(100%+8px)] -mx-1 h-7 flex items-center justify-center group focus:outline-none"
                   >
                     <span
                       className={[
-                        'w-full h-2 transition-all duration-150',
-                        color === 'indigo'
-                          ? 'bg-indigo-600'
-                          : color === 'rose'
-                          ? 'bg-rose-500'
-                          : canPlay
-                          ? 'bg-slate-200 group-hover:bg-indigo-300'
-                          : 'bg-slate-100',
-                        isLast ? 'ring-2 ring-offset-1 ring-slate-400' : '',
+                        'w-full h-2 transition-colors duration-150',
+                        getEdgeClass(owner, isLast),
                       ].join(' ')}
                     />
                   </button>
                 );
               }
 
-              // 3. Vertical Edge
+              // 3. Vertical Edge (overlaps slightly behind dots for seamless join)
               if (!isDotRow && isDotCol) {
                 const r = (gr - 1) / 2;
                 const c = gc / 2;
                 const owner = state.vEdges[r][c];
-                const color = owner ? state.colors[owner] : null;
                 const isLast =
                   state.lastMove?.type === 'v' &&
                   state.lastMove.r === r &&
@@ -93,19 +94,12 @@ export function DotsAndBoxesBoard({
                     disabled={!canPlay || owner !== null}
                     onClick={() => onMove({ type: 'v', r, c })}
                     aria-label={`Vertical edge ${r},${c}`}
-                    className="h-10 sm:h-12 w-6 flex items-center justify-center group focus:outline-none"
+                    className="h-[calc(100%+8px)] -my-1 w-7 flex items-center justify-center group focus:outline-none"
                   >
                     <span
                       className={[
-                        'h-full w-2 transition-all duration-150',
-                        color === 'indigo'
-                          ? 'bg-indigo-600'
-                          : color === 'rose'
-                          ? 'bg-rose-500'
-                          : canPlay
-                          ? 'bg-slate-200 group-hover:bg-indigo-300'
-                          : 'bg-slate-100',
-                        isLast ? 'ring-2 ring-offset-1 ring-slate-400' : '',
+                        'h-full w-2 transition-colors duration-150',
+                        getEdgeClass(owner, isLast),
                       ].join(' ')}
                     />
                   </button>
@@ -122,11 +116,11 @@ export function DotsAndBoxesBoard({
                 <div
                   key={`${gr}-${gc}`}
                   className={[
-                    'w-full h-10 sm:h-12 rounded-lg transition-all duration-200',
+                    'w-full h-11 sm:h-12 transition-colors duration-200',
                     boxColor === 'indigo'
-                      ? 'bg-indigo-300/80 animate-pop-in'
+                      ? 'bg-indigo-500 animate-pop-in'
                       : boxColor === 'rose'
-                      ? 'bg-rose-300/80 animate-pop-in'
+                      ? 'bg-rose-500 animate-pop-in'
                       : 'bg-transparent',
                   ].join(' ')}
                 />
