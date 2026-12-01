@@ -3,12 +3,14 @@ import { ticTacToeGame } from './tic-tac-toe';
 import { connectFourGame } from './connect-four';
 import { dotsAndBoxesGame } from './dots-and-boxes';
 import { othelloGame } from './othello';
+import { battleshipGame } from './battleship';
 
 export const GAME_MODULES: GameModule<any, any>[] = [
   ticTacToeGame,
   connectFourGame,
   dotsAndBoxesGame,
   othelloGame,
+  battleshipGame,
 ];
 
 export function getGameModule(gameId: string): GameModule<any, any> | undefined {

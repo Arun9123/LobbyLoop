@@ -7,6 +7,7 @@ interface ScoreboardProps {
   currentPlayerId: string;
   viewerPlayerId?: string;
   playerColors?: Record<string, string>;
+  playerStatuses?: Record<string, string>;
   outcome: GameOutcome;
   roundNumber: number;
   subtitle?: string;
@@ -19,6 +20,7 @@ export function Scoreboard({
   currentPlayerId,
   viewerPlayerId,
   playerColors,
+  playerStatuses,
   outcome,
   roundNumber,
   subtitle,
@@ -50,7 +52,8 @@ export function Scoreboard({
       {/* Player Score Cards */}
       <div className="grid grid-cols-2 gap-2.5">
         {players.map((p, idx) => {
-          const isTurn = outcome.status === 'ongoing' && p.id === currentPlayerId;
+          const customStatus = playerStatuses?.[p.id];
+          const isTurn = !customStatus && outcome.status === 'ongoing' && p.id === currentPlayerId;
           const isWinner = outcome.status === 'won' && p.id === outcome.winnerId;
 
           return (
@@ -87,6 +90,8 @@ export function Scoreboard({
                   ? 'Disconnected'
                   : isWinner
                   ? 'Winner!'
+                  : customStatus
+                  ? customStatus
                   : isTurn
                   ? !viewerPlayerId || viewerPlayerId === p.id
                     ? 'Your turn'

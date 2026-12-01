@@ -3,12 +3,14 @@ import { ticTacToeServerGame } from './tic-tac-toe/rules.js';
 import { connectFourServerGame } from './connect-four/rules.js';
 import { dotsAndBoxesServerGame } from './dots-and-boxes/rules.js';
 import { othelloServerGame } from './othello/rules.js';
+import { battleshipServerGame } from './battleship/rules.js';
 
 const games: Record<string, ServerGameModule<any, any>> = {
   [ticTacToeServerGame.id]: ticTacToeServerGame,
   [connectFourServerGame.id]: connectFourServerGame,
   [dotsAndBoxesServerGame.id]: dotsAndBoxesServerGame,
   [othelloServerGame.id]: othelloServerGame,
+  [battleshipServerGame.id]: battleshipServerGame,
 };
 
 export function getServerGame(gameId: string): ServerGameModule<any, any> | undefined {

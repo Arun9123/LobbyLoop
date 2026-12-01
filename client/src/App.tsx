@@ -53,10 +53,12 @@ function getPlayerDotColors(gameState: unknown): Record<string, string> {
 function getTurnBackgroundClass(gameState: unknown, outcome: GameOutcome): string {
   if (outcome.status !== 'ongoing' || !gameState) return 'bg-slate-50';
   const state = gameState as {
+    phase?: string;
     currentPlayerId?: string;
     colors?: Record<string, string>;
     marks?: Record<string, string>;
   };
+  if (state.phase === 'placement') return 'bg-slate-50';
   const pid = state.currentPlayerId;
   if (!pid) return 'bg-slate-50';
 
@@ -71,6 +73,16 @@ function getTurnBackgroundClass(gameState: unknown, outcome: GameOutcome): strin
   if (mark === 'O') return 'bg-rose-100';
 
   return 'bg-slate-50';
+}
+
+function getPlacementStatuses(gameState: unknown): Record<string, string> | undefined {
+  const state = gameState as { phase?: string; ready?: Record<string, boolean> } | null;
+  if (state?.phase !== 'placement' || !state.ready) return undefined;
+  const statuses: Record<string, string> = {};
+  for (const [pid, isReady] of Object.entries(state.ready)) {
+    statuses[pid] = isReady ? 'Ready' : 'Placing...';
+  }
+  return statuses;
 }
 
 export function App() {
@@ -226,11 +238,38 @@ export function App() {
       const game = getGameModule(prev.gameId);
       if (!game) return prev;
 
-      const activeId = prev.gameState.currentPlayerId as string;
+      let activeId = prev.gameState.currentPlayerId as string;
+      if (
+        prev.gameId === 'battleship' &&
+        prev.gameState.phase === 'placement'
+      ) {
+        activeId = !prev.gameState.ready[prev.players[0].id]
+          ? prev.players[0].id
+          : prev.players[1].id;
+      }
+
       const result = game.applyMove(prev.gameState, activeId, move);
       if (!result.ok) return prev;
 
-      const nextOutcome = game.evaluateOutcome(result.state);
+      let finalState = result.state;
+      // In Single Player Battleship, bot places its fleet immediately after human
+      if (
+        prev.gameId === 'battleship' &&
+        prev.mode === 'single' &&
+        finalState.phase === 'placement' &&
+        !finalState.ready['bot'] &&
+        game.getBotMove
+      ) {
+        const botPlacement = game.getBotMove(
+          finalState,
+          'bot',
+          prev.difficulty ?? 'medium'
+        );
+        const botRes = game.applyMove(finalState, 'bot', botPlacement);
+        if (botRes.ok) finalState = botRes.state;
+      }
+
+      const nextOutcome = game.evaluateOutcome(finalState);
       let nextPlayers = prev.players;
 
       if (nextOutcome.status === 'won') {
@@ -245,7 +284,7 @@ export function App() {
       return {
         ...prev,
         players: nextPlayers,
-        gameState: result.state,
+        gameState: finalState,
         outcome: nextOutcome,
       };
     });
@@ -376,7 +415,12 @@ export function App() {
               const currentTurnPlayerId = (room.gameState as { currentPlayerId: string })
                 .currentPlayerId;
               const outcome = room.outcome ?? { status: 'ongoing' as const };
-              const isMyTurn = currentTurnPlayerId === myRoomPlayerId;
+              const isPlacement =
+                room.gameId === 'battleship' &&
+                (room.gameState as { phase?: string }).phase === 'placement';
+              const isMyTurn = isPlacement
+                ? !(room.gameState as { ready?: Record<string, boolean> }).ready?.[myRoomPlayerId]
+                : currentTurnPlayerId === myRoomPlayerId;
 
               return (
                 <div className="space-y-5">
@@ -385,6 +429,7 @@ export function App() {
                     currentPlayerId={currentTurnPlayerId}
                     viewerPlayerId={myRoomPlayerId}
                     playerColors={getPlayerDotColors(room.gameState)}
+                    playerStatuses={getPlacementStatuses(room.gameState)}
                     outcome={outcome}
                     roundNumber={room.roundNumber}
                     subtitle={`Room ${room.code}`}
@@ -393,7 +438,9 @@ export function App() {
                   />
                   <Board
                     state={room.gameState}
-                    currentPlayerId={currentTurnPlayerId}
+                    currentPlayerId={
+                      room.gameId === 'battleship' ? myRoomPlayerId : currentTurnPlayerId
+                    }
                     players={room.players}
                     outcome={outcome}
                     disabled={!isMyTurn || outcome.status !== 'ongoing'}
@@ -426,6 +473,7 @@ export function App() {
                     localSession.mode === 'single' ? player.id : undefined
                   }
                   playerColors={getPlayerDotColors(localSession.gameState)}
+                  playerStatuses={getPlacementStatuses(localSession.gameState)}
                   outcome={localSession.outcome}
                   roundNumber={localSession.roundNumber}
                   subtitle={
