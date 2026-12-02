@@ -72,7 +72,7 @@ test('roomManager supports create, join, reconnect via sessionId, playAgain, and
   if (!created.ok) return;
 
   const code = created.room.code;
-  assert.equal(code.length, 4);
+  assert.equal(code.length, 6);
 
   const joined = manager.joinRoom(code, p2, 'sess-2', 'sock-2');
   assert.equal(joined.ok, true);

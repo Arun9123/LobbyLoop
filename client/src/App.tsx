@@ -152,7 +152,7 @@ export function App() {
 
     const params = new URLSearchParams(window.location.search);
     const roomParam = params.get('room');
-    if (roomParam && roomParam.trim().length === 4) {
+    if (roomParam && roomParam.trim().length === 6) {
       const cleanCode = roomParam.trim().toUpperCase();
       void joinRoom(cleanCode);
       return;
@@ -552,7 +552,7 @@ export function App() {
                   </div>
                   <div>
                     <div className="text-sm font-semibold text-slate-900">Play with Friends</div>
-                    <div className="text-xs text-slate-500">Create a room or join with a 4-letter code</div>
+                    <div className="text-xs text-slate-500">Create a room or join with a 6-letter code</div>
                   </div>
                 </div>
                 <button
@@ -573,7 +573,7 @@ export function App() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (homeRoomCode.trim().length === 4) {
+                  if (homeRoomCode.trim().length === 6) {
                     void joinRoom(homeRoomCode.trim().toUpperCase());
                   }
                 }}
@@ -584,16 +584,16 @@ export function App() {
                   value={homeRoomCode}
                   onChange={(e) =>
                     setHomeRoomCode(
-                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4)
+                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
                     )
                   }
-                  placeholder="Enter 4-char code (e.g. K7M2)"
-                  maxLength={4}
+                  placeholder="Enter 6-char room code"
+                  maxLength={6}
                   className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono uppercase tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
                 <button
                   type="submit"
-                  disabled={isConnecting || homeRoomCode.trim().length < 4}
+                  disabled={isConnecting || homeRoomCode.trim().length < 6}
                   className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
                 >
                   Join

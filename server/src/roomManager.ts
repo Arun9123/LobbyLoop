@@ -69,7 +69,7 @@ export class RoomManager {
   private generateCode(): string {
     for (let attempt = 0; attempt < 50; attempt++) {
       let code = '';
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 6; i++) {
         code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
       }
       if (!this.rooms.has(code)) {

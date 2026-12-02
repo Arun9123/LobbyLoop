@@ -139,7 +139,7 @@ export function ModeSelector({
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-slate-900">Room Multiplayer</div>
-                  <div className="text-xs text-slate-500">Live 4-letter room across devices</div>
+                  <div className="text-xs text-slate-500">Live 6-letter room across devices</div>
                 </div>
               </div>
               <button
@@ -160,7 +160,7 @@ export function ModeSelector({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (roomCode.trim().length === 4) {
+                if (roomCode.trim().length === 6) {
                   void onJoinRoom(roomCode.trim().toUpperCase());
                 }
               }}
@@ -169,14 +169,14 @@ export function ModeSelector({
               <input
                 type="text"
                 value={roomCode}
-                onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
-                placeholder="Enter 4-char code (e.g. K7M2)"
-                maxLength={4}
+                onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+                placeholder="Enter 6-char code (e.g. K7M2P9)"
+                maxLength={6}
                 className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono uppercase tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <button
                 type="submit"
-                disabled={isConnecting || roomCode.trim().length < 4}
+                disabled={isConnecting || roomCode.trim().length < 6}
                 className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 text-xs font-semibold text-slate-800 transition-colors"
               >
                 Join

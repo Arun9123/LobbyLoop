@@ -19,9 +19,20 @@ export function RoomLobby({
   onLeaveRoom,
 }: RoomLobbyProps) {
   const [copied, setCopied] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
   const game = getGameModule(room.gameId);
   const isHost = room.hostId === currentPlayerId;
   const canStart = game ? room.players.length >= game.minPlayers : false;
+
+  const copyRoomCode = async () => {
+    try {
+      await navigator.clipboard.writeText(room.code);
+      setCodeCopied(true);
+      window.setTimeout(() => setCodeCopied(false), 2000);
+    } catch {
+      window.prompt('Copy room code:', room.code);
+    }
+  };
 
   const copyInviteLink = async () => {
     const url = `${window.location.origin}/?room=${room.code}`;
@@ -46,6 +57,24 @@ export function RoomLobby({
             <span className="text-2xl font-black font-mono tracking-[0.2em] text-slate-900">
               {room.code}
             </span>
+            <button
+              type="button"
+              onClick={() => void copyRoomCode()}
+              aria-label="Copy room code"
+              title="Copy room code"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+            >
+              {codeCopied ? (
+                <Check className="w-4 h-4 text-emerald-600" />
+              ) : (
+                <Copy className="w-4 h-4" />
+              )}
+            </button>
+            {codeCopied && (
+              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full animate-pop-in">
+                Copied to clipboard
+              </span>
+            )}
           </div>
         </div>
 
