@@ -96,22 +96,31 @@ export function RoomLobby({
         <div className="grid grid-cols-2 gap-2">
           {GAME_MODULES.filter((g) => g.supportsRoom).map((g) => {
             const active = g.id === room.gameId;
+            const tooManyPlayers = room.players.length > g.maxPlayers;
             return (
               <button
                 key={g.id}
                 type="button"
-                disabled={!isHost}
+                disabled={!isHost || tooManyPlayers}
                 onClick={() => void onSwitchGame(g.id)}
                 className={[
                   'px-3 py-2.5 rounded-2xl border text-left transition-all',
                   active
                     ? 'border-indigo-500 bg-indigo-50/70 text-indigo-950'
+                    : tooManyPlayers
+                    ? 'border-slate-200 bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed'
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
                   !isHost ? 'cursor-default opacity-85' : '',
                 ].join(' ')}
               >
                 <div className="text-xs font-bold">{g.name}</div>
-                <div className="text-[11px] text-slate-500">{g.minPlayers} Players</div>
+                <div className="text-[11px] text-slate-500">
+                  {tooManyPlayers
+                    ? `Max ${g.maxPlayers}P`
+                    : g.minPlayers === g.maxPlayers
+                    ? `${g.minPlayers} Players`
+                    : `${g.minPlayers}–${g.maxPlayers} Players`}
+                </div>
               </button>
             );
           })}

@@ -237,6 +237,13 @@ export class RoomManager {
       return { ok: false, error: `Unknown game "${gameId}".` };
     }
 
+    if (room.players.length > game.maxPlayers) {
+      return {
+        ok: false,
+        error: `${game.name} supports up to ${game.maxPlayers} players.`,
+      };
+    }
+
     room.gameId = gameId;
     room.roundNumber = 0;
     room.startingPlayerIndex = 0;

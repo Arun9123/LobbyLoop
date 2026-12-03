@@ -170,7 +170,7 @@ export function ModeSelector({
                 type="text"
                 value={roomCode}
                 onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
-                placeholder="Enter 6-char code (e.g. K7M2P9)"
+                placeholder="Enter 6-char room code"
                 maxLength={6}
                 className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono uppercase tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
