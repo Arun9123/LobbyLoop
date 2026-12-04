@@ -2,4 +2,5 @@ export interface Player {
   id: string;
   name: string;
   isGuest: boolean;
+  avatarId?: string;
 }

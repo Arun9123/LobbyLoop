@@ -3,6 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
+import { connectDB } from './db.js';
+import authRouter from './routes/auth.js';
 import { RoomManager } from './roomManager.js';
 import type { PlayerInfo } from './types.js';
 
@@ -29,6 +31,7 @@ app.use(
   })
 );
 app.use(express.json());
+app.use('/api/auth', authRouter);
 
 const roomManager = new RoomManager();
 
@@ -208,6 +211,8 @@ const cleanupTimer = setInterval(() => {
   roomManager.cleanupStaleRooms();
 }, 60_000);
 cleanupTimer.unref();
+
+void connectDB();
 
 httpServer.listen(PORT, () => {
   console.log(`LobbyLoop server listening on port ${PORT}`);

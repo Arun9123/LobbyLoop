@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, Loader2, Plus, Users, X } from 'lucide-react';
 import { GameCard } from './components/GameCard';
 import { Header } from './components/Header';
 import { ModeSelector } from './components/ModeSelector';
+import { ProfilePage, type AuthUserProfile } from './components/ProfilePage';
 import { RoomLobby } from './components/RoomLobby';
 import { Scoreboard } from './components/Scoreboard';
 import { GAME_MODULES, getGameModule } from './games/registry';
@@ -94,6 +95,11 @@ export function App() {
     const params = new URLSearchParams(window.location.search);
     return params.get('game');
   });
+  const [view, setView] = useState<'home' | 'profile'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('view') === 'profile' ? 'profile' : 'home';
+  });
+  const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [localSession, setLocalSession] = useState<LocalSession | null>(null);
   const [homeRoomCode, setHomeRoomCode] = useState('');
@@ -123,7 +129,9 @@ export function App() {
       const gameParam = params.get('game');
       const modeParam = params.get('mode');
       const roomParam = params.get('room');
+      const viewParam = params.get('view');
 
+      setView(viewParam === 'profile' ? 'profile' : 'home');
       setSelectedGameId(gameParam);
       if (!modeParam) {
         setLocalSession(null);
@@ -170,6 +178,17 @@ export function App() {
     const updated: Player = { ...player, name };
     setPlayer(updated);
     savePlayer(updated);
+  };
+
+  const handleUpdateAvatar = (avatarId: string) => {
+    const updated: Player = { ...player, avatarId };
+    setPlayer(updated);
+    savePlayer(updated);
+  };
+
+  const handleOpenProfile = () => {
+    setView('profile');
+    window.history.pushState({}, '', `${window.location.pathname}?view=profile`);
   };
 
   const handleSelectGame = (gameId: string) => {
@@ -342,6 +361,7 @@ export function App() {
     }
     setLocalSession(null);
     setSelectedGameId(null);
+    setView('home');
     clearError();
     if (window.location.search) {
       window.history.pushState({}, '', window.location.pathname);
@@ -370,11 +390,11 @@ export function App() {
     <div className={`min-h-dvh flex flex-col text-slate-900 transition-colors duration-300 ${activeBgClass}`}>
       <Header
         player={player}
-        onUpdateName={handleUpdateName}
         connectionStatus={connectionStatus}
         soundEnabled={soundEnabled}
         onToggleSound={() => setSoundEnabled((v) => !v)}
         onLogoClick={handleLogoClick}
+        onOpenProfile={handleOpenProfile}
       />
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-7 space-y-5">
@@ -395,8 +415,35 @@ export function App() {
           </div>
         )}
 
-        {/* 1. Live Room View */}
-        {room ? (
+        {/* 1. Profile Page (?view=profile) */}
+        {view === 'profile' ? (
+          <ProfilePage
+            player={player}
+            authUser={authUser}
+            onUpdateName={handleUpdateName}
+            onUpdateAvatar={handleUpdateAvatar}
+            onAuthSuccess={(token, user) => {
+              localStorage.setItem('lobbyloop_auth_token', token);
+              setAuthUser(user);
+              const updated: Player = {
+                id: user.id,
+                name: user.displayName,
+                isGuest: false,
+                avatarId: user.avatarId ?? player.avatarId,
+              };
+              setPlayer(updated);
+              savePlayer(updated);
+            }}
+            onLogout={() => {
+              localStorage.removeItem('lobbyloop_auth_token');
+              setAuthUser(null);
+            }}
+            onBack={() => {
+              setView('home');
+              window.history.pushState({}, '', window.location.pathname);
+            }}
+          />
+        ) : room ? (
           room.phase === 'lobby' ? (
             <RoomLobby
               room={room}
