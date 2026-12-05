@@ -35,7 +35,7 @@ export function RoomLobby({
   };
 
   const copyInviteLink = async () => {
-    const url = `${window.location.origin}/?room=${room.code}`;
+    const url = `${window.location.origin}/room/${room.code}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);

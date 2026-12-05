@@ -88,17 +88,26 @@ function getPlacementStatuses(gameState: unknown): Record<string, string> | unde
   return statuses;
 }
 
+function parsePathRoute(pathname: string) {
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts[0] === 'profile') {
+    return { view: 'profile' as const, gameId: null, roomCode: null, mode: null };
+  }
+  if (parts[0] === 'room' && parts[1]) {
+    return { view: 'home' as const, gameId: null, roomCode: parts[1].toUpperCase(), mode: null };
+  }
+  if (parts[0] === 'game' && parts[1]) {
+    return { view: 'home' as const, gameId: parts[1], roomCode: null, mode: parts[2] ?? null };
+  }
+  return { view: 'home' as const, gameId: null, roomCode: null, mode: null };
+}
+
 export function App() {
   const [player, setPlayer] = useState<Player>(() => getOrCreatePlayer());
   const sessionId = useMemo(() => getOrCreateSessionId(), []);
-  const [selectedGameId, setSelectedGameId] = useState<string | null>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('game');
-  });
-  const [view, setView] = useState<'home' | 'profile'>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('view') === 'profile' ? 'profile' : 'home';
-  });
+  const initialRoute = useMemo(() => parsePathRoute(window.location.pathname), []);
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(initialRoute.gameId);
+  const [view, setView] = useState<'home' | 'profile'>(initialRoute.view);
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [localSession, setLocalSession] = useState<LocalSession | null>(null);
@@ -125,18 +134,14 @@ export function App() {
   // Sync URL with browser Back/Forward buttons
   useEffect(() => {
     const handlePopState = () => {
-      const params = new URLSearchParams(window.location.search);
-      const gameParam = params.get('game');
-      const modeParam = params.get('mode');
-      const roomParam = params.get('room');
-      const viewParam = params.get('view');
+      const route = parsePathRoute(window.location.pathname);
 
-      setView(viewParam === 'profile' ? 'profile' : 'home');
-      setSelectedGameId(gameParam);
-      if (!modeParam) {
+      setView(route.view);
+      setSelectedGameId(route.gameId);
+      if (!route.mode) {
         setLocalSession(null);
       }
-      if (!roomParam && room) {
+      if (!route.roomCode && room) {
         void leaveRoom();
       }
     };
@@ -145,26 +150,24 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [room, leaveRoom]);
 
-  // Keep ?room=CODE in the URL while inside a room
+  // Keep /room/CODE in the URL while inside a room
   useEffect(() => {
     if (room) {
-      const targetSearch = `?room=${room.code}`;
-      if (window.location.search !== targetSearch) {
-        window.history.pushState({}, '', `${window.location.pathname}${targetSearch}`);
+      const targetPath = `/room/${room.code}`;
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
       }
     }
   }, [room]);
 
-  // Auto-join from ?room=K7M2 or reconnect to active room in sessionStorage
+  // Auto-join from /room/K7M2P9 or reconnect to active room in sessionStorage
   useEffect(() => {
     if (didAutoJoinRef.current) return;
     didAutoJoinRef.current = true;
 
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get('room');
-    if (roomParam && roomParam.trim().length === 6) {
-      const cleanCode = roomParam.trim().toUpperCase();
-      void joinRoom(cleanCode);
+    const route = parsePathRoute(window.location.pathname);
+    if (route.roomCode && route.roomCode.length === 6) {
+      void joinRoom(route.roomCode);
       return;
     }
 
@@ -188,12 +191,12 @@ export function App() {
 
   const handleOpenProfile = () => {
     setView('profile');
-    window.history.pushState({}, '', `${window.location.pathname}?view=profile`);
+    window.history.pushState({}, '', '/profile');
   };
 
   const handleSelectGame = (gameId: string) => {
     setSelectedGameId(gameId);
-    window.history.pushState({}, '', `${window.location.pathname}?game=${gameId}`);
+    window.history.pushState({}, '', `/game/${gameId}`);
   };
 
   // Start Single Player
@@ -202,7 +205,7 @@ export function App() {
     const game = getGameModule(selectedGameId);
     if (!game) return;
 
-    window.history.pushState({}, '', `${window.location.pathname}?game=${game.id}&mode=single`);
+    window.history.pushState({}, '', `/game/${game.id}/single`);
 
     const botName =
       difficulty === 'easy'
@@ -234,7 +237,7 @@ export function App() {
     const game = getGameModule(selectedGameId);
     if (!game) return;
 
-    window.history.pushState({}, '', `${window.location.pathname}?game=${game.id}&mode=pass-and-play`);
+    window.history.pushState({}, '', `/game/${game.id}/pass-and-play`);
 
     const players: Array<Player & { score: number }> = [
       { ...player, score: 0 },
@@ -363,8 +366,8 @@ export function App() {
     setSelectedGameId(null);
     setView('home');
     clearError();
-    if (window.location.search) {
-      window.history.pushState({}, '', window.location.pathname);
+    if (window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
     }
   };
 
@@ -440,7 +443,7 @@ export function App() {
             }}
             onBack={() => {
               setView('home');
-              window.history.pushState({}, '', window.location.pathname);
+              window.history.pushState({}, '', '/');
             }}
           />
         ) : room ? (
@@ -534,11 +537,7 @@ export function App() {
                   onBackToLobby={() => {
                     setLocalSession(null);
                     if (selectedGameId) {
-                      window.history.pushState(
-                        {},
-                        '',
-                        `${window.location.pathname}?game=${selectedGameId}`
-                      );
+                      window.history.pushState({}, '', `/game/${selectedGameId}`);
                     }
                   }}
                 />
@@ -563,7 +562,7 @@ export function App() {
               type="button"
               onClick={() => {
                 setSelectedGameId(null);
-                window.history.pushState({}, '', window.location.pathname);
+                window.history.pushState({}, '', '/');
               }}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
             >
