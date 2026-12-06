@@ -19,6 +19,9 @@ import {
 } from './utils/identity';
 import { playTapSound, playWinSound } from './utils/sound';
 
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+const AUTH_TOKEN_KEY = 'lobbyloop_auth_token';
+
 interface LocalSession {
   mode: 'single' | 'pass-and-play';
   gameId: string;
@@ -130,6 +133,36 @@ export function App() {
   } = useSocketRoom(player, sessionId);
 
   const didAutoJoinRef = useRef(false);
+  const lastRecordedMatchRef = useRef<string>('');
+
+  // Restore signed-in Passkey session on page load/refresh
+  useEffect(() => {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) return;
+
+    fetch(`${SERVER_URL}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.ok && data.user) {
+          setAuthUser(data.user);
+          const synced: Player = {
+            id: data.user.id,
+            name: data.user.displayName,
+            isGuest: false,
+            avatarId: data.user.avatarId,
+          };
+          setPlayer(synced);
+          savePlayer(synced);
+        } else {
+          localStorage.removeItem(AUTH_TOKEN_KEY);
+        }
+      })
+      .catch(() => {
+        // Keep offline/guest fallback if server unreachable
+      });
+  }, []);
 
   // Sync URL with browser Back/Forward buttons
   useEffect(() => {
@@ -181,12 +214,46 @@ export function App() {
     const updated: Player = { ...player, name };
     setPlayer(updated);
     savePlayer(updated);
+
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (token) {
+      fetch(`${SERVER_URL}/api/auth/me`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ displayName: name }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok && d.user) setAuthUser(d.user);
+        })
+        .catch(() => {});
+    }
   };
 
   const handleUpdateAvatar = (avatarId: string) => {
     const updated: Player = { ...player, avatarId };
     setPlayer(updated);
     savePlayer(updated);
+
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (token) {
+      fetch(`${SERVER_URL}/api/auth/me`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ avatarId }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok && d.user) setAuthUser(d.user);
+        })
+        .catch(() => {});
+    }
   };
 
   const handleOpenProfile = () => {
@@ -335,6 +402,59 @@ export function App() {
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localSession]);
+
+  // Record match stats & badges in MongoDB when a match finishes
+  useEffect(() => {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) return;
+
+    if (room && room.phase === 'finished' && room.outcome && room.outcome.status !== 'ongoing') {
+      const matchKey = `room-${room.code}-${room.roundNumber}`;
+      if (lastRecordedMatchRef.current === matchKey) return;
+      lastRecordedMatchRef.current = matchKey;
+
+      const myId =
+        room.players.find((p) => p.id === `${player.id}-${sessionId.slice(0, 4)}`)?.id ??
+        player.id;
+      const won = room.outcome.status === 'won' && room.outcome.winnerId === myId;
+
+      fetch(`${SERVER_URL}/api/auth/record-match`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ won, durationSeconds: 60 }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok && d.user) setAuthUser(d.user);
+        })
+        .catch(() => {});
+    } else if (localSession && localSession.outcome.status !== 'ongoing') {
+      const matchKey = `local-${localSession.gameId}-${localSession.roundNumber}`;
+      if (lastRecordedMatchRef.current === matchKey) return;
+      lastRecordedMatchRef.current = matchKey;
+
+      const won =
+        localSession.outcome.status === 'won' &&
+        localSession.outcome.winnerId === player.id;
+
+      fetch(`${SERVER_URL}/api/auth/record-match`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ won, durationSeconds: 60 }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok && d.user) setAuthUser(d.user);
+        })
+        .catch(() => {});
+    }
+  }, [room, localSession, player.id, sessionId]);
 
   const handleLocalPlayAgain = () => {
     setLocalSession((prev) => {
