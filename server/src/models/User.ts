@@ -21,6 +21,11 @@ export interface UserDocument extends Document {
   referralCode: string;
   referredBy?: string;
   referralCount: number;
+  authProvider: 'google' | 'passkey' | 'password';
+  passwordHash?: string;
+  securityQuestion?: string;
+  securityAnswerHash?: string;
+  googleId?: string;
   passkeys: PasskeyCredential[];
   stats: {
     totalTimeSeconds: number;
@@ -28,8 +33,13 @@ export interface UserDocument extends Document {
     gamesWon: number;
     currentStreak: number;
     bestStreak: number;
+    perGame?: Map<string, { played: number; won: number }>;
   };
   badges: UserBadge[];
+  preferences: {
+    soundEnabled: boolean;
+    hapticsEnabled: boolean;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -62,6 +72,11 @@ const UserSchema = new Schema<UserDocument>(
     referralCode: { type: String, required: true, unique: true, uppercase: true },
     referredBy: { type: String },
     referralCount: { type: Number, default: 0 },
+    authProvider: { type: String, enum: ['google', 'passkey', 'password'], default: 'passkey' },
+    passwordHash: { type: String },
+    securityQuestion: { type: String },
+    securityAnswerHash: { type: String },
+    googleId: { type: String, sparse: true, unique: true },
     passkeys: { type: [PasskeySchema], default: [] },
     stats: {
       totalTimeSeconds: { type: Number, default: 0 },
@@ -69,8 +84,23 @@ const UserSchema = new Schema<UserDocument>(
       gamesWon: { type: Number, default: 0 },
       currentStreak: { type: Number, default: 0 },
       bestStreak: { type: Number, default: 0 },
+      perGame: {
+        type: Map,
+        of: new Schema(
+          {
+            played: { type: Number, default: 0 },
+            won: { type: Number, default: 0 },
+          },
+          { _id: false }
+        ),
+        default: {},
+      },
     },
     badges: { type: [BadgeSchema], default: [] },
+    preferences: {
+      soundEnabled: { type: Boolean, default: true },
+      hapticsEnabled: { type: Boolean, default: true },
+    },
   },
   { timestamps: true }
 );

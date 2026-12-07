@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import {
   generateAuthenticationOptions,
@@ -48,10 +49,12 @@ function toPublicProfile(user: UserDocument) {
     username: user.username,
     displayName: user.displayName,
     avatarId: user.avatarId,
+    authProvider: user.authProvider ?? (user.googleId ? 'google' : user.passwordHash ? 'password' : 'passkey'),
     referralCode: user.referralCode,
     referralCount: user.referralCount,
     stats: user.stats,
     badges: user.badges,
+    preferences: user.preferences ?? { soundEnabled: true, hapticsEnabled: true },
   };
 }
 
@@ -181,6 +184,7 @@ router.post('/passkey/register-verify', async (req: Request, res: Response) => {
       username: rawUsername,
       displayName,
       avatarId,
+      authProvider: 'passkey',
       referralCode: generateReferralCode(rawUsername),
       referredBy,
       passkeys: [
@@ -288,7 +292,7 @@ router.get('/me', async (req: Request, res: Response) => {
     res.status(404).json({ ok: false, error: 'User not found.' });
     return;
   }
-  res.json({ ok: true, user: toPublicProfile(user) });
+  res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
 });
 
 // 6. Update Profile (displayName, avatarId)
@@ -310,9 +314,17 @@ router.patch('/me', async (req: Request, res: Response) => {
   if (typeof req.body?.avatarId === 'string') {
     user.avatarId = req.body.avatarId;
   }
+  if (req.body?.preferences && typeof req.body.preferences === 'object') {
+    if (typeof req.body.preferences.soundEnabled === 'boolean') {
+      user.preferences.soundEnabled = req.body.preferences.soundEnabled;
+    }
+    if (typeof req.body.preferences.hapticsEnabled === 'boolean') {
+      user.preferences.hapticsEnabled = req.body.preferences.hapticsEnabled;
+    }
+  }
 
   await user.save();
-  res.json({ ok: true, user: toPublicProfile(user) });
+  res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
 });
 
 // 7. Record Match Stats & Unlock Badges
@@ -329,6 +341,7 @@ router.post('/record-match', async (req: Request, res: Response) => {
   }
 
   const won = Boolean(req.body?.won);
+  const gameId = typeof req.body?.gameId === 'string' ? req.body.gameId.trim() : '';
   const durationSeconds = Math.max(0, Math.min(3600, Number(req.body?.durationSeconds) || 0));
 
   user.stats.gamesPlayed += 1;
@@ -341,9 +354,228 @@ router.post('/record-match', async (req: Request, res: Response) => {
     user.stats.currentStreak = 0;
   }
 
+  if (gameId) {
+    if (!user.stats.perGame) {
+      user.stats.perGame = new Map();
+    }
+    const prev = user.stats.perGame.get(gameId) ?? { played: 0, won: 0 };
+    user.stats.perGame.set(gameId, {
+      played: prev.played + 1,
+      won: prev.won + (won ? 1 : 0),
+    });
+  }
+
   evaluateBadges(user);
   await user.save();
-  res.json({ ok: true, user: toPublicProfile(user) });
+  res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
+});
+
+// 8. Username + Password Register
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password: string, stored: string): boolean {
+  const [salt, hash] = stored.split(':');
+  if (!salt || !hash) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), derived);
+}
+
+router.post('/password/register', async (req: Request, res: Response) => {
+  try {
+    const rawUsername = String(req.body?.username || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const displayName = String(req.body?.displayName || rawUsername).trim().slice(0, 20) || rawUsername;
+    const avatarId = req.body?.avatarId ? String(req.body.avatarId) : undefined;
+    const referralInput = String(req.body?.referralCode || '').trim().toUpperCase();
+    const securityQuestion = String(req.body?.securityQuestion || '').trim();
+    const securityAnswer = String(req.body?.securityAnswer || '').trim().toLowerCase();
+
+    if (rawUsername.length < 3 || rawUsername.length > 20 || !/^[a-z0-9_]+$/.test(rawUsername)) {
+      res.status(400).json({ ok: false, error: 'Username must be 3–20 characters (letters, numbers, underscores).' });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ ok: false, error: 'Password must be at least 6 characters.' });
+      return;
+    }
+    if (!securityQuestion || securityAnswer.length < 2) {
+      res.status(400).json({ ok: false, error: 'Please choose a security question and provide an answer.' });
+      return;
+    }
+
+    const existing = await UserModel.findOne({ username: rawUsername });
+    if (existing) {
+      res.status(409).json({ ok: false, error: 'Username is already taken.' });
+      return;
+    }
+
+    let referredBy: string | undefined;
+    if (referralInput) {
+      const referrer = await UserModel.findOne({ referralCode: referralInput });
+      if (referrer) {
+        referredBy = String(referrer._id);
+        referrer.referralCount += 1;
+        evaluateBadges(referrer);
+        await referrer.save();
+      }
+    }
+
+    const user = await UserModel.create({
+      username: rawUsername,
+      displayName,
+      avatarId,
+      authProvider: 'password',
+      passwordHash: hashPassword(password),
+      securityQuestion,
+      securityAnswerHash: hashPassword(securityAnswer),
+      referralCode: generateReferralCode(rawUsername),
+      referredBy,
+    });
+
+    res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Registration failed.' });
+  }
+});
+
+// 9. Username + Password Login
+router.post('/password/login', async (req: Request, res: Response) => {
+  try {
+    const rawUsername = String(req.body?.username || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+
+    const user = await UserModel.findOne({ username: rawUsername });
+    if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+      res.status(401).json({ ok: false, error: 'Invalid username or password.' });
+      return;
+    }
+
+    res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Login failed.' });
+  }
+});
+
+// 9b. Password Recovery via Security Question
+router.post('/password/reset-question', async (req: Request, res: Response) => {
+  const rawUsername = String(req.body?.username || '').trim().toLowerCase();
+  const user = await UserModel.findOne({ username: rawUsername });
+  if (!user || !user.securityQuestion) {
+    res.status(404).json({ ok: false, error: 'No security question found for that username.' });
+    return;
+  }
+  res.json({ ok: true, securityQuestion: user.securityQuestion });
+});
+
+router.post('/password/reset', async (req: Request, res: Response) => {
+  const rawUsername = String(req.body?.username || '').trim().toLowerCase();
+  const securityAnswer = String(req.body?.securityAnswer || '').trim().toLowerCase();
+  const newPassword = String(req.body?.newPassword || '');
+
+  if (newPassword.length < 6) {
+    res.status(400).json({ ok: false, error: 'New password must be at least 6 characters.' });
+    return;
+  }
+
+  const user = await UserModel.findOne({ username: rawUsername });
+  if (!user || !user.securityAnswerHash || !verifyPassword(securityAnswer, user.securityAnswerHash)) {
+    res.status(401).json({ ok: false, error: 'Incorrect security answer.' });
+    return;
+  }
+
+  user.passwordHash = hashPassword(newPassword);
+  await user.save();
+  res.json({ ok: true, token: signToken(user), user: toPublicProfile(user) });
+});
+
+// 10. Google OAuth Start & Callback
+router.get('/google', (req: Request, res: Response) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) {
+    res.status(503).send('Google login is not configured on this server.');
+    return;
+  }
+  const serverBase = `${req.protocol}://${req.get('host')}`;
+  const redirectUri = `${serverBase}/api/auth/google/callback`;
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid profile email',
+    prompt: 'select_account',
+  });
+  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+router.get('/google/callback', async (req: Request, res: Response) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const code = String(req.query.code || '');
+  const clientOrigin = RP_ORIGIN.split(',')[0].trim();
+
+  if (!clientId || !clientSecret || !code) {
+    res.redirect(`${clientOrigin}/profile?authError=google_failed`);
+    return;
+  }
+
+  try {
+    const serverBase = `${req.protocol}://${req.get('host')}`;
+    const redirectUri = `${serverBase}/api/auth/google/callback`;
+
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      }),
+    });
+    const tokenData = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenData.access_token) {
+      res.redirect(`${clientOrigin}/profile?authError=google_failed`);
+      return;
+    }
+
+    const userRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const gUser = (await userRes.json()) as { id?: string; name?: string; email?: string };
+    if (!gUser.id) {
+      res.redirect(`${clientOrigin}/profile?authError=google_failed`);
+      return;
+    }
+
+    let user = await UserModel.findOne({ googleId: gUser.id });
+    if (!user) {
+      const base = (gUser.name || gUser.email?.split('@')[0] || 'player')
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, '')
+        .slice(0, 14) || 'player';
+      let candidate = base;
+      while (await UserModel.findOne({ username: candidate })) {
+        candidate = `${base}_${Math.floor(10 + Math.random() * 90)}`;
+      }
+      user = await UserModel.create({
+        username: candidate,
+        displayName: (gUser.name || candidate).slice(0, 20),
+        authProvider: 'google',
+        googleId: gUser.id,
+        referralCode: generateReferralCode(candidate),
+      });
+    }
+
+    const token = signToken(user);
+    res.redirect(`${clientOrigin}/profile?token=${encodeURIComponent(token)}`);
+  } catch {
+    res.redirect(`${clientOrigin}/profile?authError=google_failed`);
+  }
 });
 
 export default router;
