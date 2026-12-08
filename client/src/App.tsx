@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, Loader2, Plus, Users, X } from 'lucide-react';
+import { FriendsPage } from './components/FriendsPage';
 import { GameCard } from './components/GameCard';
 import { Header } from './components/Header';
 import { ModeSelector } from './components/ModeSelector';
@@ -17,7 +18,7 @@ import {
   getStoredActiveRoom,
   savePlayer,
 } from './utils/identity';
-import { playTapSound, playWinSound } from './utils/sound';
+import { playTapSound, playWinSound, triggerHaptic } from './utils/sound';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const AUTH_TOKEN_KEY = 'lobbyloop_auth_token';
@@ -96,6 +97,9 @@ function parsePathRoute(pathname: string) {
   if (parts[0] === 'profile') {
     return { view: 'profile' as const, gameId: null, roomCode: null, mode: null };
   }
+  if (parts[0] === 'friends') {
+    return { view: 'friends' as const, gameId: null, roomCode: null, mode: null };
+  }
   if (parts[0] === 'room' && parts[1]) {
     return { view: 'home' as const, gameId: null, roomCode: parts[1].toUpperCase(), mode: null };
   }
@@ -110,9 +114,17 @@ export function App() {
   const sessionId = useMemo(() => getOrCreateSessionId(), []);
   const initialRoute = useMemo(() => parsePathRoute(window.location.pathname), []);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(initialRoute.gameId);
-  const [view, setView] = useState<'home' | 'profile'>(initialRoute.view);
+  const [view, setView] = useState<'home' | 'profile' | 'friends'>(initialRoute.view);
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [showGuestPrompt, setShowGuestPrompt] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem('lobbyloop_sound_enabled');
+    return saved === null ? true : saved === 'true';
+  });
+  const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem('lobbyloop_haptics_enabled');
+    return saved === null ? true : saved === 'true';
+  });
   const [localSession, setLocalSession] = useState<LocalSession | null>(null);
   const [homeRoomCode, setHomeRoomCode] = useState('');
 
@@ -135,9 +147,16 @@ export function App() {
   const didAutoJoinRef = useRef(false);
   const lastRecordedMatchRef = useRef<string>('');
 
-  // Restore signed-in Passkey session on page load/refresh
+  // Restore signed-in session (and handle Google OAuth ?token= callback)
   useEffect(() => {
-    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    const params = new URLSearchParams(window.location.search);
+    const oauthToken = params.get('token');
+    if (oauthToken) {
+      localStorage.setItem(AUTH_TOKEN_KEY, oauthToken);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    const token = oauthToken || localStorage.getItem(AUTH_TOKEN_KEY);
     if (!token) return;
 
     fetch(`${SERVER_URL}/api/auth/me`, {
@@ -146,7 +165,14 @@ export function App() {
       .then((res) => res.json())
       .then((data) => {
         if (data.ok && data.user) {
+          if (data.token) {
+            localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+          }
           setAuthUser(data.user);
+          if (data.user.preferences) {
+            setSoundEnabled(data.user.preferences.soundEnabled ?? true);
+            setHapticsEnabled(data.user.preferences.hapticsEnabled ?? true);
+          }
           const synced: Player = {
             id: data.user.id,
             name: data.user.displayName,
@@ -253,6 +279,34 @@ export function App() {
           if (d.ok && d.user) setAuthUser(d.user);
         })
         .catch(() => {});
+    }
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    localStorage.setItem('lobbyloop_sound_enabled', String(next));
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (token) {
+      fetch(`${SERVER_URL}/api/auth/me`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ preferences: { soundEnabled: next } }),
+      }).catch(() => {});
+    }
+  };
+
+  const handleToggleHaptics = () => {
+    const next = !hapticsEnabled;
+    setHapticsEnabled(next);
+    localStorage.setItem('lobbyloop_haptics_enabled', String(next));
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (token) {
+      fetch(`${SERVER_URL}/api/auth/me`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ preferences: { hapticsEnabled: next } }),
+      }).catch(() => {});
     }
   };
 
@@ -403,6 +457,21 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localSession]);
 
+  // Show dismissible guest sign-in nudge once per session after first finished match
+  useEffect(() => {
+    if (authUser) {
+      setShowGuestPrompt(false);
+      return;
+    }
+    const finished =
+      (room?.phase === 'finished' && room.outcome?.status !== 'ongoing') ||
+      (localSession && localSession.outcome.status !== 'ongoing');
+    if (finished && sessionStorage.getItem('lobbyloop_guest_prompt_shown') !== '1') {
+      sessionStorage.setItem('lobbyloop_guest_prompt_shown', '1');
+      setShowGuestPrompt(true);
+    }
+  }, [authUser, room, localSession]);
+
   // Record match stats & badges in MongoDB when a match finishes
   useEffect(() => {
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
@@ -424,7 +493,7 @@ export function App() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ won, durationSeconds: 60 }),
+        body: JSON.stringify({ won, gameId: room.gameId, durationSeconds: 60 }),
       })
         .then((r) => r.json())
         .then((d) => {
@@ -446,7 +515,7 @@ export function App() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ won, durationSeconds: 60 }),
+        body: JSON.stringify({ won, gameId: localSession.gameId, durationSeconds: 60 }),
       })
         .then((r) => r.json())
         .then((d) => {
@@ -514,13 +583,36 @@ export function App() {
       <Header
         player={player}
         connectionStatus={connectionStatus}
-        soundEnabled={soundEnabled}
-        onToggleSound={() => setSoundEnabled((v) => !v)}
         onLogoClick={handleLogoClick}
         onOpenProfile={handleOpenProfile}
       />
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-7 space-y-5">
+        {showGuestPrompt && !authUser && (
+          <div className="rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium">
+            <span>
+              Want to save your stats &amp; badges?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGuestPrompt(false);
+                  handleOpenProfile();
+                }}
+                className="font-bold underline hover:text-indigo-700"
+              >
+                Save your profile
+              </button>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowGuestPrompt(false)}
+              className="p-1 rounded-lg hover:bg-indigo-100 text-indigo-600"
+              aria-label="Dismiss"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         {socketError && (
           <div className="rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 flex items-center justify-between gap-3 text-xs font-medium">
             <div className="flex items-center gap-2">
@@ -543,6 +635,10 @@ export function App() {
           <ProfilePage
             player={player}
             authUser={authUser}
+            soundEnabled={soundEnabled}
+            hapticsEnabled={hapticsEnabled}
+            onToggleSound={handleToggleSound}
+            onToggleHaptics={handleToggleHaptics}
             onUpdateName={handleUpdateName}
             onUpdateAvatar={handleUpdateAvatar}
             onAuthSuccess={(token, user) => {
@@ -561,10 +657,23 @@ export function App() {
               localStorage.removeItem('lobbyloop_auth_token');
               setAuthUser(null);
             }}
+            onOpenFriends={() => {
+              setView('friends');
+              window.history.pushState({}, '', '/friends');
+            }}
             onBack={() => {
               setView('home');
               window.history.pushState({}, '', '/');
             }}
+          />
+        ) : view === 'friends' ? (
+          <FriendsPage
+            isSignedIn={Boolean(authUser)}
+            onBack={() => {
+              setView('profile');
+              window.history.pushState({}, '', '/profile');
+            }}
+            onOpenProfile={handleOpenProfile}
           />
         ) : room ? (
           room.phase === 'lobby' ? (
@@ -619,6 +728,7 @@ export function App() {
                     onMove={(move) => {
                       if (!isMyTurn) return;
                       if (soundEnabled) playTapSound(460);
+                      if (hapticsEnabled) triggerHaptic(12);
                       void sendMove(move);
                     }}
                   />
@@ -757,7 +867,7 @@ export function App() {
                   }
                   placeholder="Enter 6-char room code"
                   maxLength={6}
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono uppercase tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono uppercase placeholder:normal-case placeholder:font-sans placeholder:tracking-normal tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
                 <button
                   type="submit"

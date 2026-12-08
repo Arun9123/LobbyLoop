@@ -57,6 +57,7 @@ export function getOrCreatePlayer(): Player {
           id: parsed.id,
           name: parsed.name,
           isGuest: parsed.isGuest ?? true,
+          avatarId: parsed.avatarId,
         };
       }
     }

@@ -37,6 +37,16 @@ export function playTapSound(pitch = 440): void {
   }
 }
 
+export function triggerHaptic(ms = 12): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch {
+    // Ignore on unsupported devices
+  }
+}
+
 export function playWinSound(): void {
   try {
     const ctx = getCtx();

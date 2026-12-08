@@ -6,8 +6,6 @@ import { getAvatar } from '../utils/avatars';
 interface HeaderProps {
   player: Player;
   connectionStatus: ConnectionStatus;
-  soundEnabled: boolean;
-  onToggleSound: () => void;
   onLogoClick: () => void;
   onOpenProfile: () => void;
 }
@@ -15,8 +13,6 @@ interface HeaderProps {
 export function Header({
   player,
   connectionStatus,
-  soundEnabled,
-  onToggleSound,
   onLogoClick,
   onOpenProfile,
 }: HeaderProps) {
@@ -48,28 +44,6 @@ export function Header({
         </button>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className="p-2 rounded-full bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            title={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-            aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-          >
-            {soundEnabled ? (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
-                <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
-                <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                <line x1="23" y1="9" x2="17" y2="15" />
-                <line x1="17" y1="9" x2="23" y2="15" />
-              </svg>
-            )}
-          </button>
-
           <button
             type="button"
             onClick={onOpenProfile}
