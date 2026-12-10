@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, Check, CloudUpload, Copy, Dices, Fingerprint, LogOut, ShieldCheck, User, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Check, CloudUpload, Copy, Dices, Eye, EyeOff, Fingerprint, Link2, LogOut, ShieldCheck, User, Users } from 'lucide-react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { CustomSelect } from './shared/CustomSelect';
 import { GAME_MODULES } from '../games/registry';
@@ -78,21 +78,37 @@ function FloatingInput({
   maxLength?: number;
   className?: string;
 }) {
+  const [showPassword, setShowPassword] = useState(false);
+  const isPassword = type === 'password';
+  const inputType = isPassword ? (showPassword ? 'text' : 'password') : type;
+
   return (
     <div className="relative">
       <input
-        type={type}
+        type={inputType}
         required={required}
         minLength={minLength}
         maxLength={maxLength}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder=" "
-        className={`peer w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${className}`}
+        className={`peer w-full px-3 py-2.5 ${
+          isPassword ? 'pr-9' : ''
+        } rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${className}`}
       />
       <label className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 bg-white px-1 text-xs text-slate-400 transition-all duration-150 peer-focus:-top-2 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:font-semibold peer-focus:text-indigo-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[10px] peer-[:not(:placeholder-shown)]:font-semibold">
         {label}
       </label>
+      {isPassword && (
+        <button
+          type="button"
+          onClick={() => setShowPassword((v) => !v)}
+          aria-label={showPassword ? 'Hide password' : 'Show password'}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+        >
+          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        </button>
+      )}
     </div>
   );
 }
@@ -128,6 +144,17 @@ export function ProfilePage({
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [refCopied, setRefCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('ref');
+    if (ref) {
+      setAuthTab('register');
+      setReferralCode(ref.trim().toUpperCase().slice(0, 10));
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
 
   const activeAvatar = getAvatar(player.avatarId);
 
@@ -144,6 +171,16 @@ export function ProfilePage({
     const fresh = generateGuestName();
     setDraftName(fresh);
     onUpdateName(fresh);
+  };
+
+  const clearAuthForm = () => {
+    setUsername('');
+    setPassword('');
+    setSecurityAnswer('');
+    setReferralCode('');
+    setForgotMode(false);
+    setResetQuestion(null);
+    setAuthError(null);
   };
 
   const handlePasskeyRegister = async (e: React.FormEvent) => {
@@ -175,6 +212,7 @@ export function ProfilePage({
       const verData = await verRes.json();
       if (!verData.ok) throw new Error(verData.error || 'Passkey verification failed.');
 
+      clearAuthForm();
       onAuthSuccess(verData.token, verData.user);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -211,6 +249,7 @@ export function ProfilePage({
       const verData = await verRes.json();
       if (!verData.ok) throw new Error(verData.error || 'Passkey sign-in failed.');
 
+      clearAuthForm();
       onAuthSuccess(verData.token, verData.user);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -248,6 +287,7 @@ export function ProfilePage({
       });
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'Authentication failed.');
+      clearAuthForm();
       onAuthSuccess(data.token, data.user);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Authentication failed.');
@@ -482,18 +522,33 @@ export function ProfilePage({
                 {authUser.referralCode}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                await navigator.clipboard.writeText(authUser.referralCode);
-                setRefCopied(true);
-                window.setTimeout(() => setRefCopied(false), 1800);
-              }}
-              className="px-3 py-1.5 rounded-xl bg-white text-indigo-700 text-xs font-semibold inline-flex items-center gap-1 border border-indigo-200"
-            >
-              {refCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {refCopied ? 'Copied' : 'Copy'}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(authUser.referralCode);
+                  setRefCopied(true);
+                  window.setTimeout(() => setRefCopied(false), 1800);
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-white text-indigo-700 text-xs font-semibold inline-flex items-center gap-1 border border-indigo-200"
+              >
+                {refCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {refCopied ? 'Copied' : 'Code'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const url = `${window.location.origin}/profile?ref=${authUser.referralCode}`;
+                  await navigator.clipboard.writeText(url);
+                  setLinkCopied(true);
+                  window.setTimeout(() => setLinkCopied(false), 1800);
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+              >
+                {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                {linkCopied ? 'Copied' : 'Link'}
+              </button>
+            </div>
           </div>
         </div>
       ) : (
@@ -566,114 +621,15 @@ export function ProfilePage({
             </div>
           )}
 
-          <form
-            onSubmit={
-              usePassword
-                ? handlePasswordSubmit
-                : authTab === 'register'
-                ? handlePasskeyRegister
-                : handlePasskeyLogin
-            }
-            className="space-y-2.5"
-          >
-            <FloatingInput
-              label="Username (e.g. swift_fox)"
-              required
-              maxLength={20}
-              value={username}
-              onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-            />
-            {usePassword && (
+          {forgotMode ? (
+            <div className="space-y-2.5">
               <FloatingInput
-                label="Password (min 6 chars)"
-                type="password"
+                label="Username (e.g. swift_fox)"
                 required
-                minLength={6}
-                value={password}
-                onChange={setPassword}
+                maxLength={20}
+                value={username}
+                onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
               />
-            )}
-            {usePassword && authTab === 'register' && (
-              <div className="space-y-2 pt-1">
-                <div>
-                  <div className="text-xs font-semibold text-slate-700">
-                    Add a security question
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    Required to reset your password if you ever forget it.
-                  </p>
-                </div>
-                <CustomSelect
-                  options={SECURITY_QUESTIONS}
-                  value={securityQuestion}
-                  onChange={setSecurityQuestion}
-                />
-                <FloatingInput
-                  label="Security answer"
-                  required
-                  minLength={2}
-                  value={securityAnswer}
-                  onChange={setSecurityAnswer}
-                />
-              </div>
-            )}
-            {authTab === 'register' && (
-              <FloatingInput
-                label="Referral code (optional)"
-                maxLength={10}
-                value={referralCode}
-                onChange={(val) => setReferralCode(val.toUpperCase())}
-                className="font-mono uppercase"
-              />
-            )}
-            <button
-              type="submit"
-              disabled={authBusy || username.length < 3 || (usePassword && password.length < 6)}
-              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              {!usePassword && <Fingerprint className="w-4 h-4" />}
-              {authBusy
-                ? 'Please wait...'
-                : usePassword
-                ? authTab === 'register'
-                  ? 'Register with Password'
-                  : 'Sign In with Password'
-                : authTab === 'register'
-                ? 'Register with Passkey'
-                : 'Sign In with Passkey'}
-            </button>
-          </form>
-
-          <div className="flex items-center justify-between text-[11px] font-semibold">
-            <button
-              type="button"
-              onClick={() => {
-                setUsePassword((v) => !v);
-                setForgotMode(false);
-                setResetQuestion(null);
-                setAuthError(null);
-              }}
-              className="text-indigo-600 hover:text-indigo-700"
-            >
-              {usePassword ? 'Use Passkey instead' : 'Use password instead'}
-            </button>
-            {usePassword && authTab === 'login' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setForgotMode((v) => !v);
-                  setResetQuestion(null);
-                  setAuthError(null);
-                }}
-                className="text-slate-500 hover:text-slate-800"
-              >
-                {forgotMode ? 'Back to Sign In' : 'Forgot password?'}
-              </button>
-            )}
-          </div>
-
-          {forgotMode && (
-            <div className="pt-2 border-t border-slate-100 space-y-2">
               {!resetQuestion ? (
                 <button
                   type="button"
@@ -689,26 +645,27 @@ export function ProfilePage({
                     if (!d.ok) setAuthError(d.error || 'Not found.');
                     else setResetQuestion(d.securityQuestion);
                   }}
-                  className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-xs font-semibold"
+                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold"
                 >
                   Load Security Question
                 </button>
               ) : (
-                <div className="space-y-2">
-                  <div className="text-xs font-semibold text-slate-700">{resetQuestion}</div>
-                  <input
-                    type="text"
+                <div className="space-y-2.5">
+                  <div className="text-xs font-semibold text-slate-700 px-1">{resetQuestion}</div>
+                  <FloatingInput
+                    label="Your answer"
+                    required
+                    minLength={2}
                     value={securityAnswer}
-                    onChange={(e) => setSecurityAnswer(e.target.value)}
-                    placeholder="Your answer"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs"
+                    onChange={setSecurityAnswer}
                   />
-                  <input
+                  <FloatingInput
+                    label="New password (min 6 chars)"
                     type="password"
+                    required
+                    minLength={6}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="New password (min 6 chars)"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs"
+                    onChange={setPassword}
                   />
                   <button
                     type="button"
@@ -726,15 +683,137 @@ export function ProfilePage({
                       });
                       const d = await r.json();
                       if (!d.ok) setAuthError(d.error || 'Reset failed.');
-                      else onAuthSuccess(d.token, d.user);
+                      else {
+                        clearAuthForm();
+                        onAuthSuccess(d.token, d.user);
+                      }
                     }}
-                    className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold"
+                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold"
                   >
                     Reset Password &amp; Sign In
                   </button>
                 </div>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMode(false);
+                  setResetQuestion(null);
+                  setAuthError(null);
+                }}
+                className="w-full text-center text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+              >
+                Back to Sign In
+              </button>
             </div>
+          ) : (
+            <>
+              <form
+                onSubmit={
+                  usePassword
+                    ? handlePasswordSubmit
+                    : authTab === 'register'
+                    ? handlePasskeyRegister
+                    : handlePasskeyLogin
+                }
+                className="space-y-2.5"
+              >
+                <FloatingInput
+                  label="Username (e.g. swift_fox)"
+                  required
+                  maxLength={20}
+                  value={username}
+                  onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                />
+                {usePassword && (
+                  <FloatingInput
+                    label="Password (min 6 chars)"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={setPassword}
+                  />
+                )}
+                {usePassword && authTab === 'register' && (
+                  <div className="space-y-2 pt-1">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-700">
+                        Add a security question
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Required to reset your password if you ever forget it.
+                      </p>
+                    </div>
+                    <CustomSelect
+                      options={SECURITY_QUESTIONS}
+                      value={securityQuestion}
+                      onChange={setSecurityQuestion}
+                    />
+                    <FloatingInput
+                      label="Security answer"
+                      required
+                      minLength={2}
+                      value={securityAnswer}
+                      onChange={setSecurityAnswer}
+                    />
+                  </div>
+                )}
+                {authTab === 'register' && (
+                  <FloatingInput
+                    label="Referral code (optional)"
+                    maxLength={10}
+                    value={referralCode}
+                    onChange={(val) => setReferralCode(val.toUpperCase())}
+                    className="font-mono uppercase"
+                  />
+                )}
+                <button
+                  type="submit"
+                  disabled={authBusy || username.length < 3 || (usePassword && password.length < 6)}
+                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {!usePassword && <Fingerprint className="w-4 h-4" />}
+                  {authBusy
+                    ? 'Please wait...'
+                    : usePassword
+                    ? authTab === 'register'
+                      ? 'Register with Password'
+                      : 'Sign In with Password'
+                    : authTab === 'register'
+                    ? 'Register with Passkey'
+                    : 'Sign In with Passkey'}
+                </button>
+              </form>
+
+              <div className="flex items-center justify-between text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUsePassword((v) => !v);
+                    setForgotMode(false);
+                    setResetQuestion(null);
+                    setAuthError(null);
+                  }}
+                  className="text-indigo-600 hover:text-indigo-700"
+                >
+                  {usePassword ? 'Use Passkey instead' : 'Use password instead'}
+                </button>
+                {usePassword && authTab === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setResetQuestion(null);
+                      setAuthError(null);
+                    }}
+                    className="text-slate-500 hover:text-slate-800"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
       )}

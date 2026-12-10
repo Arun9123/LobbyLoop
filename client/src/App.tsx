@@ -818,7 +818,7 @@ export function App() {
           <div className="space-y-6">
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-                Pick a game, play in seconds.
+                Talk big. Play bigger.
               </h1>
             </div>
 
@@ -830,7 +830,7 @@ export function App() {
                   </div>
                   <div>
                     <div className="text-sm font-semibold text-slate-900">Play with Friends</div>
-                    <div className="text-xs text-slate-500">Create a room or join with a 6-letter code</div>
+                    <div className="text-xs text-slate-500">Create a room or join one</div>
                   </div>
                 </div>
                 <button
