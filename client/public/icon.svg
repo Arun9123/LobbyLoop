@@ -1,6 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" ry="112" fill="none"/>
-  <circle cx="204" cy="256" r="96" fill="none" stroke="#19a049" stroke-width="34" stroke-linecap="round"/>
-  <circle cx="308" cy="256" r="96" fill="none" stroke="#2268c4" stroke-width="34" stroke-linecap="round"/>
-  <path d="M146 334a96 96 0 0 0 220 0" fill="none" stroke="url(#seamlessLower)" stroke-width="34" stroke-linecap="round"/>
+  <defs>
+    <clipPath id="topCross">
+      <rect x="214" y="158" width="84" height="80"/>
+    </clipPath>
+  </defs>
+  <rect x="93" y="184" width="192" height="144" rx="72" ry="72" fill="none" stroke="#07da51" stroke-width="36"/>
+  <rect x="227" y="184" width="192" height="144" rx="72" ry="72" fill="none" stroke="#0040ff" stroke-width="36"/>
+  <g clip-path="url(#topCross)">
+    <rect x="93" y="184" width="192" height="144" rx="72" ry="72" fill="none" stroke="#07da51" stroke-width="36"/>
+  </g>
 </svg>

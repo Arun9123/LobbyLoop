@@ -34,7 +34,7 @@ export function Header({
           <img
             src="/icon.svg"
             alt="LobbyLoop"
-            className="w-8 h-8 shrink-0 rounded-xl transition-transform group-hover:scale-105"
+            className="w-9 h-9 shrink-0 rounded-xl transition-transform group-hover:scale-105"
           />
           <div>
             <span className="font-bold tracking-tight text-slate-900 text-base leading-none block">
