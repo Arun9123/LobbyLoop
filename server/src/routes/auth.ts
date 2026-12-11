@@ -38,9 +38,7 @@ function generateReferralCode(username: string): string {
 }
 
 function signToken(user: UserDocument): string {
-  return jwt.sign({ userId: String(user._id), username: user.username }, JWT_SECRET, {
-    expiresIn: '30d',
-  });
+  return jwt.sign({ userId: String(user._id), username: user.username }, JWT_SECRET);
 }
 
 function toPublicProfile(user: UserDocument) {
