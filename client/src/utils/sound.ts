@@ -37,7 +37,7 @@ export function playTapSound(pitch = 440): void {
   }
 }
 
-export function triggerHaptic(ms = 12): void {
+export function triggerHaptic(ms = 25): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(ms);

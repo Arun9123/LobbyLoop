@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, CloudUpload, Copy, Dices, Eye, EyeOff, Fingerprint, Link2, LogOut, ShieldCheck, User, Users } from 'lucide-react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { ConfirmDialog } from './shared/ConfirmDialog';
 import { CustomSelect } from './shared/CustomSelect';
 import { GAME_MODULES } from '../games/registry';
 import type { Player } from '../types/player';
@@ -130,6 +131,7 @@ export function ProfilePage({
   const [draftName, setDraftName] = useState(player.name);
   const [savedNotice, setSavedNotice] = useState(false);
   const [showAllAvatars, setShowAllAvatars] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   // Auth form state
   const [authTab, setAuthTab] = useState<'register' | 'login'>('register');
@@ -458,7 +460,7 @@ export function ProfilePage({
             </div>
             <button
               type="button"
-              onClick={onLogout}
+              onClick={() => setConfirmSignOut(true)}
               className="text-xs font-semibold text-rose-600 hover:text-rose-700 inline-flex items-center gap-1"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -817,6 +819,19 @@ export function ProfilePage({
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out?"
+        description="Are you sure you want to sign out of your account?"
+        confirmLabel="Sign Out"
+        cancelLabel="Cancel"
+        variant="danger"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={() => {
+          setConfirmSignOut(false);
+          onLogout();
+        }}
+      />
     </div>
   );
 }

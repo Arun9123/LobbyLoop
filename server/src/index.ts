@@ -24,6 +24,7 @@ function parseAllowedOrigins(raw?: string): string[] | '*' {
 const allowedOrigins = parseAllowedOrigins(process.env.CLIENT_URL);
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(
   cors({
     origin: allowedOrigins,
