@@ -7,6 +7,7 @@ import { ModeSelector } from './components/ModeSelector';
 import { ProfilePage, type AuthUserProfile } from './components/ProfilePage';
 import { RoomLobby } from './components/RoomLobby';
 import { Scoreboard } from './components/Scoreboard';
+import { SettingsPage } from './components/SettingsPage';
 import { GAME_MODULES, getGameModule } from './games/registry';
 import { useSocketRoom } from './hooks/useSocketRoom';
 import type { GameOutcome } from './types/game';
@@ -100,6 +101,9 @@ function parsePathRoute(pathname: string) {
   if (parts[0] === 'friends') {
     return { view: 'friends' as const, gameId: null, roomCode: null, mode: null };
   }
+  if (parts[0] === 'settings') {
+    return { view: 'settings' as const, gameId: null, roomCode: null, mode: null };
+  }
   if (parts[0] === 'room' && parts[1]) {
     return { view: 'home' as const, gameId: null, roomCode: parts[1].toUpperCase(), mode: null };
   }
@@ -114,7 +118,7 @@ export function App() {
   const sessionId = useMemo(() => getOrCreateSessionId(), []);
   const initialRoute = useMemo(() => parsePathRoute(window.location.pathname), []);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(initialRoute.gameId);
-  const [view, setView] = useState<'home' | 'profile' | 'friends'>(initialRoute.view);
+  const [view, setView] = useState<'home' | 'profile' | 'friends' | 'settings'>(initialRoute.view);
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [showGuestPrompt, setShowGuestPrompt] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
@@ -313,6 +317,11 @@ export function App() {
   const handleOpenProfile = () => {
     setView('profile');
     window.history.pushState({}, '', '/profile');
+  };
+
+  const handleOpenSettings = () => {
+    setView('settings');
+    window.history.pushState({}, '', '/settings');
   };
 
   const handleSelectGame = (gameId: string) => {
@@ -585,6 +594,7 @@ export function App() {
         connectionStatus={connectionStatus}
         onLogoClick={handleLogoClick}
         onOpenProfile={handleOpenProfile}
+        onOpenSettings={handleOpenSettings}
       />
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-7 space-y-5">
@@ -635,10 +645,6 @@ export function App() {
           <ProfilePage
             player={player}
             authUser={authUser}
-            soundEnabled={soundEnabled}
-            hapticsEnabled={hapticsEnabled}
-            onToggleSound={handleToggleSound}
-            onToggleHaptics={handleToggleHaptics}
             onUpdateName={handleUpdateName}
             onUpdateAvatar={handleUpdateAvatar}
             onAuthSuccess={(token, user) => {
@@ -661,6 +667,17 @@ export function App() {
               setView('friends');
               window.history.pushState({}, '', '/friends');
             }}
+            onBack={() => {
+              setView('home');
+              window.history.pushState({}, '', '/');
+            }}
+          />
+        ) : view === 'settings' ? (
+          <SettingsPage
+            soundEnabled={soundEnabled}
+            hapticsEnabled={hapticsEnabled}
+            onToggleSound={handleToggleSound}
+            onToggleHaptics={handleToggleHaptics}
             onBack={() => {
               setView('home');
               window.history.pushState({}, '', '/');

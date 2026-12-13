@@ -1,4 +1,5 @@
-import { Loader2, User } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2, Settings, User } from 'lucide-react';
 import type { ConnectionStatus } from '../hooks/useSocketRoom';
 import type { Player } from '../types/player';
 import { getAvatar } from '../utils/avatars';
@@ -8,6 +9,7 @@ interface HeaderProps {
   connectionStatus: ConnectionStatus;
   onLogoClick: () => void;
   onOpenProfile: () => void;
+  onOpenSettings: () => void;
 }
 
 export function Header({
@@ -15,8 +17,21 @@ export function Header({
   connectionStatus,
   onLogoClick,
   onOpenProfile,
+  onOpenSettings,
 }: HeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const activeAvatar = getAvatar(player.avatarId);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const showWakeBanner =
     connectionStatus === 'waking' ||
@@ -43,21 +58,48 @@ export function Header({
           </div>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div ref={menuRef} className="relative flex items-center gap-2">
           <button
             type="button"
-            onClick={onOpenProfile}
+            onClick={() => setMenuOpen((v) => !v)}
             className={[
               'w-9 h-9 rounded-full border flex items-center justify-center transition-colors',
               activeAvatar
                 ? `${activeAvatar.bg} border-slate-200`
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100',
             ].join(' ')}
-            title={`Profile (${player.name})`}
-            aria-label="Open profile"
+            title={`Account (${player.name})`}
+            aria-label="Open account menu"
           >
             {activeAvatar ? activeAvatar.render('w-5 h-5') : <User className="w-4 h-4" />}
           </button>
+
+          {menuOpen && (
+            <div className="absolute right-0 top-11 w-40 bg-white rounded-2xl border border-slate-200 shadow-lg py-1.5 z-50 animate-pop-in">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenProfile();
+                }}
+                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+              >
+                <User className="w-3.5 h-3.5 text-slate-500" />
+                Profile
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenSettings();
+                }}
+                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+              >
+                <Settings className="w-3.5 h-3.5 text-slate-500" />
+                Settings
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

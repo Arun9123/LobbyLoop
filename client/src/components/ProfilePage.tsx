@@ -40,10 +40,6 @@ export interface AuthUserProfile {
 interface ProfilePageProps {
   player: Player;
   authUser: AuthUserProfile | null;
-  soundEnabled: boolean;
-  hapticsEnabled: boolean;
-  onToggleSound: () => void;
-  onToggleHaptics: () => void;
   onUpdateName: (name: string) => void;
   onUpdateAvatar: (avatarId: string) => void;
   onAuthSuccess: (token: string, user: AuthUserProfile) => void;
@@ -117,10 +113,6 @@ function FloatingInput({
 export function ProfilePage({
   player,
   authUser,
-  soundEnabled,
-  hapticsEnabled,
-  onToggleSound,
-  onToggleHaptics,
   onUpdateName,
   onUpdateAvatar,
   onAuthSuccess,
@@ -402,51 +394,6 @@ export function ProfilePage({
               );
             })}
           </div>
-        </div>
-      </div>
-
-      {/* Preferences Card */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-3">
-        <h2 className="text-sm font-bold text-slate-900">Preferences</h2>
-        <div className="flex items-center justify-between py-1">
-          <div>
-            <div className="text-xs font-semibold text-slate-800">Sound Effects</div>
-            <div className="text-[11px] text-slate-500">Tap and win audio cues</div>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
-              soundEnabled ? 'bg-indigo-600' : 'bg-slate-200'
-            }`}
-            aria-label="Toggle sound effects"
-          >
-            <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                soundEnabled ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
-        </div>
-        <div className="flex items-center justify-between py-1">
-          <div>
-            <div className="text-xs font-semibold text-slate-800">Vibration / Haptics</div>
-            <div className="text-[11px] text-slate-500">Subtle mobile feedback on moves</div>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleHaptics}
-            className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
-              hapticsEnabled ? 'bg-indigo-600' : 'bg-slate-200'
-            }`}
-            aria-label="Toggle vibration"
-          >
-            <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                hapticsEnabled ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
         </div>
       </div>
 
