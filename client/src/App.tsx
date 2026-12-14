@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Loader2, Plus, Users, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Loader2, Users, X } from 'lucide-react';
 import { FriendsPage } from './components/FriendsPage';
 import { GameCard } from './components/GameCard';
 import { Header } from './components/Header';
@@ -7,7 +7,7 @@ import { ModeSelector } from './components/ModeSelector';
 import { ProfilePage, type AuthUserProfile } from './components/ProfilePage';
 import { RoomLobby } from './components/RoomLobby';
 import { Scoreboard } from './components/Scoreboard';
-import { SettingsPage } from './components/SettingsPage';
+import { SettingsPage, type AccentColor } from './components/SettingsPage';
 import { GAME_MODULES, getGameModule } from './games/registry';
 import { useSocketRoom } from './hooks/useSocketRoom';
 import type { GameOutcome } from './types/game';
@@ -19,7 +19,7 @@ import {
   getStoredActiveRoom,
   savePlayer,
 } from './utils/identity';
-import { playTapSound, playWinSound, triggerHaptic } from './utils/sound';
+import { playTapSound, playWinSound } from './utils/sound';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const AUTH_TOKEN_KEY = 'lobbyloop_auth_token';
@@ -125,10 +125,13 @@ export function App() {
     const saved = localStorage.getItem('lobbyloop_sound_enabled');
     return saved === null ? true : saved === 'true';
   });
-  const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() => {
-    const saved = localStorage.getItem('lobbyloop_haptics_enabled');
-    return saved === null ? true : saved === 'true';
+  const [accentColor, setAccentColor] = useState<AccentColor>(() => {
+    return (localStorage.getItem('lobbyloop_accent_color') as AccentColor) || 'blue';
   });
+
+  useEffect(() => {
+    document.documentElement.dataset.accent = accentColor;
+  }, [accentColor]);
   const [localSession, setLocalSession] = useState<LocalSession | null>(null);
   const [homeRoomCode, setHomeRoomCode] = useState('');
 
@@ -175,7 +178,7 @@ export function App() {
           setAuthUser(data.user);
           if (data.user.preferences) {
             setSoundEnabled(data.user.preferences.soundEnabled ?? true);
-            setHapticsEnabled(data.user.preferences.hapticsEnabled ?? true);
+            setAccentColor((data.user.preferences.accentColor as AccentColor) || 'blue');
           }
           const synced: Player = {
             id: data.user.id,
@@ -300,16 +303,15 @@ export function App() {
     }
   };
 
-  const handleToggleHaptics = () => {
-    const next = !hapticsEnabled;
-    setHapticsEnabled(next);
-    localStorage.setItem('lobbyloop_haptics_enabled', String(next));
+  const handleChangeAccent = (color: AccentColor) => {
+    setAccentColor(color);
+    localStorage.setItem('lobbyloop_accent_color', color);
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (token) {
       fetch(`${SERVER_URL}/api/auth/me`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ preferences: { hapticsEnabled: next } }),
+        body: JSON.stringify({ preferences: { accentColor: color } }),
       }).catch(() => {});
     }
   };
@@ -675,9 +677,9 @@ export function App() {
         ) : view === 'settings' ? (
           <SettingsPage
             soundEnabled={soundEnabled}
-            hapticsEnabled={hapticsEnabled}
+            accentColor={accentColor}
             onToggleSound={handleToggleSound}
-            onToggleHaptics={handleToggleHaptics}
+            onChangeAccent={handleChangeAccent}
             onBack={() => {
               setView('home');
               window.history.pushState({}, '', '/');
@@ -745,7 +747,6 @@ export function App() {
                     onMove={(move) => {
                       if (!isMyTurn) return;
                       if (soundEnabled) playTapSound(460);
-                      if (hapticsEnabled) triggerHaptic(12);
                       void sendMove(move);
                     }}
                   />
@@ -854,13 +855,9 @@ export function App() {
                   type="button"
                   disabled={isConnecting}
                   onClick={() => void createRoom(GAME_MODULES[0].id)}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
                 >
-                  {isConnecting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5" />
-                  )}
+                  {isConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   Create Room
                 </button>
               </div>

@@ -33,7 +33,8 @@ export interface AuthUserProfile {
   }>;
   preferences?: {
     soundEnabled: boolean;
-    hapticsEnabled: boolean;
+    darkMode: boolean;
+    accentColor: string;
   };
 }
 

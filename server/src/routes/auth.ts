@@ -52,7 +52,7 @@ function toPublicProfile(user: UserDocument) {
     referralCount: user.referralCount,
     stats: user.stats,
     badges: user.badges,
-    preferences: user.preferences ?? { soundEnabled: true, hapticsEnabled: true },
+    preferences: user.preferences ?? { soundEnabled: true, darkMode: false, accentColor: 'blue' },
   };
 }
 
@@ -316,8 +316,11 @@ router.patch('/me', async (req: Request, res: Response) => {
     if (typeof req.body.preferences.soundEnabled === 'boolean') {
       user.preferences.soundEnabled = req.body.preferences.soundEnabled;
     }
-    if (typeof req.body.preferences.hapticsEnabled === 'boolean') {
-      user.preferences.hapticsEnabled = req.body.preferences.hapticsEnabled;
+    if (typeof req.body.preferences.darkMode === 'boolean') {
+      user.preferences.darkMode = req.body.preferences.darkMode;
+    }
+    if (typeof req.body.preferences.accentColor === 'string') {
+      user.preferences.accentColor = req.body.preferences.accentColor;
     }
   }
 

@@ -3,9 +3,60 @@
 @tailwind utilities;
 
 @layer base {
+  :root,
+  [data-accent='blue'] {
+    --accent-500: #4d90ff;
+    --accent-600: #2979ff;
+    --accent-700: #1a62e0;
+  }
+
+  [data-accent='red'] {
+    --accent-500: #ff5c6c;
+    --accent-600: #ff3b4e;
+    --accent-700: #e02438;
+  }
+
+  [data-accent='amber'] {
+    --accent-500: #ffb166;
+    --accent-600: #ff9f43;
+    --accent-700: #e88627;
+  }
+
+  [data-accent='emerald'] {
+    --accent-500: #34d399;
+    --accent-600: #10b981;
+    --accent-700: #059669;
+  }
+
+  [data-accent='indigo'] {
+    --accent-500: #a162ff;
+    --accent-600: #8b3dff;
+    --accent-700: #7224e8;
+  }
+
+  [data-accent='magenta'] {
+    --accent-500: #ff3ba5;
+    --accent-600: #f0128d;
+    --accent-700: #cc0a75;
+  }
+
   html,
   body {
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
+  }
+
+  /* App-wide accent overrides for primary buttons */
+  .bg-indigo-600 {
+    background-color: var(--accent-600) !important;
+  }
+  .hover\:bg-indigo-700:hover {
+    background-color: var(--accent-700) !important;
+  }
+  .bg-indigo-500 {
+    background-color: var(--accent-500) !important;
+  }
+  .text-indigo-600 {
+    color: var(--accent-600) !important;
   }
 }

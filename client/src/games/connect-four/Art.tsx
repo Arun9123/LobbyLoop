@@ -10,12 +10,11 @@ export function ConnectFourCardArt({ className = 'w-full h-full' }: { className?
           const cx = 42 + c * 19;
           const cy = 34 + r * 18;
           let fill = '#1E293B';
-          // Diagonal coral win
+          // Diagonal coral discs (supported from below)
           if (
             (r === 3 && c === 0) ||
             (r === 2 && c === 1) ||
-            (r === 1 && c === 2) ||
-            (r === 0 && c === 3)
+            (r === 1 && c === 2)
           ) {
             fill = '#FB7185';
           } else if (

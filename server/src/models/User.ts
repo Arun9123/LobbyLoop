@@ -38,7 +38,8 @@ export interface UserDocument extends Document {
   badges: UserBadge[];
   preferences: {
     soundEnabled: boolean;
-    hapticsEnabled: boolean;
+    darkMode: boolean;
+    accentColor: string;
   };
   createdAt: Date;
   updatedAt: Date;
@@ -99,7 +100,8 @@ const UserSchema = new Schema<UserDocument>(
     badges: { type: [BadgeSchema], default: [] },
     preferences: {
       soundEnabled: { type: Boolean, default: true },
-      hapticsEnabled: { type: Boolean, default: true },
+      darkMode: { type: Boolean, default: false },
+      accentColor: { type: String, default: 'blue' },
     },
   },
   { timestamps: true }

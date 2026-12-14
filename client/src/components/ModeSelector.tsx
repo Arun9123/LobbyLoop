@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ArrowRight, Bot, Loader2, Pencil, Plus, Smartphone, Users } from 'lucide-react';
+import { Bot, Loader2, Pencil, Smartphone, Users } from 'lucide-react';
 import type { GameModule } from '../types/game';
 import type { Difficulty } from '../types/room';
 
@@ -58,10 +58,9 @@ export function ModeSelector({
               <button
                 type="button"
                 onClick={() => onStartSingle(difficulty)}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
               >
                 Play
-                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
             <div className="flex items-center gap-1.5">
@@ -99,10 +98,9 @@ export function ModeSelector({
               <button
                 type="button"
                 onClick={() => onStartPassAndPlay(p2Name.trim() || 'Player 2')}
-                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
               >
                 Play
-                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
             <div className="relative">
@@ -146,13 +144,9 @@ export function ModeSelector({
                 type="button"
                 disabled={isConnecting}
                 onClick={() => void onCreateRoom()}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
-                {isConnecting ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Plus className="w-3.5 h-3.5" />
-                )}
+                {isConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Create Room
               </button>
             </div>
