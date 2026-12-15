@@ -662,8 +662,11 @@ export function App() {
               savePlayer(updated);
             }}
             onLogout={() => {
-              localStorage.removeItem('lobbyloop_auth_token');
+              localStorage.removeItem(AUTH_TOKEN_KEY);
+              localStorage.removeItem('lobbyloop_player_v1');
               setAuthUser(null);
+              const freshGuest = getOrCreatePlayer();
+              setPlayer(freshGuest);
             }}
             onOpenFriends={() => {
               setView('friends');
