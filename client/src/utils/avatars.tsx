@@ -6,7 +6,7 @@ export interface AvatarOption {
 }
 
 export const AVATARS: AvatarOption[] = [
-  {
+{
     id: 'fox',
     label: 'Fox',
     bg: 'bg-orange-100 text-orange-600',
@@ -16,6 +16,64 @@ export const AVATARS: AvatarOption[] = [
         <circle cx="12.5" cy="15.5" r="1.5" fill="currentColor" />
         <circle cx="19.5" cy="15.5" r="1.5" fill="currentColor" />
         <circle cx="16" cy="20" r="1.5" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
+    id: 'rocket',
+    label: 'Rocket',
+    bg: 'bg-cyan-100 text-cyan-600',
+    render: (className = 'w-6 h-6') => (
+      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+        <path d="M16 4c4 4 6 9 6 14l-6 4-6-4c0-5 2-10 6-14Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="16" cy="13" r="2" fill="currentColor" />
+        <path d="M13 22l3 5 3-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'music',
+    label: 'Tempo',
+    bg: 'bg-purple-100 text-purple-600',
+    render: (className = 'w-6 h-6') => (
+      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+        <path d="M12 22V8l12-2v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="9.5" cy="22" r="2.5" fill="currentColor" />
+        <circle cx="21.5" cy="20" r="2.5" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
+    id: 'alien',
+    label: 'Alien',
+    bg: 'bg-lime-100 text-lime-700',
+    render: (className = 'w-6 h-6') => (
+      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+        <path d="M16 5c5.5 0 9 4 9 9.5 0 5-4.5 11.5-9 11.5s-9-6.5-9-11.5C7 9 10.5 5 16 5Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" />
+        <ellipse cx="12.5" cy="15" rx="2" ry="2.8" fill="currentColor" />
+        <ellipse cx="19.5" cy="15" rx="2" ry="2.8" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
+    id: 'car',
+    label: 'Racer',
+    bg: 'bg-blue-100 text-blue-600',
+    render: (className = 'w-6 h-6') => (
+      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+        <path d="M6 18l3-6h14l3 6v5H6v-5Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="10.5" cy="23" r="2.2" fill="currentColor" />
+        <circle cx="21.5" cy="23" r="2.2" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
+    id: 'crown',
+    label: 'Royalty',
+    bg: 'bg-amber-100 text-amber-600',
+    render: (className = 'w-6 h-6') => (
+      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+        <path d="M5 22L7 10l5 5 4-7 4 7 5-5 2 12H5Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
       </svg>
     ),
   },
@@ -71,16 +129,6 @@ export const AVATARS: AvatarOption[] = [
     ),
   },
   {
-    id: 'crown',
-    label: 'Royalty',
-    bg: 'bg-amber-100 text-amber-600',
-    render: (className = 'w-6 h-6') => (
-      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-        <path d="M5 22L7 10l5 5 4-7 4 7 5-5 2 12H5Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
-  {
     id: 'ghost',
     label: 'Ghost',
     bg: 'bg-violet-100 text-violet-600',
@@ -108,18 +156,6 @@ export const AVATARS: AvatarOption[] = [
     ),
   },
   {
-    id: 'rocket',
-    label: 'Rocket',
-    bg: 'bg-cyan-100 text-cyan-600',
-    render: (className = 'w-6 h-6') => (
-      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-        <path d="M16 4c4 4 6 9 6 14l-6 4-6-4c0-5 2-10 6-14Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-        <circle cx="16" cy="13" r="2" fill="currentColor" />
-        <path d="M13 22l3 5 3-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
-  {
     id: 'ninja',
     label: 'Ninja',
     bg: 'bg-zinc-200 text-zinc-800',
@@ -133,36 +169,12 @@ export const AVATARS: AvatarOption[] = [
     ),
   },
   {
-    id: 'alien',
-    label: 'Alien',
-    bg: 'bg-lime-100 text-lime-700',
-    render: (className = 'w-6 h-6') => (
-      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-        <path d="M16 5c5.5 0 9 4 9 9.5 0 5-4.5 11.5-9 11.5s-9-6.5-9-11.5C7 9 10.5 5 16 5Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" />
-        <ellipse cx="12.5" cy="15" rx="2" ry="2.8" fill="currentColor" />
-        <ellipse cx="19.5" cy="15" rx="2" ry="2.8" fill="currentColor" />
-      </svg>
-    ),
-  },
-  {
     id: 'flame',
     label: 'Spark',
     bg: 'bg-red-100 text-red-600',
     render: (className = 'w-6 h-6') => (
       <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
         <path d="M16 4c2 5 7 7 7 13a7 7 0 1 1-14 0c0-3.5 2-6.5 4-9 0 2.5 1.5 3.5 3 3.5 0-3 0-5.5 0-7.5Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
-  {
-    id: 'car',
-    label: 'Racer',
-    bg: 'bg-blue-100 text-blue-600',
-    render: (className = 'w-6 h-6') => (
-      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-        <path d="M6 18l3-6h14l3 6v5H6v-5Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-        <circle cx="10.5" cy="23" r="2.2" fill="currentColor" />
-        <circle cx="21.5" cy="23" r="2.2" fill="currentColor" />
       </svg>
     ),
   },
@@ -304,18 +316,6 @@ export const AVATARS: AvatarOption[] = [
     render: (className = 'w-6 h-6') => (
       <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
         <path d="M16 4l9 4v7c0 6-3.8 10.5-9 13-5.2-2.5-9-7-9-13V8l9-4Z" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
-  {
-    id: 'music',
-    label: 'Tempo',
-    bg: 'bg-purple-100 text-purple-600',
-    render: (className = 'w-6 h-6') => (
-      <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-        <path d="M12 22V8l12-2v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="9.5" cy="22" r="2.5" fill="currentColor" />
-        <circle cx="21.5" cy="20" r="2.5" fill="currentColor" />
       </svg>
     ),
   },

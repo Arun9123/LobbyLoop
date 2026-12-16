@@ -5,36 +5,42 @@
 @layer base {
   :root,
   [data-accent='blue'] {
+    --accent-50: #eff6ff;
     --accent-500: #4d90ff;
     --accent-600: #2979ff;
     --accent-700: #1a62e0;
   }
 
   [data-accent='red'] {
+    --accent-50: #fff1f2;
     --accent-500: #ff5c6c;
     --accent-600: #ff3b4e;
     --accent-700: #e02438;
   }
 
   [data-accent='amber'] {
+    --accent-50: #fff7ed;
     --accent-500: #ffb166;
     --accent-600: #ff9f43;
     --accent-700: #e88627;
   }
 
   [data-accent='emerald'] {
+    --accent-50: #ecfdf5;
     --accent-500: #34d399;
     --accent-600: #10b981;
     --accent-700: #059669;
   }
 
   [data-accent='indigo'] {
+    --accent-50: #f5f3ff;
     --accent-500: #a162ff;
     --accent-600: #8b3dff;
     --accent-700: #7224e8;
   }
 
   [data-accent='magenta'] {
+    --accent-50: #fdf2f8;
     --accent-500: #ff3ba5;
     --accent-600: #f0128d;
     --accent-700: #cc0a75;
@@ -50,7 +56,11 @@
   .bg-indigo-600 {
     background-color: var(--accent-600) !important;
   }
-  .hover\:bg-indigo-700:hover {
+  .bg-indigo-600:disabled {
+    background-color: #e2e8f0 !important;
+    color: #64748b !important;
+  }
+  .hover\:bg-indigo-700:hover:not(:disabled) {
     background-color: var(--accent-700) !important;
   }
   .bg-indigo-500 {
@@ -58,5 +68,20 @@
   }
   .text-indigo-600 {
     color: var(--accent-600) !important;
+  }
+  .text-indigo-700 {
+    color: var(--accent-700) !important;
+  }
+  .bg-indigo-50,
+  .bg-indigo-50\/70 {
+    background-color: var(--accent-50) !important;
+  }
+  .border-indigo-500 {
+    border-color: var(--accent-600) !important;
+  }
+  .ring-indigo-600,
+  .ring-indigo-500,
+  .focus\:ring-indigo-500:focus {
+    --tw-ring-color: var(--accent-500) !important;
   }
 }

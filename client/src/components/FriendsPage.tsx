@@ -105,7 +105,7 @@ export function FriendsPage({ isSignedIn, onBack, onOpenProfile }: FriendsPagePr
   };
 
   return (
-    <div className="max-w-md mx-auto space-y-5">
+    <div className="max-w-md mx-auto space-y-1.5">
       <button
         type="button"
         onClick={onBack}

@@ -292,7 +292,7 @@ export function ProfilePage({
   };
 
   return (
-    <div className="max-w-md mx-auto space-y-5">
+    <div className="max-w-md mx-auto space-y-1.5">
       <button
         type="button"
         onClick={onBack}
@@ -373,7 +373,7 @@ export function ProfilePage({
             </button>
           </div>
           <div className="grid grid-cols-6 gap-2.5">
-            {(showAllAvatars ? AVATARS : AVATARS.slice(0, 12)).map((av) => {
+            {(showAllAvatars ? AVATARS : AVATARS.slice(0, 6)).map((av) => {
               const selected = player.avatarId === av.id;
               return (
                 <button
