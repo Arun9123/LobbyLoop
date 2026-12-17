@@ -346,10 +346,13 @@ export function App() {
         ? 'Bot (Medium)'
         : 'Bot (Hard)';
 
-    const players: Array<Player & { score: number }> = [
-      { ...player, score: 0 },
-      { id: 'bot', name: botName, isGuest: true, score: 0 },
-    ];
+    const players: Array<Player & { score: number }> =
+      game.minPlayers === 1 && !game.getBotMove
+        ? [{ ...player, score: 0 }]
+        : [
+            { ...player, score: 0 },
+            { id: 'bot', name: botName, isGuest: true, score: 0 },
+          ];
 
     setLocalSession({
       mode: 'single',

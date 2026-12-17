@@ -39,7 +39,7 @@ export function GameCard({ game, selected = false, onSelect }: GameCardProps) {
 
       <div className="flex flex-wrap items-center gap-1.5">
         {game.supportsSinglePlayer && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
             <Bot className="w-3 h-3" />
             Solo
           </span>

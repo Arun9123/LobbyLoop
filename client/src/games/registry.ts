@@ -2,6 +2,7 @@ import type { GameModule } from '../types/game';
 import { ticTacToeGame } from './tic-tac-toe';
 import { connectFourGame } from './connect-four';
 import { dotsAndBoxesGame } from './dots-and-boxes';
+import { escapeRoomGame } from './escape-room';
 import { othelloGame } from './othello';
 import { battleshipGame } from './battleship';
 import { ludoGame } from './ludo';
@@ -10,6 +11,7 @@ export const GAME_MODULES: GameModule<any, any>[] = [
   ticTacToeGame,
   connectFourGame,
   dotsAndBoxesGame,
+  escapeRoomGame,
   othelloGame,
   battleshipGame,
   ludoGame,
