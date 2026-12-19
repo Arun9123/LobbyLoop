@@ -185,28 +185,44 @@ export function ViewportSVG({
       );
     }
 
-    // Submarine Breach
+    // Submarine Breach — Cohesive Control Room & Console
     return (
       <g transform={`translate(${offsetX}, 0)`}>
-        <rect width="2400" height="320" fill="#e0f2fe" />
-        <rect x="0" y="18" width="2400" height="284" fill="#f0f9ff" stroke="#7dd3fc" strokeWidth="3" />
-        <line x1="600" y1="18" x2="600" y2="302" stroke="#bae6fd" strokeWidth="2" />
-        <line x1="1200" y1="18" x2="1200" y2="302" stroke="#bae6fd" strokeWidth="2" />
-        <line x1="1800" y1="18" x2="1800" y2="302" stroke="#bae6fd" strokeWidth="2" />
+        {/* Steel Bulkhead Wall & Deck Grating */}
+        <rect width="2400" height="245" fill="#cbd5e1" />
+        <rect y="245" width="2400" height="75" fill="#64748b" />
+        <line x1="0" y1="245" x2="2400" y2="245" stroke="#334155" strokeWidth="3" />
+        {/* Overhead Conduit Pipes */}
+        <rect x="0" y="14" width="2400" height="10" fill="#94a3b8" />
+        <rect x="0" y="28" width="2400" height="6" fill="#64748b" />
+        {/* Bulkhead Seam Lines */}
+        <line x1="600" y1="0" x2="600" y2="245" stroke="#94a3b8" strokeWidth="3" />
+        <line x1="1200" y1="0" x2="1200" y2="245" stroke="#94a3b8" strokeWidth="3" />
+        <line x1="1800" y1="0" x2="1800" y2="245" stroke="#94a3b8" strokeWidth="3" />
 
-        {/* NORTH (0..600): Periscope + Sonar Screen */}
-        <rect x="85" y="45" width="16" height="175" rx="4" fill="#64748b" stroke="#475569" strokeWidth="2" />
-        <rect x="65" y="185" width="56" height="12" rx="4" fill="#334155" />
+        {/* Continuous Control Console Desk (North & East) */}
+        <rect x="150" y="195" width="320" height="55" rx="6" fill="#334155" stroke="#1e293b" strokeWidth="3" />
+        <circle cx="172" cy="215" r="4" fill="#22c55e" />
+        <circle cx="188" cy="215" r="4" fill="#ef4444" />
+        <circle cx="204" cy="215" r="4" fill="#f59e0b" />
+
+        {/* NORTH (0..600): Periscope + Sonar Screen + Porthole */}
+        <rect x="85" y="34" width="16" height="211" rx="4" fill="#475569" stroke="#334155" strokeWidth="2" />
+        <rect x="65" y="185" width="56" height="12" rx="4" fill="#1e293b" />
         <circle cx="93" cy="65" r="16" fill="#0f172a" stroke="#475569" strokeWidth="3" />
         <circle cx="93" cy="65" r="8" fill="#38bdf8" opacity="0.7" />
 
-        <rect x="180" y="60" width="240" height="165" rx="16" fill="#0f172a" stroke="#0284c7" strokeWidth="4" />
-        <circle cx="300" cy="142" r="54" fill="none" stroke="#0ea5e9" strokeWidth="2" opacity="0.6" />
-        <circle cx="300" cy="142" r="28" fill="none" stroke="#0ea5e9" strokeWidth="2" opacity="0.6" />
-        <line x1="300" y1="88" x2="300" y2="196" stroke="#0ea5e9" strokeWidth="1.5" opacity="0.5" />
-        <line x1="246" y1="142" x2="354" y2="142" stroke="#0ea5e9" strokeWidth="1.5" opacity="0.5" />
-        <line x1="300" y1="142" x2="338" y2="108" stroke="#34d399" strokeWidth="2.5" strokeLinecap="round" />
-        <circle cx="322" cy="120" r="5" fill="#34d399" />
+        <rect x="180" y="60" width="240" height="150" rx="14" fill="#0f172a" stroke="#0284c7" strokeWidth="4" />
+        <circle cx="300" cy="135" r="50" fill="none" stroke="#0ea5e9" strokeWidth="2" opacity="0.6" />
+        <circle cx="300" cy="135" r="25" fill="none" stroke="#0ea5e9" strokeWidth="2" opacity="0.6" />
+        <line x1="300" y1="85" x2="300" y2="185" stroke="#0ea5e9" strokeWidth="1.5" opacity="0.5" />
+        <line x1="250" y1="135" x2="350" y2="135" stroke="#0ea5e9" strokeWidth="1.5" opacity="0.5" />
+        <line x1="300" y1="135" x2="338" y2="102" stroke="#34d399" strokeWidth="2.5" strokeLinecap="round" />
+        <circle cx="322" cy="116" r="5" fill="#34d399" />
+
+        {/* Porthole */}
+        <circle cx="515" cy="115" r="38" fill="#0284c7" stroke="#475569" strokeWidth="8" />
+        <circle cx="515" cy="115" r="26" fill="#0369a1" opacity="0.6" />
 
         {/* EAST (600..1200): Pressure Gauge + Color Valve Pipes + Toolbox */}
         <g transform="translate(600, 0)">
