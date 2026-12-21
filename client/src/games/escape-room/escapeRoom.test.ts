@@ -108,3 +108,34 @@ test('submarine-breach: valves, morse, fuses, and hatch override', () => {
   state = hatchRes.state;
   assert.equal(state.phase, 'escaped');
 });
+
+test('bank-vault-404: laser grid and vault wheel combination', () => {
+  let state = createInitialEscapeRoomState(players);
+  const selectRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'select_room',
+    roomId: 'bank-vault-404',
+    seed: 54321,
+  });
+  assert.equal(selectRes.ok, true);
+  if (!selectRes.ok) return;
+  state = selectRes.state;
+
+  const laserRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'submit_puzzle',
+    puzzleId: 'laser_grid',
+    answer: state.puzzleData.targetMirrors,
+  });
+  assert.equal(laserRes.ok, true);
+  if (!laserRes.ok) return;
+  state = laserRes.state;
+
+  const vaultRes = applyEscapeRoomMove(state, 'p2', {
+    type: 'submit_puzzle',
+    puzzleId: 'vault_code',
+    answer: state.puzzleData.vaultCode,
+  });
+  assert.equal(vaultRes.ok, true);
+  if (!vaultRes.ok) return;
+  state = vaultRes.state;
+  assert.equal(state.phase, 'escaped');
+});

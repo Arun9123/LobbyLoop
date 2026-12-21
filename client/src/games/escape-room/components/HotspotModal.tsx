@@ -20,6 +20,7 @@ export function HotspotModal({
   const [valves, setValves] = useState({ red: false, amber: false, cyan: false });
   const [morseInput, setMorseInput] = useState('');
   const [fuseOrder, setFuseOrder] = useState<string[]>([]);
+  const [mirrors, setMirrors] = useState<[number, number, number]>([1, 1, 1]);
   const [error, setError] = useState<string | null>(null);
 
   const data = state.puzzleData;
@@ -182,6 +183,118 @@ export function HotspotModal({
               <p className="text-sm text-slate-600">
                 Standard submarine hardware. No override codes or tools are hidden here.
               </p>
+            </div>
+          )}
+
+          {/* BANK VAULT 404 WIDGETS */}
+          {hotspot.id === 'cctv-monitor' && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+              <p className="text-sm text-slate-600">CAM-04 is locked onto Vault Sector:</p>
+              <p className="mt-2 font-mono text-3xl font-extrabold text-emerald-700">
+                {data.camSector}
+              </p>
+            </div>
+          )}
+
+          {hotspot.id === 'deposit-box' && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+              <p className="text-sm text-slate-600">
+                One safety deposit box is slightly ajar — Box Number:
+              </p>
+              <p className="mt-2 font-mono text-3xl font-extrabold text-indigo-700">
+                #{data.boxDigit}
+              </p>
+            </div>
+          )}
+
+          {hotspot.id === 'alarm-panel' && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+              <p className="text-sm text-slate-600">
+                Vault Combination Formula:
+              </p>
+              <p className="mt-1 font-mono text-xs font-semibold text-slate-800">
+                [CCTV Sector] [Deposit Box #] [Laser Sum mod 10] [(Sum) mod 10]
+              </p>
+            </div>
+          )}
+
+          {['blueprint', 'security-desk', 'guard-locker', 'filing-cabinet'].includes(hotspot.id) && (
+            <div className="space-y-3 text-center">
+              {data.blueprintLocation === hotspot.id ? (
+                state.inventory.includes('vault-blueprint') ? (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+                    <p className="font-bold">Vault Blueprint — Mirror Angles:</p>
+                    <p className="mt-1 font-mono text-sm">
+                      {(data.targetMirrors as number[]).join(' — ')}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-sm text-slate-700">
+                      You found the <strong>Vault Blueprint</strong> hidden here!
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onMove({
+                          type: 'collect_item',
+                          itemId: 'vault-blueprint',
+                          hotspotId: hotspot.id,
+                        })
+                      }
+                      className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-500"
+                    >
+                      Take Vault Blueprint
+                    </button>
+                  </>
+                )
+              ) : (
+                <p className="text-sm text-slate-500">
+                  You search thoroughly, but nothing useful is hidden here.
+                </p>
+              )}
+            </div>
+          )}
+
+          {hotspot.widget === 'laser-grid' && hotspot.puzzleId && (
+            <div className="space-y-4">
+              {isSolved ? (
+                <p className="text-center text-sm font-semibold text-emerald-600">
+                  Lasers disarmed! Mirror sum mod 10 = {data.laserSumMod10}
+                </p>
+              ) : (
+                <>
+                  <p className="text-center text-xs text-slate-600">
+                    Align all 3 laser mirrors (1 = 45°, 2 = 90°, 3 = 135°).
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {mirrors.map((val, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() =>
+                          setMirrors((prev) => {
+                            const next = [...prev] as [number, number, number];
+                            next[idx] = (next[idx] % 3) + 1;
+                            return next;
+                          })
+                        }
+                        className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center hover:bg-slate-100"
+                      >
+                        <div className="text-xs text-slate-500">Mirror {idx + 1}</div>
+                        <div className="mt-1 font-mono text-lg font-bold text-slate-900">{val}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => submitPuzzle(hotspot.puzzleId!, mirrors)}
+                    className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-500"
+                  >
+                    Disarm Laser Grid
+                  </button>
+                </>
+              )}
             </div>
           )}
 

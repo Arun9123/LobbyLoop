@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { EscapeRoomState, HotspotConfig, RoomConfig, WallDirection } from '../types';
+import { BankVaultScene } from '../scenes/BankVaultScene';
 
 interface ViewportSVGProps {
   room: RoomConfig;
@@ -75,6 +76,9 @@ export function ViewportSVG({
   };
 
   const renderRoomContent = (offsetX: number) => {
+    if (room.id === 'bank-vault-404') {
+      return <BankVaultScene state={state} offsetX={offsetX} />;
+    }
     if (room.id === 'midnight-study') {
       return (
         <g transform={`translate(${offsetX}, 0)`}>

@@ -1,6 +1,6 @@
 import type { GameOutcome, MoveResult, PlayerInfo, ServerGameModule } from '../../types.js';
 
-export type RoomId = 'midnight-study' | 'submarine-breach';
+export type RoomId = 'midnight-study' | 'submarine-breach' | 'bank-vault-404';
 
 export interface EscapeRoomState {
   phase: 'selecting' | 'playing' | 'escaped';
@@ -74,6 +74,31 @@ function generatePuzzleData(roomId: RoomId, seed: number): Record<string, any> {
     };
   }
 
+  if (roomId === 'bank-vault-404') {
+    const camSector = Math.floor(rand() * 8) + 1;
+    const boxDigit = Math.floor(rand() * 8) + 1;
+    const targetMirrors = [
+      Math.floor(rand() * 3) + 1,
+      Math.floor(rand() * 3) + 1,
+      Math.floor(rand() * 3) + 1,
+    ];
+    const laserSumMod10 = (targetMirrors[0] + targetMirrors[1] + targetMirrors[2]) % 10;
+    const checkDigit = (camSector + boxDigit + laserSumMod10) % 10;
+    const vaultCode = `${camSector}${boxDigit}${laserSumMod10}${checkDigit}`;
+    const blueprintSpots = ['blueprint', 'security-desk', 'guard-locker', 'filing-cabinet'];
+    const blueprintLocation = blueprintSpots[Math.floor(rand() * blueprintSpots.length)];
+
+    return {
+      camSector,
+      boxDigit,
+      targetMirrors,
+      laserSumMod10,
+      checkDigit,
+      vaultCode,
+      blueprintLocation,
+    };
+  }
+
   const sonarX = Math.floor(rand() * 8) + 1;
   const sonarY = Math.floor(rand() * 8) + 1;
   const valveTarget = {
@@ -116,11 +141,15 @@ const VALID_ITEMS: Record<RoomId, Record<string, string>> = {
     'valve-clearance': 'Pressure Stabilized',
     'fuse-routing': 'Hatch Power Online',
   },
+  'bank-vault-404': {
+    'vault-blueprint': 'Vault Blueprint',
+  },
 };
 
 const FINAL_PUZZLE: Record<RoomId, string> = {
   'midnight-study': 'safe_code',
   'submarine-breach': 'hatch_code',
+  'bank-vault-404': 'vault_code',
 };
 
 export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomMove> = {
@@ -146,7 +175,11 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
   }),
   applyMove: (state, playerId, move): MoveResult<EscapeRoomState> => {
     if (move.type === 'select_room') {
-      if (move.roomId !== 'midnight-study' && move.roomId !== 'submarine-breach') {
+      if (
+        move.roomId !== 'midnight-study' &&
+        move.roomId !== 'submarine-breach' &&
+        move.roomId !== 'bank-vault-404'
+      ) {
         return { ok: false, error: 'Unknown escape room.' };
       }
       const seed = move.seed ?? randomSeed();
@@ -285,6 +318,20 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
         if (String(move.answer ?? '').trim() === data.safeCode) {
           ok = true;
           message = 'Click! The floor safe swings open — you escaped The Midnight Study!';
+        }
+      } else if (state.roomId === 'bank-vault-404') {
+        if (move.puzzleId === 'laser_grid') {
+          const mirrors = Array.isArray(move.answer) ? move.answer : [];
+          const expected = data.targetMirrors as number[];
+          if (mirrors.length === 3 && mirrors.every((m, idx) => Number(m) === expected[idx])) {
+            ok = true;
+            message = `Lasers disarmed! Mirror sum mod 10 = ${data.laserSumMod10}.`;
+          }
+        } else if (move.puzzleId === 'vault_code') {
+          if (String(move.answer ?? '').trim() === data.vaultCode) {
+            ok = true;
+            message = 'Clunk! The massive steel vault wheel spins open — you escaped Bank Vault 404!';
+          }
         }
       } else if (state.roomId === 'submarine-breach') {
         if (move.puzzleId === 'valve_puzzle') {
