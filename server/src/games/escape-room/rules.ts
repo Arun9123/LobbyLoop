@@ -1,6 +1,6 @@
 import type { GameOutcome, MoveResult, PlayerInfo, ServerGameModule } from '../../types.js';
 
-export type RoomId = 'midnight-study' | 'submarine-breach' | 'bank-vault-404';
+export type RoomId = 'midnight-study' | 'submarine-breach' | 'bank-vault-404' | 'space-station-airlock';
 
 export interface EscapeRoomState {
   phase: 'selecting' | 'playing' | 'escaped';
@@ -99,6 +99,34 @@ function generatePuzzleData(roomId: RoomId, seed: number): Record<string, any> {
     };
   }
 
+  if (roomId === 'space-station-airlock') {
+    const starSector = Math.floor(rand() * 8) + 1;
+    const o2Target = [
+      Math.floor(rand() * 3) + 1,
+      Math.floor(rand() * 3) + 1,
+      Math.floor(rand() * 3) + 1,
+    ];
+    const o2SumMod10 = (o2Target[0] + o2Target[1] + o2Target[2]) % 10;
+    const colors = ['red', 'amber', 'cyan'];
+    const fuseOrder = [...colors].sort(() => rand() - 0.5);
+    const fuseDigit = fuseOrder[0] === 'red' ? 3 : fuseOrder[0] === 'amber' ? 6 : 9;
+    const checkDigit = (starSector + o2SumMod10 + fuseDigit) % 10;
+    const airlockCode = `${starSector}${o2SumMod10}${fuseDigit}${checkDigit}`;
+    const keycardSpots = ['cryo-pod', 'solar-monitor', 'tool-locker'];
+    const keycardLocation = keycardSpots[Math.floor(rand() * keycardSpots.length)];
+
+    return {
+      starSector,
+      o2Target,
+      o2SumMod10,
+      fuseOrder,
+      fuseDigit,
+      checkDigit,
+      airlockCode,
+      keycardLocation,
+    };
+  }
+
   const sonarX = Math.floor(rand() * 8) + 1;
   const sonarY = Math.floor(rand() * 8) + 1;
   const valveTarget = {
@@ -144,12 +172,16 @@ const VALID_ITEMS: Record<RoomId, Record<string, string>> = {
   'bank-vault-404': {
     'vault-blueprint': 'Vault Blueprint',
   },
+  'space-station-airlock': {
+    'crew-keycard': 'Crew Keycard',
+  },
 };
 
 const FINAL_PUZZLE: Record<RoomId, string> = {
   'midnight-study': 'safe_code',
   'submarine-breach': 'hatch_code',
   'bank-vault-404': 'vault_code',
+  'space-station-airlock': 'airlock_code',
 };
 
 export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomMove> = {
@@ -178,7 +210,8 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       if (
         move.roomId !== 'midnight-study' &&
         move.roomId !== 'submarine-breach' &&
-        move.roomId !== 'bank-vault-404'
+        move.roomId !== 'bank-vault-404' &&
+        move.roomId !== 'space-station-airlock'
       ) {
         return { ok: false, error: 'Unknown escape room.' };
       }
@@ -305,6 +338,23 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           },
         };
       }
+      if (state.roomId === 'space-station-airlock' && move.itemId === 'crew-keycard' && move.targetHotspotId === 'crew-log') {
+        const unlockedHotspots = state.unlockedHotspots.includes('crew-log')
+          ? state.unlockedHotspots
+          : [...state.unlockedHotspots, 'crew-log'];
+        const solvedPuzzles = state.solvedPuzzles.includes('crew_log')
+          ? state.solvedPuzzles
+          : [...state.solvedPuzzles, 'crew_log'];
+        return {
+          ok: true,
+          state: {
+            ...state,
+            unlockedHotspots,
+            solvedPuzzles,
+            lastActionMessage: 'Unlocked Crew Log Terminal with Crew Keycard.',
+          },
+        };
+      }
       return { ok: false, error: 'That item does not work here.' };
     }
 
@@ -331,6 +381,27 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           if (String(move.answer ?? '').trim() === data.vaultCode) {
             ok = true;
             message = 'Clunk! The massive steel vault wheel spins open — you escaped Bank Vault 404!';
+          }
+        }
+      } else if (state.roomId === 'space-station-airlock') {
+        if (move.puzzleId === 'o2_gauges' && state.solvedPuzzles.includes('crew_log')) {
+          const vals = Array.isArray(move.answer) ? move.answer : [];
+          const expected = data.o2Target as number[];
+          if (vals.length === 3 && vals.every((v, idx) => Number(v) === expected[idx])) {
+            ok = true;
+            message = `O2 calibrated! Sum mod 10 = ${data.o2SumMod10}.`;
+          }
+        } else if (move.puzzleId === 'station_fuses' && state.solvedPuzzles.includes('o2_gauges')) {
+          const order = Array.isArray(move.answer) ? move.answer : [];
+          const expected = data.fuseOrder as string[];
+          if (order.length === 3 && order.every((c, idx) => c === expected[idx])) {
+            ok = true;
+            message = `Fuses routed! Fuse digit = ${data.fuseDigit}.`;
+          }
+        } else if (move.puzzleId === 'airlock_code' && state.solvedPuzzles.includes('station_fuses')) {
+          if (String(move.answer ?? '').trim() === data.airlockCode) {
+            ok = true;
+            message = 'Airlock cycle complete! You escaped the Space Station!';
           }
         }
       } else if (state.roomId === 'submarine-breach') {

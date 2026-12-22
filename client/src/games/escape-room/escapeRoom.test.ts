@@ -139,3 +139,61 @@ test('bank-vault-404: laser grid and vault wheel combination', () => {
   state = vaultRes.state;
   assert.equal(state.phase, 'escaped');
 });
+
+test('space-station-airlock: interdependent chain from keycard to airlock', () => {
+  let state = createInitialEscapeRoomState(players);
+  const selectRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'select_room',
+    roomId: 'space-station-airlock',
+    seed: 77777,
+  });
+  assert.equal(selectRes.ok, true);
+  if (!selectRes.ok) return;
+  state = selectRes.state;
+
+  const collectRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'collect_item',
+    itemId: 'crew-keycard',
+    hotspotId: state.puzzleData.keycardLocation,
+  });
+  assert.equal(collectRes.ok, true);
+  if (!collectRes.ok) return;
+  state = collectRes.state;
+
+  const useRes = applyEscapeRoomMove(state, 'p2', {
+    type: 'use_item',
+    itemId: 'crew-keycard',
+    targetHotspotId: 'crew-log',
+  });
+  assert.equal(useRes.ok, true);
+  if (!useRes.ok) return;
+  state = useRes.state;
+
+  const o2Res = applyEscapeRoomMove(state, 'p1', {
+    type: 'submit_puzzle',
+    puzzleId: 'o2_gauges',
+    answer: state.puzzleData.o2Target,
+  });
+  assert.equal(o2Res.ok, true);
+  if (!o2Res.ok) return;
+  state = o2Res.state;
+
+  const fuseRes = applyEscapeRoomMove(state, 'p2', {
+    type: 'submit_puzzle',
+    puzzleId: 'station_fuses',
+    answer: state.puzzleData.fuseOrder,
+  });
+  assert.equal(fuseRes.ok, true);
+  if (!fuseRes.ok) return;
+  state = fuseRes.state;
+
+  const airlockRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'submit_puzzle',
+    puzzleId: 'airlock_code',
+    answer: state.puzzleData.airlockCode,
+  });
+  assert.equal(airlockRes.ok, true);
+  if (!airlockRes.ok) return;
+  state = airlockRes.state;
+  assert.equal(state.phase, 'escaped');
+});

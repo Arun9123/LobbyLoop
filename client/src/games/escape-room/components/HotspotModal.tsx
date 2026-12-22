@@ -21,6 +21,7 @@ export function HotspotModal({
   const [morseInput, setMorseInput] = useState('');
   const [fuseOrder, setFuseOrder] = useState<string[]>([]);
   const [mirrors, setMirrors] = useState<[number, number, number]>([1, 1, 1]);
+  const [o2Levels, setO2Levels] = useState<[number, number, number]>([1, 1, 1]);
   const [error, setError] = useState<string | null>(null);
 
   const data = state.puzzleData;
@@ -295,6 +296,110 @@ export function HotspotModal({
                   </button>
                 </>
               )}
+            </div>
+          )}
+
+          {/* SPACE STATION AIRLOCK WIDGETS */}
+          {hotspot.id === 'star-map' && (
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+              <p className="text-sm text-slate-600">
+                Star Sector: <strong className="font-mono text-indigo-700">{data.starSector}</strong>
+              </p>
+              <p className="text-xs text-slate-600">
+                Constellation Fuse Order:{' '}
+                <strong className="font-mono text-slate-800">
+                  {(data.fuseOrder as string[]).map((c) => c.toUpperCase()).join(' → ')}
+                </strong>
+              </p>
+              <p className="text-xs text-slate-500">
+                Airlock Formula: [Star Sector] [O2 Sum mod 10] [Fuse Digit (R=3, A=6, C=9)] [(Sum) mod 10]
+              </p>
+            </div>
+          )}
+
+          {['cryo-pod', 'solar-monitor', 'tool-locker'].includes(hotspot.id) && (
+            <div className="space-y-3 text-center">
+              {data.keycardLocation === hotspot.id ? (
+                state.inventory.includes('crew-keycard') ? (
+                  <p className="text-sm text-emerald-600">
+                    You already collected the Crew Keycard from here.
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm text-slate-700">
+                      You found the <strong>Crew Keycard</strong>!
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onMove({
+                          type: 'collect_item',
+                          itemId: 'crew-keycard',
+                          hotspotId: hotspot.id,
+                        })
+                      }
+                      className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
+                    >
+                      Take Crew Keycard
+                    </button>
+                  </>
+                )
+              ) : (
+                <p className="text-sm text-slate-500">
+                  You inspect carefully, but nothing useful is hidden here.
+                </p>
+              )}
+            </div>
+          )}
+
+          {hotspot.widget === 'o2-gauges' && hotspot.puzzleId && (
+            <div className="space-y-4">
+              {isSolved ? (
+                <p className="text-center text-sm font-semibold text-emerald-600">
+                  O2 calibrated! Sum mod 10 = {data.o2SumMod10}
+                </p>
+              ) : (
+                <>
+                  <p className="text-center text-xs text-slate-600">
+                    Set the 3 O2 tank levels (1–3) to match the Crew Log Terminal.
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {o2Levels.map((val, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() =>
+                          setO2Levels((prev) => {
+                            const next = [...prev] as [number, number, number];
+                            next[idx] = (next[idx] % 3) + 1;
+                            return next;
+                          })
+                        }
+                        className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center hover:bg-slate-100"
+                      >
+                        <div className="text-xs text-slate-500">Tank {idx + 1}</div>
+                        <div className="mt-1 font-mono text-lg font-bold text-slate-900">{val}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => submitPuzzle(hotspot.puzzleId!, o2Levels)}
+                    className="w-full rounded-xl bg-sky-600 py-2.5 text-sm font-bold text-white hover:bg-sky-500"
+                  >
+                    Calibrate O2
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {hotspot.id === 'crew-log' && hotspot.widget === 'item-target' && isSolved && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-center text-xs text-indigo-900">
+              <strong>Crew Log Unlocked:</strong> Set O2 Tanks to{' '}
+              <span className="font-mono font-bold">
+                {(data.o2Target as number[]).join(' - ')}
+              </span>
             </div>
           )}
 

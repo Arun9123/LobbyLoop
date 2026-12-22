@@ -1,4 +1,4 @@
-export type RoomId = 'midnight-study' | 'submarine-breach' | 'bank-vault-404';
+export type RoomId = 'midnight-study' | 'submarine-breach' | 'bank-vault-404' | 'space-station-airlock';
 
 export type WallDirection = 'N' | 'E' | 'S' | 'W';
 
@@ -10,7 +10,8 @@ export type HotspotWidgetType =
   | 'valves'
   | 'morse'
   | 'fuses'
-  | 'laser-grid';
+  | 'laser-grid'
+  | 'o2-gauges';
 
 export interface HintSet {
   puzzleId: string;
@@ -35,14 +36,14 @@ export interface ItemConfig {
   id: string;
   name: string;
   description: string;
-  icon: 'uv-light' | 'cipher-note' | 'brass-key' | 'sonar-log' | 'fuse-core' | 'vault-keycard' | 'vault-blueprint';
+  icon: 'uv-light' | 'cipher-note' | 'brass-key' | 'sonar-log' | 'fuse-core' | 'vault-keycard' | 'vault-blueprint' | 'crew-keycard';
 }
 
 export interface RoomConfig {
   id: RoomId;
   title: string;
   subtitle: string;
-  difficulty: 'Easy' | 'Medium';
+  difficulty: 'Easy' | 'Medium' | 'Hard';
   estimatedTime: string;
   themeColor: string;
   hotspots: HotspotConfig[];
