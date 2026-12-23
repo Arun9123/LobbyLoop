@@ -1,16 +1,24 @@
-export type RoomId = 'midnight-study' | 'submarine-breach' | 'bank-vault-404' | 'space-station-airlock';
+export type RoomId =
+  | 'midnight-study'
+  | 'submarine-breach'
+  | 'bank-vault-404'
+  | 'space-station-airlock';
 
 export type WallDirection = 'N' | 'E' | 'S' | 'W';
 
 export type HotspotWidgetType =
   | 'info'
+  | 'decoy'
   | 'collect'
   | 'item-target'
   | 'keypad-4'
+  | 'rotary-safe'
+  | 'bookshelf-pull'
   | 'valves'
   | 'morse'
   | 'fuses'
   | 'laser-grid'
+  | 'vault-wheel'
   | 'o2-gauges';
 
 export interface HintSet {
@@ -30,13 +38,52 @@ export interface HotspotConfig {
   widget: HotspotWidgetType;
   requiredItem?: string;
   puzzleId?: string;
+  /** Puzzle IDs that must be solved before this hotspot activates or unlocks. */
+  requiresSolved?: string[];
+  /** Message shown if inspected before prerequisites are met. */
+  lockedMessage?: string;
+  /** Diegetic message shown immediately in viewport toast when tapping a decoy. */
+  flavorText?: string;
+  /** Custom prompt copy for item-target widgets (fixes hardcoded painting text). */
+  itemPrompt?: {
+    lockedText: string;
+    actionLabel: string;
+  };
 }
+
+export type ItemIconId =
+  | 'uv-light'
+  | 'cipher-note'
+  | 'brass-key'
+  | 'sonar-log'
+  | 'fuse-core'
+  | 'vault-keycard'
+  | 'vault-blueprint'
+  | 'crew-keycard';
 
 export interface ItemConfig {
   id: string;
   name: string;
   description: string;
-  icon: 'uv-light' | 'cipher-note' | 'brass-key' | 'sonar-log' | 'fuse-core' | 'vault-keycard' | 'vault-blueprint' | 'crew-keycard';
+  icon: ItemIconId;
+}
+
+export interface PuzzleValidationResult {
+  ok: boolean;
+  error?: string;
+  rewardItem?: string;
+  unlockHotspot?: string;
+  unlockHotspots?: string[];
+  message?: string;
+}
+
+export interface UseItemValidationResult {
+  ok: boolean;
+  error?: string;
+  rewardItem?: string;
+  unlockHotspot?: string;
+  solvePuzzleId?: string;
+  message?: string;
 }
 
 export interface RoomConfig {
@@ -46,16 +93,31 @@ export interface RoomConfig {
   difficulty: 'Easy' | 'Medium' | 'Hard';
   estimatedTime: string;
   themeColor: string;
+  accentHex: string;
   hotspots: HotspotConfig[];
   items: Record<string, ItemConfig>;
   hints: HintSet[];
+  /** Ordered puzzle IDs used to compute HUD completion progress. */
+  puzzleSteps: string[];
   finalPuzzleId: string;
   generatePuzzleData: (seed: number) => Record<string, any>;
+  /** Optional strict check ensuring item actually resides at hotspotId for this seed. */
+  validateCollect?: (
+    itemId: string,
+    hotspotId: string,
+    state: EscapeRoomState
+  ) => { ok: boolean; error?: string; message?: string };
+  /** Optional custom handler for using an item on a hotspot. */
+  validateUseItem?: (
+    itemId: string,
+    targetHotspotId: string,
+    state: EscapeRoomState
+  ) => UseItemValidationResult;
   validatePuzzle: (
     puzzleId: string,
     answer: unknown,
     state: EscapeRoomState
-  ) => { ok: boolean; error?: string; rewardItem?: string; unlockHotspot?: string; message?: string };
+  ) => PuzzleValidationResult;
 }
 
 export interface EscapeRoomState {
@@ -84,3 +146,4 @@ export type EscapeRoomMove =
   | { type: 'reveal_hint'; puzzleId: string }
   | { type: 'play_again'; seed?: number }
   | { type: 'back_to_selector' };
+  

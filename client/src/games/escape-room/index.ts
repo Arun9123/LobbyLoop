@@ -11,7 +11,7 @@ import type { EscapeRoomMove, EscapeRoomState } from './types';
 export const escapeRoomGame: GameModule<EscapeRoomState, EscapeRoomMove> = {
   id: 'escape-room',
   name: 'Escape Room',
-  tagline: 'Solve randomized co-op puzzles, uncover clues, and beat the clock.',
+  tagline: 'Solve puzzles, uncover clues, and beat the clock.',
   minPlayers: 1,
   maxPlayers: 4,
   supportsSinglePlayer: true,

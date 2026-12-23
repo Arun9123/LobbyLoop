@@ -1,6 +1,10 @@
 import type { GameOutcome, MoveResult, PlayerInfo, ServerGameModule } from '../../types.js';
 
-export type RoomId = 'midnight-study' | 'submarine-breach' | 'bank-vault-404' | 'space-station-airlock';
+export type RoomId =
+  | 'midnight-study'
+  | 'submarine-breach'
+  | 'bank-vault-404'
+  | 'space-station-airlock';
 
 export interface EscapeRoomState {
   phase: 'selecting' | 'playing' | 'escaped';
@@ -29,15 +33,48 @@ export type EscapeRoomMove =
   | { type: 'play_again'; seed?: number }
   | { type: 'back_to_selector' };
 
-function mulberry32(seed: number) {
+type Rng = () => number;
+
+function mulberry32(seed: number): Rng {
   let a = seed >>> 0;
-  return function () {
+  return function next() {
     a |= 0;
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+function randInt(rng: Rng, min: number, max: number): number {
+  return Math.floor(rng() * (max - min + 1)) + min;
+}
+
+function pick<T>(rng: Rng, items: readonly T[]): T {
+  return items[Math.floor(rng() * items.length)];
+}
+
+function shuffle<T>(rng: Rng, items: readonly T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function randomSeed(): number {
+  return Math.floor(Math.random() * 1_000_000_000) + 1;
+}
+
+function addUnique(list: string[], ...values: Array<string | undefined>): string[] {
+  const next = [...list];
+  for (const val of values) {
+    if (val && !next.includes(val)) {
+      next.push(val);
+    }
+  }
+  return next;
 }
 
 const ROMAN_MAP: Record<number, string> = {
@@ -52,41 +89,89 @@ const ROMAN_MAP: Record<number, string> = {
   9: 'IX',
 };
 
-function randomSeed(): number {
-  return Math.floor(Math.random() * 1_000_000_000) + 1;
-}
+const ROOM_TITLES: Record<RoomId, string> = {
+  'midnight-study': 'The Midnight Study',
+  'submarine-breach': 'Submarine Breach',
+  'bank-vault-404': 'Bank Vault 404',
+  'space-station-airlock': 'Space Station Airlock',
+};
+
+const VALID_ITEMS: Record<RoomId, Record<string, string>> = {
+  'midnight-study': {
+    'uv-flashlight': 'UV Flashlight',
+    'brass-key': 'Ornate Brass Key',
+    'cipher-note': 'Cipher Note',
+  },
+  'submarine-breach': {
+    'fuse-core': 'Spare Fuse Core',
+    'valve-clearance': 'Pressure Stabilized',
+    'fuse-routing': 'Hatch Power Online',
+  },
+  'bank-vault-404': {
+    'vault-blueprint': 'Vault Blueprint',
+    'vault-keycard': 'Vault Override Keycard',
+  },
+  'space-station-airlock': {
+    'crew-keycard': 'Crew Keycard',
+  },
+};
+
+const FINAL_PUZZLE: Record<RoomId, string> = {
+  'midnight-study': 'safe_code',
+  'submarine-breach': 'hatch_code',
+  'bank-vault-404': 'vault_code',
+  'space-station-airlock': 'airlock_code',
+};
 
 function generatePuzzleData(roomId: RoomId, seed: number): Record<string, any> {
-  const rand = mulberry32(seed);
+  const rng = mulberry32(seed);
+
   if (roomId === 'midnight-study') {
-    const clockHour = Math.floor(rand() * 9) + 1;
-    const crimsonBooks = Math.floor(rand() * 7) + 2;
-    const romanValue = Math.floor(rand() * 9) + 1;
-    const checkDigit = (clockHour + crimsonBooks + romanValue) % 10;
+    const clockHour = randInt(rng, 1, 9);
+    const crimsonBooks = randInt(rng, 2, 8);
+    const totalBooks = 12;
+    const romanValue = randInt(rng, 1, 9);
+    const hearthStars = randInt(rng, 1, 3);
+    const checkDigit = (clockHour + crimsonBooks + romanValue + hearthStars) % 10;
+    const safeCode = `${clockHour}${crimsonBooks}${romanValue}${checkDigit}`;
+
+    const uvLocation = pick(rng, ['uv-table', 'armchair', 'globe', 'lamp'] as const);
+    const bookOrder = shuffle(rng, ['crimson', 'emerald', 'gold', 'navy'] as const).slice(0, 3);
+    const crimsonIndices = shuffle(
+      rng,
+      Array.from({ length: totalBooks }, (_, i) => i)
+    )
+      .slice(0, crimsonBooks)
+      .sort((a, b) => a - b);
+
     return {
       clockHour,
       crimsonBooks,
-      totalBooks: 12,
+      totalBooks,
+      crimsonIndices,
       romanValue,
       romanNumeral: ROMAN_MAP[romanValue],
+      hearthStars,
       checkDigit,
-      safeCode: `${clockHour}${crimsonBooks}${romanValue}${checkDigit}`,
+      safeCode,
+      uvLocation,
+      bookOrder,
     };
   }
 
   if (roomId === 'bank-vault-404') {
-    const camSector = Math.floor(rand() * 8) + 1;
-    const boxDigit = Math.floor(rand() * 8) + 1;
-    const targetMirrors = [
-      Math.floor(rand() * 3) + 1,
-      Math.floor(rand() * 3) + 1,
-      Math.floor(rand() * 3) + 1,
-    ];
+    const camSector = randInt(rng, 1, 8);
+    const boxDigit = randInt(rng, 1, 8);
+    const targetMirrors = [randInt(rng, 1, 3), randInt(rng, 1, 3), randInt(rng, 1, 3)];
     const laserSumMod10 = (targetMirrors[0] + targetMirrors[1] + targetMirrors[2]) % 10;
     const checkDigit = (camSector + boxDigit + laserSumMod10) % 10;
     const vaultCode = `${camSector}${boxDigit}${laserSumMod10}${checkDigit}`;
-    const blueprintSpots = ['blueprint', 'security-desk', 'guard-locker', 'filing-cabinet'];
-    const blueprintLocation = blueprintSpots[Math.floor(rand() * blueprintSpots.length)];
+    const blueprintLocation = pick(rng, [
+      'blueprint',
+      'security-desk',
+      'guard-locker',
+      'filing-cabinet',
+    ] as const);
 
     return {
       camSector,
@@ -100,20 +185,14 @@ function generatePuzzleData(roomId: RoomId, seed: number): Record<string, any> {
   }
 
   if (roomId === 'space-station-airlock') {
-    const starSector = Math.floor(rand() * 8) + 1;
-    const o2Target = [
-      Math.floor(rand() * 3) + 1,
-      Math.floor(rand() * 3) + 1,
-      Math.floor(rand() * 3) + 1,
-    ];
+    const starSector = randInt(rng, 1, 8);
+    const o2Target = [randInt(rng, 1, 3), randInt(rng, 1, 3), randInt(rng, 1, 3)];
     const o2SumMod10 = (o2Target[0] + o2Target[1] + o2Target[2]) % 10;
-    const colors = ['red', 'amber', 'cyan'];
-    const fuseOrder = [...colors].sort(() => rand() - 0.5);
+    const fuseOrder = shuffle(rng, ['red', 'amber', 'cyan'] as const);
     const fuseDigit = fuseOrder[0] === 'red' ? 3 : fuseOrder[0] === 'amber' ? 6 : 9;
     const checkDigit = (starSector + o2SumMod10 + fuseDigit) % 10;
     const airlockCode = `${starSector}${o2SumMod10}${fuseDigit}${checkDigit}`;
-    const keycardSpots = ['cryo-pod', 'solar-monitor', 'tool-locker'];
-    const keycardLocation = keycardSpots[Math.floor(rand() * keycardSpots.length)];
+    const keycardLocation = pick(rng, ['cryo-pod', 'solar-monitor', 'tool-locker'] as const);
 
     return {
       starSector,
@@ -127,24 +206,26 @@ function generatePuzzleData(roomId: RoomId, seed: number): Record<string, any> {
     };
   }
 
-  const sonarX = Math.floor(rand() * 8) + 1;
-  const sonarY = Math.floor(rand() * 8) + 1;
-  const valveTarget = {
-    red: rand() > 0.5,
-    amber: rand() > 0.5,
-    cyan: rand() > 0.5,
-  };
+  // submarine-breach
+  const sonarX = randInt(rng, 1, 8);
+  let sonarY = randInt(rng, 1, 8);
+
+  const computeValves = (x: number, y: number) => ({
+    red: x % 2 === 0,
+    amber: y >= 5,
+    cyan: (x + y) % 2 === 1,
+  });
+
+  let valveTarget = computeValves(sonarX, sonarY);
   if (!valveTarget.red && !valveTarget.amber && !valveTarget.cyan) {
-    valveTarget.cyan = true;
+    sonarY = randInt(rng, 5, 8);
+    valveTarget = computeValves(sonarX, sonarY);
   }
-  const morseDigits = [
-    Math.floor(rand() * 5) + 1,
-    Math.floor(rand() * 5) + 1,
-    Math.floor(rand() * 5) + 1,
-  ];
+
+  const morseDigits = [randInt(rng, 1, 5), randInt(rng, 1, 5), randInt(rng, 1, 5)];
   const morseSumMod10 = (morseDigits[0] + morseDigits[1] + morseDigits[2]) % 10;
-  const colors = ['red', 'amber', 'cyan'];
-  const fuseOrder = [...colors].sort(() => rand() - 0.5);
+  const fuseOrder = shuffle(rng, ['red', 'amber', 'cyan'] as const);
+  const fuseCoreLocation = pick(rng, ['toolbox', 'hull-vent', 'periscope'] as const);
   const fuseCheck = (sonarX + sonarY + morseSumMod10) % 10;
   const hatchCode = `${sonarX}${sonarY}${morseSumMod10}${fuseCheck}`;
 
@@ -155,34 +236,11 @@ function generatePuzzleData(roomId: RoomId, seed: number): Record<string, any> {
     morseDigits,
     morseSumMod10,
     fuseOrder,
+    fuseCoreLocation,
     fuseCheck,
     hatchCode,
   };
 }
-
-const VALID_ITEMS: Record<RoomId, Record<string, string>> = {
-  'midnight-study': {
-    'uv-flashlight': 'UV Flashlight',
-    'cipher-note': 'Cipher Note',
-  },
-  'submarine-breach': {
-    'valve-clearance': 'Pressure Stabilized',
-    'fuse-routing': 'Hatch Power Online',
-  },
-  'bank-vault-404': {
-    'vault-blueprint': 'Vault Blueprint',
-  },
-  'space-station-airlock': {
-    'crew-keycard': 'Crew Keycard',
-  },
-};
-
-const FINAL_PUZZLE: Record<RoomId, string> = {
-  'midnight-study': 'safe_code',
-  'submarine-breach': 'hatch_code',
-  'bank-vault-404': 'vault_code',
-  'space-station-airlock': 'airlock_code',
-};
 
 export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomMove> = {
   id: 'escape-room',
@@ -207,12 +265,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
   }),
   applyMove: (state, playerId, move): MoveResult<EscapeRoomState> => {
     if (move.type === 'select_room') {
-      if (
-        move.roomId !== 'midnight-study' &&
-        move.roomId !== 'submarine-breach' &&
-        move.roomId !== 'bank-vault-404' &&
-        move.roomId !== 'space-station-airlock'
-      ) {
+      if (!(move.roomId in ROOM_TITLES)) {
         return { ok: false, error: 'Unknown escape room.' };
       }
       const seed = move.seed ?? randomSeed();
@@ -232,7 +285,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           hintsUsed: 0,
           inspecting: {},
           puzzleData: generatePuzzleData(move.roomId, seed),
-          lastActionMessage: `Entered ${move.roomId === 'midnight-study' ? 'The Midnight Study' : 'Submarine Breach'}.`,
+          lastActionMessage: `Entered ${ROOM_TITLES[move.roomId]}.`,
         },
       };
     }
@@ -276,7 +329,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           hintsUsed: 0,
           inspecting: {},
           puzzleData: generatePuzzleData(state.roomId, seed),
-          lastActionMessage: 'Restarted room with a fresh layout.',
+          lastActionMessage: `Restarted ${ROOM_TITLES[state.roomId]} with a fresh layout.`,
         },
       };
     }
@@ -284,6 +337,8 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
     if (state.phase !== 'playing' || !state.roomId) {
       return { ok: false, error: 'Game is not currently active.' };
     }
+
+    const data = state.puzzleData;
 
     if (move.type === 'inspect_hotspot') {
       const nextInspecting = { ...state.inspecting };
@@ -300,18 +355,43 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       if (!itemMap[move.itemId]) {
         return { ok: false, error: 'Unknown item.' };
       }
-      const inventory = state.inventory.includes(move.itemId)
-        ? state.inventory
-        : [...state.inventory, move.itemId];
-      const unlockedHotspots = state.unlockedHotspots.includes(move.hotspotId)
-        ? state.unlockedHotspots
-        : [...state.unlockedHotspots, move.hotspotId];
+
+      // Strict per-room seeded location & prerequisite validation
+      if (state.roomId === 'midnight-study') {
+        if (move.itemId !== 'uv-flashlight' || move.hotspotId !== data.uvLocation) {
+          return { ok: false, error: 'Nothing useful is hidden here.' };
+        }
+      } else if (state.roomId === 'submarine-breach') {
+        if (move.itemId !== 'fuse-core' || move.hotspotId !== data.fuseCoreLocation) {
+          return { ok: false, error: 'Nothing useful is stored here.' };
+        }
+      } else if (state.roomId === 'bank-vault-404') {
+        if (move.itemId === 'vault-blueprint') {
+          if (move.hotspotId !== data.blueprintLocation) {
+            return { ok: false, error: 'No blueprint is hidden here.' };
+          }
+        } else if (move.itemId === 'vault-keycard') {
+          if (move.hotspotId !== 'deposit-box' || !state.solvedPuzzles.includes('laser_grid')) {
+            return {
+              ok: false,
+              error: 'Disarm the Laser Mirror Grid before reaching into the deposit boxes.',
+            };
+          }
+        } else {
+          return { ok: false, error: 'That item cannot be collected here.' };
+        }
+      } else if (state.roomId === 'space-station-airlock') {
+        if (move.itemId !== 'crew-keycard' || move.hotspotId !== data.keycardLocation) {
+          return { ok: false, error: 'Nothing useful is stored here.' };
+        }
+      }
+
       return {
         ok: true,
         state: {
           ...state,
-          inventory,
-          unlockedHotspots,
+          inventory: addUnique(state.inventory, move.itemId),
+          unlockedHotspots: addUnique(state.unlockedHotspots, move.hotspotId),
           lastActionMessage: `Collected ${itemMap[move.itemId]}.`,
         },
       };
@@ -321,87 +401,109 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       if (!state.inventory.includes(move.itemId)) {
         return { ok: false, error: 'Item not in inventory.' };
       }
-      if (state.roomId === 'midnight-study' && move.itemId === 'uv-flashlight' && move.targetHotspotId === 'painting') {
-        const unlockedHotspots = state.unlockedHotspots.includes('painting')
-          ? state.unlockedHotspots
-          : [...state.unlockedHotspots, 'painting'];
-        const solvedPuzzles = state.solvedPuzzles.includes('uv_painting')
-          ? state.solvedPuzzles
-          : [...state.solvedPuzzles, 'uv_painting'];
+
+      if (
+        state.roomId === 'midnight-study' &&
+        move.itemId === 'uv-flashlight' &&
+        move.targetHotspotId === 'painting'
+      ) {
         return {
           ok: true,
           state: {
             ...state,
-            unlockedHotspots,
-            solvedPuzzles,
-            lastActionMessage: 'Used UV Flashlight on Framed Painting.',
+            unlockedHotspots: addUnique(state.unlockedHotspots, 'painting'),
+            solvedPuzzles: addUnique(state.solvedPuzzles, 'uv_painting'),
+            lastActionMessage: `UV light revealed Roman numeral ${data.romanNumeral} and a 3-book sequence on the painting!`,
           },
         };
       }
-      if (state.roomId === 'space-station-airlock' && move.itemId === 'crew-keycard' && move.targetHotspotId === 'crew-log') {
-        const unlockedHotspots = state.unlockedHotspots.includes('crew-log')
-          ? state.unlockedHotspots
-          : [...state.unlockedHotspots, 'crew-log'];
-        const solvedPuzzles = state.solvedPuzzles.includes('crew_log')
-          ? state.solvedPuzzles
-          : [...state.solvedPuzzles, 'crew_log'];
+
+      if (
+        state.roomId === 'midnight-study' &&
+        move.itemId === 'brass-key' &&
+        move.targetHotspotId === 'desk-drawer'
+      ) {
+        if (!state.solvedPuzzles.includes('bookshelf_secret')) {
+          return { ok: false, error: 'Solve the hidden bookcase mechanism first.' };
+        }
         return {
           ok: true,
           state: {
             ...state,
-            unlockedHotspots,
-            solvedPuzzles,
-            lastActionMessage: 'Unlocked Crew Log Terminal with Crew Keycard.',
+            inventory: addUnique(state.inventory, 'cipher-note'),
+            unlockedHotspots: addUnique(state.unlockedHotspots, 'desk-drawer'),
+            solvedPuzzles: addUnique(state.solvedPuzzles, 'desk_unlock'),
+            lastActionMessage: 'Unlocked the writing desk! Collected the Cipher Note.',
           },
         };
       }
+
+      if (
+        state.roomId === 'bank-vault-404' &&
+        move.itemId === 'vault-keycard' &&
+        move.targetHotspotId === 'alarm-panel'
+      ) {
+        if (!state.solvedPuzzles.includes('laser_grid')) {
+          return { ok: false, error: 'Disarm the Laser Mirror Grid first.' };
+        }
+        return {
+          ok: true,
+          state: {
+            ...state,
+            unlockedHotspots: addUnique(state.unlockedHotspots, 'alarm-panel'),
+            solvedPuzzles: addUnique(state.solvedPuzzles, 'alarm_bypass'),
+            lastActionMessage: 'Lockdown bypassed! Titanium Vault Wheel unlocked.',
+          },
+        };
+      }
+
+      if (
+        state.roomId === 'space-station-airlock' &&
+        move.itemId === 'crew-keycard' &&
+        move.targetHotspotId === 'crew-log'
+      ) {
+        return {
+          ok: true,
+          state: {
+            ...state,
+            unlockedHotspots: addUnique(state.unlockedHotspots, 'crew-log'),
+            solvedPuzzles: addUnique(state.solvedPuzzles, 'crew_log'),
+            lastActionMessage: `Crew Log decrypted! Target O2 mixture: ${(data.o2Target as number[]).join(' - ')}.`,
+          },
+        };
+      }
+
       return { ok: false, error: 'That item does not work here.' };
     }
 
     if (move.type === 'submit_puzzle') {
-      const data = state.puzzleData;
       let ok = false;
       let rewardItem: string | undefined;
+      let unlockHotspot: string | undefined;
       let message = 'Puzzle solved!';
 
-      if (state.roomId === 'midnight-study' && move.puzzleId === 'safe_code') {
-        if (String(move.answer ?? '').trim() === data.safeCode) {
-          ok = true;
-          message = 'Click! The floor safe swings open — you escaped The Midnight Study!';
-        }
-      } else if (state.roomId === 'bank-vault-404') {
-        if (move.puzzleId === 'laser_grid') {
-          const mirrors = Array.isArray(move.answer) ? move.answer : [];
-          const expected = data.targetMirrors as number[];
-          if (mirrors.length === 3 && mirrors.every((m, idx) => Number(m) === expected[idx])) {
-            ok = true;
-            message = `Lasers disarmed! Mirror sum mod 10 = ${data.laserSumMod10}.`;
-          }
-        } else if (move.puzzleId === 'vault_code') {
-          if (String(move.answer ?? '').trim() === data.vaultCode) {
-            ok = true;
-            message = 'Clunk! The massive steel vault wheel spins open — you escaped Bank Vault 404!';
-          }
-        }
-      } else if (state.roomId === 'space-station-airlock') {
-        if (move.puzzleId === 'o2_gauges' && state.solvedPuzzles.includes('crew_log')) {
-          const vals = Array.isArray(move.answer) ? move.answer : [];
-          const expected = data.o2Target as number[];
-          if (vals.length === 3 && vals.every((v, idx) => Number(v) === expected[idx])) {
-            ok = true;
-            message = `O2 calibrated! Sum mod 10 = ${data.o2SumMod10}.`;
-          }
-        } else if (move.puzzleId === 'station_fuses' && state.solvedPuzzles.includes('o2_gauges')) {
+      if (state.roomId === 'midnight-study') {
+        if (
+          move.puzzleId === 'bookshelf_secret' &&
+          state.solvedPuzzles.includes('uv_painting')
+        ) {
           const order = Array.isArray(move.answer) ? move.answer : [];
-          const expected = data.fuseOrder as string[];
-          if (order.length === 3 && order.every((c, idx) => c === expected[idx])) {
+          const expected = data.bookOrder as string[];
+          if (order.length === 3 && order.every((c, idx) => String(c) === expected[idx])) {
             ok = true;
-            message = `Fuses routed! Fuse digit = ${data.fuseDigit}.`;
+            rewardItem = 'brass-key';
+            unlockHotspot = 'bookshelf';
+            message = 'Click! The mahogany bookcase slides ajar, revealing an Ornate Brass Key.';
           }
-        } else if (move.puzzleId === 'airlock_code' && state.solvedPuzzles.includes('station_fuses')) {
-          if (String(move.answer ?? '').trim() === data.airlockCode) {
+        } else if (
+          move.puzzleId === 'safe_code' &&
+          state.solvedPuzzles.includes('desk_unlock')
+        ) {
+          if (String(move.answer ?? '').trim() === data.safeCode) {
             ok = true;
-            message = 'Airlock cycle complete! You escaped the Space Station!';
+            unlockHotspot = 'floor-safe';
+            message =
+              'Clunk! The heavy brass floor safe swings open — you escaped The Midnight Study!';
           }
         }
       } else if (state.roomId === 'submarine-breach') {
@@ -415,48 +517,108 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           ) {
             ok = true;
             rewardItem = 'valve-clearance';
+            unlockHotspot = 'color-valves';
             message = 'Hull pressure stabilized! Morse Beacon is now transmitting.';
           }
-        } else if (move.puzzleId === 'morse_puzzle') {
-          if (String(move.answer ?? '').trim() === data.morseDigits.join('')) {
+        } else if (
+          move.puzzleId === 'morse_puzzle' &&
+          state.solvedPuzzles.includes('valve_puzzle')
+        ) {
+          if (String(move.answer ?? '').trim() === (data.morseDigits as number[]).join('')) {
             ok = true;
-            message = `Morse decoded! Sum mod 10 = ${data.morseSumMod10}.`;
+            unlockHotspot = 'morse-beacon';
+            message = `Morse decoded! Sum mod 10 = ${data.morseSumMod10}. Fuse schematic unlocked.`;
           }
-        } else if (move.puzzleId === 'fuse_puzzle') {
+        } else if (
+          move.puzzleId === 'fuse_puzzle' &&
+          state.solvedPuzzles.includes('morse_puzzle') &&
+          state.inventory.includes('fuse-core')
+        ) {
           const order = Array.isArray(move.answer) ? move.answer : [];
           const expected = data.fuseOrder as string[];
-          if (order.length === 3 && order.every((c, idx) => c === expected[idx])) {
+          if (order.length === 3 && order.every((c, idx) => String(c) === expected[idx])) {
             ok = true;
             rewardItem = 'fuse-routing';
-            message = 'Fuses routed! Emergency Hatch Keypad is now powered.';
+            unlockHotspot = 'fuse-panel';
+            message = 'Power restored! Emergency Hatch Keypad is now online.';
           }
-        } else if (move.puzzleId === 'hatch_code') {
+        } else if (
+          move.puzzleId === 'hatch_code' &&
+          state.solvedPuzzles.includes('fuse_puzzle')
+        ) {
           if (String(move.answer ?? '').trim() === data.hatchCode) {
             ok = true;
-            message = 'Hatch override accepted! You escaped the Submarine Breach!';
+            unlockHotspot = 'hatch-keypad';
+            message = 'Hatch override accepted! You escaped Submarine Breach!';
+          }
+        }
+      } else if (state.roomId === 'bank-vault-404') {
+        if (move.puzzleId === 'laser_grid') {
+          const mirrors = Array.isArray(move.answer) ? move.answer : [];
+          const expected = data.targetMirrors as number[];
+          if (mirrors.length === 3 && mirrors.every((m, idx) => Number(m) === expected[idx])) {
+            ok = true;
+            unlockHotspot = 'laser-grid';
+            message = `Lasers disarmed! Mirror sum mod 10 = ${data.laserSumMod10}. Safety Deposit Boxes unlocked!`;
+          }
+        } else if (
+          move.puzzleId === 'vault_code' &&
+          state.solvedPuzzles.includes('alarm_bypass')
+        ) {
+          if (String(move.answer ?? '').trim() === data.vaultCode) {
+            ok = true;
+            unlockHotspot = 'vault-wheel';
+            message =
+              'Clunk! The massive titanium vault wheel spins open — you escaped Bank Vault 404!';
+          }
+        }
+      } else if (state.roomId === 'space-station-airlock') {
+        if (
+          move.puzzleId === 'o2_gauges' &&
+          state.solvedPuzzles.includes('crew_log')
+        ) {
+          const vals = Array.isArray(move.answer) ? move.answer : [];
+          const expected = data.o2Target as number[];
+          if (vals.length === 3 && vals.every((v, idx) => Number(v) === expected[idx])) {
+            ok = true;
+            unlockHotspot = 'oxygen-gauges';
+            message = `O2 calibrated! Sum mod 10 = ${data.o2SumMod10}.`;
+          }
+        } else if (
+          move.puzzleId === 'station_fuses' &&
+          state.solvedPuzzles.includes('o2_gauges')
+        ) {
+          const order = Array.isArray(move.answer) ? move.answer : [];
+          const expected = data.fuseOrder as string[];
+          if (order.length === 3 && order.every((c, idx) => String(c) === expected[idx])) {
+            ok = true;
+            unlockHotspot = 'power-fuses';
+            message = `Fuses routed! Airlock energized (Fuse digit = ${data.fuseDigit}).`;
+          }
+        } else if (
+          move.puzzleId === 'airlock_code' &&
+          state.solvedPuzzles.includes('station_fuses')
+        ) {
+          if (String(move.answer ?? '').trim() === data.airlockCode) {
+            ok = true;
+            unlockHotspot = 'airlock-panel';
+            message = 'Airlock cycle complete! You escaped Space Station Airlock!';
           }
         }
       }
 
       if (!ok) {
-        return { ok: false, error: 'Incorrect puzzle solution.' };
+        return { ok: false, error: 'Incorrect puzzle solution or prerequisite not met.' };
       }
 
-      const solvedPuzzles = state.solvedPuzzles.includes(move.puzzleId)
-        ? state.solvedPuzzles
-        : [...state.solvedPuzzles, move.puzzleId];
-      const inventory =
-        rewardItem && !state.inventory.includes(rewardItem)
-          ? [...state.inventory, rewardItem]
-          : state.inventory;
       const isFinal = move.puzzleId === FINAL_PUZZLE[state.roomId];
-
       return {
         ok: true,
         state: {
           ...state,
-          solvedPuzzles,
-          inventory,
+          solvedPuzzles: addUnique(state.solvedPuzzles, move.puzzleId),
+          inventory: addUnique(state.inventory, rewardItem),
+          unlockedHotspots: addUnique(state.unlockedHotspots, unlockHotspot),
           phase: isFinal ? 'escaped' : 'playing',
           escapedAt: isFinal ? Date.now() : state.escapedAt,
           lastActionMessage: message,

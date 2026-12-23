@@ -1,10 +1,17 @@
 import type { GameOutcome, MoveResult } from '../../types/game';
 import type { Player } from '../../types/player';
 import { getEscapeRoom } from './rooms/index.ts';
-import type { EscapeRoomMove, EscapeRoomState } from './types';
+import type { EscapeRoomMove, EscapeRoomState } from './types.ts';
+import { randomSeed } from './utils/prng.ts';
 
-function randomSeed(): number {
-  return Math.floor(Math.random() * 1_000_000_000) + 1;
+function addUnique(list: string[], ...values: Array<string | undefined>): string[] {
+  const next = [...list];
+  for (const val of values) {
+    if (val && !next.includes(val)) {
+      next.push(val);
+    }
+  }
+  return next;
 }
 
 export function createInitialEscapeRoomState(players: Player[]): EscapeRoomState {
@@ -134,19 +141,29 @@ export function applyEscapeRoomMove(
     if (!room.items[move.itemId]) {
       return { ok: false, error: 'Unknown item.' };
     }
-    const inventory = state.inventory.includes(move.itemId)
-      ? state.inventory
-      : [...state.inventory, move.itemId];
-    const unlockedHotspots = state.unlockedHotspots.includes(move.hotspotId)
-      ? state.unlockedHotspots
-      : [...state.unlockedHotspots, move.hotspotId];
+    if (room.validateCollect) {
+      const check = room.validateCollect(move.itemId, move.hotspotId, state);
+      if (!check.ok) {
+        return { ok: false, error: check.error ?? 'Nothing to collect here.' };
+      }
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: addUnique(state.inventory, move.itemId),
+          unlockedHotspots: addUnique(state.unlockedHotspots, move.hotspotId),
+          lastActionMessage:
+            check.message ?? `Collected ${room.items[move.itemId].name}.`,
+        },
+      };
+    }
 
     return {
       ok: true,
       state: {
         ...state,
-        inventory,
-        unlockedHotspots,
+        inventory: addUnique(state.inventory, move.itemId),
+        unlockedHotspots: addUnique(state.unlockedHotspots, move.hotspotId),
         lastActionMessage: `Collected ${room.items[move.itemId].name}.`,
       },
     };
@@ -157,23 +174,55 @@ export function applyEscapeRoomMove(
       return { ok: false, error: 'Item not in inventory.' };
     }
     const hotspot = room.hotspots.find((h) => h.id === move.targetHotspotId);
-    if (!hotspot || hotspot.requiredItem !== move.itemId) {
+    if (!hotspot) {
+      return { ok: false, error: 'Unknown target.' };
+    }
+
+    if (room.validateUseItem) {
+      const res = room.validateUseItem(move.itemId, move.targetHotspotId, state);
+      if (!res.ok) {
+        return { ok: false, error: res.error ?? 'That item does not work here.' };
+      }
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: addUnique(state.inventory, res.rewardItem),
+          unlockedHotspots: addUnique(
+            state.unlockedHotspots,
+            hotspot.id,
+            res.unlockHotspot
+          ),
+          solvedPuzzles: addUnique(
+            state.solvedPuzzles,
+            res.solvePuzzleId ?? hotspot.puzzleId
+          ),
+          lastActionMessage:
+            res.message ??
+            `Used ${room.items[move.itemId]?.name ?? move.itemId} on ${hotspot.label}.`,
+        },
+      };
+    }
+
+    if (hotspot.requiredItem !== move.itemId) {
       return { ok: false, error: 'That item does not work here.' };
     }
-    const unlockedHotspots = state.unlockedHotspots.includes(hotspot.id)
-      ? state.unlockedHotspots
-      : [...state.unlockedHotspots, hotspot.id];
-    const solvedPuzzles =
-      hotspot.puzzleId && !state.solvedPuzzles.includes(hotspot.puzzleId)
-        ? [...state.solvedPuzzles, hotspot.puzzleId]
-        : state.solvedPuzzles;
+
+    if (
+      hotspot.requiresSolved?.some((req) => !state.solvedPuzzles.includes(req))
+    ) {
+      return {
+        ok: false,
+        error: hotspot.lockedMessage ?? 'You need to solve something else first.',
+      };
+    }
 
     return {
       ok: true,
       state: {
         ...state,
-        unlockedHotspots,
-        solvedPuzzles,
+        unlockedHotspots: addUnique(state.unlockedHotspots, hotspot.id),
+        solvedPuzzles: addUnique(state.solvedPuzzles, hotspot.puzzleId),
         lastActionMessage: `Used ${room.items[move.itemId]?.name ?? move.itemId} on ${hotspot.label}.`,
       },
     };
@@ -185,22 +234,22 @@ export function applyEscapeRoomMove(
       return { ok: false, error: res.error ?? 'Incorrect answer.' };
     }
 
-    const solvedPuzzles = state.solvedPuzzles.includes(move.puzzleId)
-      ? state.solvedPuzzles
-      : [...state.solvedPuzzles, move.puzzleId];
-
-    const inventory =
-      res.rewardItem && !state.inventory.includes(res.rewardItem)
-        ? [...state.inventory, res.rewardItem]
-        : state.inventory;
-
+    const solvedPuzzles = addUnique(state.solvedPuzzles, move.puzzleId);
+    const inventory = addUnique(state.inventory, res.rewardItem);
+    const unlockedHotspots = addUnique(
+      state.unlockedHotspots,
+      res.unlockHotspot,
+      ...(res.unlockHotspots ?? [])
+    );
     const isFinal = move.puzzleId === room.finalPuzzleId;
+
     return {
       ok: true,
       state: {
         ...state,
         solvedPuzzles,
         inventory,
+        unlockedHotspots,
         phase: isFinal ? 'escaped' : 'playing',
         escapedAt: isFinal ? Date.now() : state.escapedAt,
         lastActionMessage: res.message ?? 'Puzzle solved!',
