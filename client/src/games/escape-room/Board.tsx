@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
 import type { GameBoardProps } from '../../types/game';
 import { getEscapeRoom } from './rooms';
 import type { EscapeRoomMove, EscapeRoomState, HotspotConfig } from './types';
@@ -8,6 +9,7 @@ import { HotspotModal } from './components/HotspotModal';
 import { InventoryTray } from './components/InventoryTray';
 import { HintDrawer } from './components/HintDrawer';
 import { VictorySummary } from './components/VictorySummary';
+import { sfx } from './utils/sfx';
 
 function formatTimer(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -18,18 +20,51 @@ function formatTimer(seconds: number): string {
 export function EscapeRoomBoard({
   state,
   currentPlayerId,
+  players,
   onMove,
   disabled,
 }: GameBoardProps<EscapeRoomState, EscapeRoomMove>) {
   const [activeHotspot, setActiveHotspot] = useState<HotspotConfig | null>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [showHints, setShowHints] = useState(false);
+  const [viewportToast, setViewportToast] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [muted, setMuted] = useState(() => sfx.isMuted());
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (msg: string) => {
+    setViewportToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setViewportToast(null);
+    }, 3400);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (state.phase !== 'playing') return;
     const interval = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(interval);
+  }, [state.phase]);
+
+  // Close open modal if room transitions to escaped or selector
+  useEffect(() => {
+    if (state.phase !== 'playing') {
+      setActiveHotspot(null);
+      setSelectedItem(null);
+      setShowHints(false);
+    }
+  }, [state.phase]);
+
+  useEffect(() => {
+    if (state.phase === 'escaped') {
+      sfx.escape();
+    }
   }, [state.phase]);
 
   if (state.phase === 'selecting' || !state.roomId) {
@@ -62,8 +97,25 @@ export function EscapeRoomBoard({
     );
   }
 
+  const completedSteps = room.puzzleSteps.filter((pid) =>
+    state.solvedPuzzles.includes(pid)
+  ).length;
+
   const handleHotspotClick = (hotspot: HotspotConfig) => {
     if (disabled) return;
+
+    // Pure decoys give instant atmospheric feedback without interrupting flow with a modal
+    if (hotspot.widget === 'decoy') {
+      const msg = selectedItem
+        ? `Using ${room.items[selectedItem]?.name ?? 'that'} on ${hotspot.label} does nothing.`
+        : hotspot.flavorText ?? `${hotspot.label}: Nothing unusual here.`;
+      sfx.tapDecoy();
+      showToast(msg);
+      return;
+    }
+
+    // If holding an item and tapping an unrelated object, still let player inspect,
+    // or if it's a locked hotspot, show quick feedback inside the modal
     onMove({ type: 'inspect_hotspot', hotspotId: hotspot.id });
     setActiveHotspot(hotspot);
   };
@@ -77,10 +129,31 @@ export function EscapeRoomBoard({
     <div className="mx-auto w-full max-w-3xl space-y-3">
       {/* Top HUD */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900 sm:text-base">{room.title}</h2>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h2 className="truncate text-sm font-bold text-slate-900 sm:text-base">
+              {room.title}
+            </h2>
+            <div
+              className="hidden items-center gap-1 sm:flex"
+              title={`Progress: ${completedSteps}/${room.puzzleSteps.length} solved`}
+            >
+              {room.puzzleSteps.map((pid) => {
+                const done = state.solvedPuzzles.includes(pid);
+                return (
+                  <span
+                    key={pid}
+                    className={`h-2 w-2 rounded-full transition-colors ${done ? 'bg-emerald-500' : 'bg-slate-200'
+                      }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
           {state.lastActionMessage && (
-            <p className="text-xs text-slate-500">{state.lastActionMessage}</p>
+            <p className="truncate text-xs text-slate-500">
+              {state.lastActionMessage}
+            </p>
           )}
         </div>
 
@@ -94,19 +167,34 @@ export function EscapeRoomBoard({
           <button
             type="button"
             onClick={() => setShowHints(true)}
-            className="rounded-lg bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 hover:bg-amber-200"
+            className="rounded-lg bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 transition hover:bg-amber-200"
           >
-            Need a Hint?
+            Hint
+          </button>
+          <button
+            type="button"
+            onClick={() => setMuted(sfx.toggleMute())}
+            aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+            title={muted ? 'Unmute SFX' : 'Mute SFX'}
+            className="inline-flex items-center justify-center rounded-lg bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200"
+          >
+            {muted ? (
+              <VolumeX className="h-4 w-4 text-slate-500" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-slate-700" />
+            )}
           </button>
         </div>
       </div>
 
-      {/* Interactive SVG Room Viewport */}
+      {/* Interactive 360° SVG Room Viewport */}
       <ViewportSVG
         room={room}
         state={state}
+        players={players}
         currentPlayerId={currentPlayerId}
         selectedItem={selectedItem}
+        viewportToast={viewportToast}
         onHotspotClick={handleHotspotClick}
       />
 
@@ -118,13 +206,16 @@ export function EscapeRoomBoard({
         onSelectItem={setSelectedItem}
       />
 
-      {/* Hotspot Inspection Modal */}
+      {/* Hotspot Inspection & Tactile Puzzle Modal */}
       {activeHotspot && (
         <HotspotModal
+          room={room}
           hotspot={activeHotspot}
           state={state}
           selectedItem={selectedItem}
           onMove={(move) => {
+            if (move.type === 'collect_item') sfx.collect();
+            else if (move.type === 'use_item' || move.type === 'submit_puzzle') sfx.solve();
             onMove(move);
             if (move.type === 'use_item') {
               setSelectedItem(null);
