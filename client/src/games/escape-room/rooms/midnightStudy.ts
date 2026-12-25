@@ -1,15 +1,5 @@
-import type { RoomConfig } from '../types';
-
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import type { RoomConfig } from '../types.ts';
+import { mulberry32, pick, randInt, shuffle } from '../utils/prng.ts';
 
 const ROMAN_MAP: Record<number, string> = {
   1: 'I',
@@ -23,188 +13,375 @@ const ROMAN_MAP: Record<number, string> = {
   9: 'IX',
 };
 
+const UV_SPOT_LABELS: Record<string, string> = {
+  'uv-table': 'Mahogany Side Table (South wall)',
+  armchair: 'Leather Wingback Armchair (East wall)',
+  globe: 'Antique Brass Globe (East wall)',
+  lamp: 'Brass Floor Lamp (West wall)',
+};
+
+export type TriggerBookColor = 'crimson' | 'emerald' | 'gold' | 'navy';
+
+const TRIGGER_BOOK_COLORS: readonly TriggerBookColor[] = [
+  'crimson',
+  'emerald',
+  'gold',
+  'navy',
+];
+
 export const midnightStudyRoom: RoomConfig = {
   id: 'midnight-study',
   title: 'The Midnight Study',
-  subtitle: 'A quiet Victorian study hides a 4-digit floor safe behind UV ink and ciphers.',
+  subtitle:
+    'Unravel hidden UV ink, a secret sliding bookcase, and a brass rotary floor safe in a rain-swept Victorian study.',
   difficulty: 'Easy',
-  estimatedTime: '5–8 min',
-  themeColor: '#6366f1',
+  estimatedTime: '6–10 min',
+  themeColor: '#b45309',
+  accentHex: '#f59e0b',
+  puzzleSteps: ['uv_painting', 'bookshelf_secret', 'desk_unlock', 'safe_code'],
   finalPuzzleId: 'safe_code',
   hotspots: [
+    // NORTH WALL (0..600)
+    {
+      id: 'rain-window',
+      label: 'Arched Rain Window',
+      wall: 'N',
+      x: 24,
+      y: 34,
+      width: 108,
+      height: 162,
+      widget: 'decoy',
+      flavorText:
+        'Rain streaks the leaded panes. Moonlight glints off locked iron gates far below.',
+    },
     {
       id: 'wall-clock',
-      label: 'Wall Clock',
+      label: 'Regulator Wall Clock',
       wall: 'N',
-      x: 110,
-      y: 48,
-      width: 110,
-      height: 110,
+      x: 152,
+      y: 46,
+      width: 100,
+      height: 132,
       widget: 'info',
     },
     {
       id: 'painting',
-      label: 'Framed Painting',
+      label: 'Framed Oil Painting',
       wall: 'N',
-      x: 280,
-      y: 48,
-      width: 210,
-      height: 130,
+      x: 282,
+      y: 40,
+      width: 214,
+      height: 142,
       widget: 'item-target',
       requiredItem: 'uv-flashlight',
       puzzleId: 'uv_painting',
+      itemPrompt: {
+        lockedText:
+          'Under dim candlelight the alpine manor looks ordinary, though glossy varnish strokes catch the glare. Something in the room could reveal hidden ink.',
+        actionLabel: 'Sweep UV Flashlight Across Canvas',
+      },
+    },
+
+    // EAST WALL (600..1200)
+    {
+      id: 'globe',
+      label: 'Antique Brass Globe',
+      wall: 'E',
+      x: 36,
+      y: 132,
+      width: 96,
+      height: 132,
+      widget: 'collect',
     },
     {
       id: 'bookshelf',
-      label: 'Bookshelf',
+      label: 'Mahogany Bookcase',
       wall: 'E',
-      x: 190,
-      y: 38,
-      width: 220,
-      height: 220,
-      widget: 'info',
+      x: 166,
+      y: 30,
+      width: 248,
+      height: 232,
+      widget: 'bookshelf-pull',
+      puzzleId: 'bookshelf_secret',
     },
     {
+      id: 'armchair',
+      label: 'Leather Wingback Chair',
+      wall: 'E',
+      x: 438,
+      y: 136,
+      width: 130,
+      height: 132,
+      widget: 'collect',
+    },
+
+    // SOUTH WALL (1200..1800)
+    {
       id: 'uv-table',
-      label: 'Side Table (UV Light)',
+      label: 'Mahogany Side Table',
       wall: 'S',
-      x: 80,
-      y: 165,
-      width: 140,
-      height: 120,
+      x: 44,
+      y: 150,
+      width: 130,
+      height: 122,
       widget: 'collect',
     },
     {
       id: 'desk-drawer',
-      label: 'Desk Drawer',
+      label: 'Locked Writing Desk',
       wall: 'S',
-      x: 290,
-      y: 155,
-      width: 210,
-      height: 130,
-      widget: 'collect',
+      x: 204,
+      y: 126,
+      width: 224,
+      height: 144,
+      widget: 'item-target',
+      requiredItem: 'brass-key',
+      puzzleId: 'desk_unlock',
+      requiresSolved: ['bookshelf_secret'],
+      lockedMessage:
+        'The mahogany center drawer is firmly locked with an ornate brass keyhole.',
+      itemPrompt: {
+        lockedText:
+          'The center drawer is bolted shut with an antique brass keyhole. You will need to find its matching key.',
+        actionLabel: 'Unlock Drawer with Ornate Brass Key',
+      },
     },
     {
-      id: 'floor-safe',
-      label: 'Floor Safe',
-      wall: 'W',
-      x: 210,
-      y: 135,
-      width: 180,
-      height: 130,
-      widget: 'keypad-4',
-      puzzleId: 'safe_code',
+      id: 'gramophone',
+      label: 'Brass Gramophone',
+      wall: 'S',
+      x: 454,
+      y: 124,
+      width: 116,
+      height: 146,
+      widget: 'decoy',
+      flavorText:
+        'A dusty vinyl nocturne rests beneath the brass needle. The crank spins freely with no hidden compartments.',
     },
-    {
-      id: 'armchair',
-      label: 'Leather Armchair',
-      wall: 'E',
-      x: 430,
-      y: 155,
-      width: 110,
-      height: 110,
-      widget: 'collect',
-    },
-    {
-      id: 'globe',
-      label: 'Antique Globe',
-      wall: 'E',
-      x: 55,
-      y: 145,
-      width: 85,
-      height: 115,
-      widget: 'collect',
-    },
+
+    // WEST WALL (1800..2400)
     {
       id: 'lamp',
       label: 'Brass Floor Lamp',
       wall: 'W',
-      x: 70,
-      y: 75,
-      width: 70,
-      height: 185,
+      x: 34,
+      y: 68,
+      width: 86,
+      height: 198,
       widget: 'collect',
+    },
+    {
+      id: 'floor-safe',
+      label: 'Brass Rotary Safe',
+      wall: 'W',
+      x: 158,
+      y: 128,
+      width: 176,
+      height: 138,
+      widget: 'rotary-safe',
+      puzzleId: 'safe_code',
+      requiresSolved: ['desk_unlock'],
+      lockedMessage:
+        'The rotary dial turns, but without the Cipher Note from the locked writing desk you would only be guessing.',
     },
     {
       id: 'fireplace',
       label: 'Stone Fireplace',
       wall: 'W',
-      x: 420,
-      y: 115,
-      width: 135,
-      height: 145,
-      widget: 'collect',
+      x: 374,
+      y: 90,
+      width: 192,
+      height: 176,
+      widget: 'info',
     },
   ],
   items: {
     'uv-flashlight': {
       id: 'uv-flashlight',
       name: 'UV Flashlight',
-      description: 'Reveals hidden ultraviolet ink on surfaces.',
+      description:
+        'Emits 365nm ultraviolet light that reveals invisible fluorescent ink.',
       icon: 'uv-light',
+    },
+    'brass-key': {
+      id: 'brass-key',
+      name: 'Ornate Brass Key',
+      description:
+        'Found behind the sliding bookcase. Fits a Victorian desk lock.',
+      icon: 'brass-key',
     },
     'cipher-note': {
       id: 'cipher-note',
       name: 'Cipher Note',
-      description: 'Formula: [Clock Hour] [Crimson Books] [UV Roman] [(Sum) mod 10]',
+      description:
+        'Safe Formula: [Clock Hour] [Crimson Books] [UV Roman] [(Sum + Hearth Stars) mod 10]',
       icon: 'cipher-note',
     },
   },
   generatePuzzleData: (seed: number) => {
-    const rand = mulberry32(seed);
-    const clockHour = Math.floor(rand() * 9) + 1; // 1..9
-    const crimsonBooks = Math.floor(rand() * 7) + 2; // 2..8
-    const romanValue = Math.floor(rand() * 9) + 1; // 1..9
-    const checkDigit = (clockHour + crimsonBooks + romanValue) % 10;
+    const rng = mulberry32(seed);
+    const clockHour = randInt(rng, 1, 9);
+    const crimsonBooks = randInt(rng, 2, 8);
+    const totalBooks = 12;
+    const romanValue = randInt(rng, 1, 9);
+    const hearthStars = randInt(rng, 1, 3);
+    const checkDigit = (clockHour + crimsonBooks + romanValue + hearthStars) % 10;
     const safeCode = `${clockHour}${crimsonBooks}${romanValue}${checkDigit}`;
 
-    const uvSpots = ['uv-table', 'armchair', 'globe', 'lamp'];
-    const uvLocation = uvSpots[Math.floor(rand() * uvSpots.length)];
-    const cipherSpots = ['desk-drawer', 'fireplace'];
-    const cipherLocation = cipherSpots[Math.floor(rand() * cipherSpots.length)];
+    const uvSpots = ['uv-table', 'armchair', 'globe', 'lamp'] as const;
+    const uvLocation = pick(rng, uvSpots);
+    const bookOrder = shuffle(rng, TRIGGER_BOOK_COLORS).slice(0, 3);
+    const crimsonIndices = shuffle(
+      rng,
+      Array.from({ length: totalBooks }, (_, i) => i)
+    )
+      .slice(0, crimsonBooks)
+      .sort((a, b) => a - b);
 
     return {
       clockHour,
       crimsonBooks,
-      totalBooks: 12,
+      totalBooks,
+      crimsonIndices,
       romanValue,
       romanNumeral: ROMAN_MAP[romanValue],
+      hearthStars,
       checkDigit,
       safeCode,
       uvLocation,
-      cipherLocation,
+      bookOrder,
     };
   },
+  validateCollect: (itemId, hotspotId, state) => {
+    if (itemId !== 'uv-flashlight') {
+      return { ok: false, error: 'That item cannot be picked up directly.' };
+    }
+    if (hotspotId !== state.puzzleData.uvLocation) {
+      return { ok: false, error: 'Nothing useful is hidden here.' };
+    }
+    return {
+      ok: true,
+      message: 'Collected UV Flashlight! Try sweeping it across suspect surfaces.',
+    };
+  },
+  validateUseItem: (itemId, targetHotspotId, state) => {
+    if (itemId === 'uv-flashlight' && targetHotspotId === 'painting') {
+      return {
+        ok: true,
+        solvePuzzleId: 'uv_painting',
+        unlockHotspot: 'painting',
+        message: `UV light revealed Roman numeral ${state.puzzleData.romanNumeral} and a 3-book sequence on the painting!`,
+      };
+    }
+
+    if (itemId === 'brass-key' && targetHotspotId === 'desk-drawer') {
+      if (!state.solvedPuzzles.includes('bookshelf_secret')) {
+        return {
+          ok: false,
+          error: 'Solve the hidden bookcase mechanism first.',
+        };
+      }
+      return {
+        ok: true,
+        solvePuzzleId: 'desk_unlock',
+        unlockHotspot: 'desk-drawer',
+        rewardItem: 'cipher-note',
+        message:
+          'Unlocked the writing desk! Collected the Cipher Note with the safe formula.',
+      };
+    }
+
+    return { ok: false, error: 'That item does not work here.' };
+  },
   validatePuzzle: (puzzleId, answer, state) => {
+    if (puzzleId === 'bookshelf_secret') {
+      if (!state.solvedPuzzles.includes('uv_painting')) {
+        return {
+          ok: false,
+          error:
+            'You need a clue to know which volumes to pull. Inspect the framed painting under UV light first.',
+        };
+      }
+      const order = Array.isArray(answer) ? answer : [];
+      const expected = state.puzzleData.bookOrder as string[];
+      if (
+        order.length === 3 &&
+        order.every((color, idx) => String(color) === expected[idx])
+      ) {
+        return {
+          ok: true,
+          rewardItem: 'brass-key',
+          unlockHotspot: 'bookshelf',
+          message:
+            'Click! The mahogany bookcase slides ajar, revealing an Ornate Brass Key.',
+        };
+      }
+      return {
+        ok: false,
+        error: 'The hidden brass latch jams—wrong book pull sequence.',
+      };
+    }
+
     if (puzzleId === 'safe_code') {
+      if (!state.solvedPuzzles.includes('desk_unlock')) {
+        return {
+          ok: false,
+          error:
+            'Unlock the writing desk drawer first to obtain the safe Cipher Note.',
+        };
+      }
       const code = String(answer ?? '').trim();
       if (code === state.puzzleData.safeCode) {
         return {
           ok: true,
-          message: 'Click! The floor safe swings open — you escaped The Midnight Study!',
+          unlockHotspot: 'floor-safe',
+          message:
+            'Clunk! The heavy brass floor safe swings open — you escaped The Midnight Study!',
         };
       }
-      return { ok: false, error: 'Incorrect 4-digit safe code.' };
+      return {
+        ok: false,
+        error: 'The brass tumblers click back—incorrect 4-digit combination.',
+      };
     }
+
     return { ok: false, error: 'Unknown puzzle.' };
   },
   hints: [
     {
       puzzleId: 'uv_painting',
-      title: 'Reveal the Painting Clue',
+      title: '1. Reveal the Hidden UV Ink',
       getHints: (data) => [
-        'Look around the room for a tool on the side table that reveals hidden ink.',
-        'Collect the UV Flashlight from the Side Table, select it in your inventory, and tap the Framed Painting.',
-        `Shining the UV Flashlight on the painting reveals the Roman numeral ${data.romanNumeral} (${data.romanValue}).`,
+        'Search around the room for a glinting UV Flashlight tucked near the furniture.',
+        `Check the ${UV_SPOT_LABELS[data.uvLocation] ?? 'study furniture'} for the UV Flashlight, then sweep it over the Framed Oil Painting on the North wall.`,
+        `The UV Flashlight is at the ${UV_SPOT_LABELS[data.uvLocation]}. Shining it on the painting reveals Roman numeral ${data.romanNumeral} (${data.romanValue}) and book order ${(data.bookOrder as string[]).map((c) => c.toUpperCase()).join(' → ')}.`,
+      ],
+    },
+    {
+      puzzleId: 'bookshelf_secret',
+      title: '2. Open the Secret Bookcase',
+      getHints: (data) => [
+        'The UV painting showed three colored book symbols along its lower frame.',
+        'Open the Mahogany Bookcase on the East wall and pull the three embossed trigger volumes in the exact order shown under UV light.',
+        `Pull the trigger volumes in order: ${(data.bookOrder as string[]).map((c) => c.toUpperCase()).join(' → ')} to claim the Ornate Brass Key.`,
+      ],
+    },
+    {
+      puzzleId: 'desk_unlock',
+      title: '3. Unlock the Writing Desk',
+      getHints: () => [
+        'That Ornate Brass Key from the secret bookcase matches a lock on the South wall.',
+        'Select the Ornate Brass Key in your inventory and use it on the Locked Writing Desk (South wall).',
+        'Unlocking the desk grants the Cipher Note: [Clock Hour] [Crimson Books] [UV Roman] [(Sum + Hearth Stars) mod 10].',
       ],
     },
     {
       puzzleId: 'safe_code',
-      title: 'Floor Safe 4-Digit Code',
+      title: '4. Crack the Brass Rotary Safe',
       getHints: (data) => [
-        'Check the Desk Drawer for the Cipher Note, then gather numbers from the Clock, Bookshelf, and Painting.',
-        `Combine: Clock Hour (${data.clockHour}), Crimson Books (${data.crimsonBooks}), Painting Roman (${data.romanValue}), and (Sum) mod 10.`,
-        `The exact 4-digit Floor Safe code is ${data.safeCode}.`,
+        'Gather numbers from all 4 walls: Regulator Clock (N), Crimson Books (E), UV Painting Roman Numeral (N), and inlaid brass stars on the Fireplace mantle (W).',
+        `Digits: Clock = ${data.clockHour}, Crimson Books = ${data.crimsonBooks}, UV Roman = ${data.romanValue}, Hearth Stars = ${data.hearthStars}. Check digit = (${data.clockHour} + ${data.crimsonBooks} + ${data.romanValue} + ${data.hearthStars}) mod 10 = ${data.checkDigit}.`,
+        `Set the Brass Rotary Safe combination to ${data.safeCode}.`,
       ],
     },
   ],
