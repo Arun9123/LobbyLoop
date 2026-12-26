@@ -1,160 +1,196 @@
-import type { RoomConfig } from '../types';
+import type { RoomConfig } from '../types.ts';
+import { mulberry32, pick, randInt, shuffle } from '../utils/prng.ts';
 
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const FUSE_CORE_LABELS: Record<string, string> = {
+  toolbox: 'Red Steel Toolbox (East wall)',
+  'hull-vent': 'Bulkhead Air Vent (West wall)',
+  periscope: 'Periscope Housing (North wall)',
+};
 
 export const submarineBreachRoom: RoomConfig = {
   id: 'submarine-breach',
   title: 'Submarine Breach',
-  subtitle: 'Hull pressure is rising! Stabilize the valves, decode the Morse beacon, and override the hatch.',
+  subtitle:
+    'Hull pressure is critical! Deduce the ballast valves, decode the live Morse beacon, route power, and override the escape hatch.',
   difficulty: 'Medium',
   estimatedTime: '8–12 min',
-  themeColor: '#0ea5e9',
+  themeColor: '#0284c7',
+  accentHex: '#38bdf8',
+  puzzleSteps: ['valve_puzzle', 'morse_puzzle', 'fuse_puzzle', 'hatch_code'],
   finalPuzzleId: 'hatch_code',
   hotspots: [
-    {
-      id: 'sonar-screen',
-      label: 'Sonar Screen',
-      wall: 'N',
-      x: 175,
-      y: 55,
-      width: 250,
-      height: 175,
-      widget: 'info',
-    },
-    {
-      id: 'color-valves',
-      label: 'Color Valve Pipes',
-      wall: 'E',
-      x: 150,
-      y: 65,
-      width: 300,
-      height: 175,
-      widget: 'valves',
-      puzzleId: 'valve_puzzle',
-    },
-    {
-      id: 'morse-beacon',
-      label: 'Morse Beacon',
-      wall: 'S',
-      x: 75,
-      y: 65,
-      width: 185,
-      height: 155,
-      widget: 'morse',
-      puzzleId: 'morse_puzzle',
-    },
-    {
-      id: 'fuse-panel',
-      label: 'Fuse Panel',
-      wall: 'S',
-      x: 320,
-      y: 65,
-      width: 205,
-      height: 170,
-      widget: 'fuses',
-      puzzleId: 'fuse_puzzle',
-    },
-    {
-      id: 'hatch-keypad',
-      label: 'Emergency Hatch Keypad',
-      wall: 'W',
-      x: 165,
-      y: 65,
-      width: 270,
-      height: 195,
-      widget: 'keypad-4',
-      puzzleId: 'hatch_code',
-    },
+    // NORTH WALL (0..600)
     {
       id: 'periscope',
-      label: 'Periscope',
+      label: 'Periscope Column',
       wall: 'N',
-      x: 55,
-      y: 45,
-      width: 75,
-      height: 190,
+      x: 34,
+      y: 36,
+      width: 92,
+      height: 222,
+      widget: 'collect',
+    },
+    {
+      id: 'sonar-screen',
+      label: 'Sonar CRT Console',
+      wall: 'N',
+      x: 158,
+      y: 48,
+      width: 266,
+      height: 196,
       widget: 'info',
     },
+    {
+      id: 'porthole',
+      label: 'Abyssal Porthole',
+      wall: 'N',
+      x: 454,
+      y: 64,
+      width: 112,
+      height: 112,
+      widget: 'decoy',
+      flavorText:
+        '320 meters below sea level. Rising bubbles drift past reinforced glass while the steel hull groans.',
+    },
+
+    // EAST WALL (600..1200)
     {
       id: 'pressure-gauge',
       label: 'Hull Pressure Gauge',
       wall: 'E',
-      x: 45,
-      y: 85,
-      width: 80,
-      height: 80,
+      x: 30,
+      y: 74,
+      width: 96,
+      height: 104,
       widget: 'info',
+    },
+    {
+      id: 'color-valves',
+      label: 'Ballast Valve Manifold',
+      wall: 'E',
+      x: 146,
+      y: 58,
+      width: 298,
+      height: 186,
+      widget: 'valves',
+      puzzleId: 'valve_puzzle',
     },
     {
       id: 'toolbox',
-      label: 'Steel Toolbox',
+      label: 'Red Steel Toolbox',
       wall: 'E',
-      x: 470,
-      y: 195,
-      width: 95,
-      height: 75,
-      widget: 'info',
+      x: 462,
+      y: 186,
+      width: 108,
+      height: 82,
+      widget: 'collect',
+    },
+
+    // SOUTH WALL (1200..1800)
+    {
+      id: 'morse-beacon',
+      label: 'Morse Signal Beacon',
+      wall: 'S',
+      x: 68,
+      y: 66,
+      width: 184,
+      height: 168,
+      widget: 'morse',
+      puzzleId: 'morse_puzzle',
+      requiresSolved: ['valve_puzzle'],
+      lockedMessage:
+        'Signal lamp is dead. Stabilize the Ballast Valve Manifold on the East bulkhead to restore auxiliary power.',
+    },
+    {
+      id: 'fuse-panel',
+      label: 'High-Voltage Fuse Panel',
+      wall: 'S',
+      x: 306,
+      y: 56,
+      width: 226,
+      height: 186,
+      widget: 'fuses',
+      puzzleId: 'fuse_puzzle',
+      requiresSolved: ['morse_puzzle'],
+      lockedMessage:
+        'Routing schematic missing. Decode the Morse Signal Beacon first to receive the safe fuse sequence.',
+    },
+
+    // WEST WALL (1800..2400)
+    {
+      id: 'hatch-keypad',
+      label: 'Emergency Escape Hatch',
+      wall: 'W',
+      x: 110,
+      y: 48,
+      width: 312,
+      height: 214,
+      widget: 'keypad-4',
+      puzzleId: 'hatch_code',
+      requiresSolved: ['fuse_puzzle'],
+      lockedMessage:
+        'Hatch override keypad is offline. Route the High-Voltage Fuse Panel on the South bulkhead first.',
     },
     {
       id: 'hull-vent',
-      label: 'Air Vent',
+      label: 'Bulkhead Air Vent',
       wall: 'W',
-      x: 465,
-      y: 85,
-      width: 85,
-      height: 85,
-      widget: 'info',
+      x: 456,
+      y: 78,
+      width: 108,
+      height: 104,
+      widget: 'collect',
     },
   ],
   items: {
+    'fuse-core': {
+      id: 'fuse-core',
+      name: 'Spare Fuse Core',
+      description:
+        'High-amperage glass cartridge fuse needed to complete the South bulkhead Fuse Panel.',
+      icon: 'fuse-core',
+    },
     'valve-clearance': {
       id: 'valve-clearance',
       name: 'Pressure Stabilized',
-      description: 'Valve pressure balanced. Morse Beacon power restored.',
+      description:
+        'Ballast pressure nominal at 190 PSI. Morse Signal Beacon is transmitting.',
       icon: 'sonar-log',
     },
     'fuse-routing': {
       id: 'fuse-routing',
       name: 'Hatch Power Online',
-      description: 'Fuses routed. Emergency Hatch Keypad is active.',
+      description:
+        'Fuse bus routed. Emergency Escape Hatch Keypad is energized.',
       icon: 'fuse-core',
     },
   },
   generatePuzzleData: (seed: number) => {
-    const rand = mulberry32(seed);
-    const sonarX = Math.floor(rand() * 8) + 1; // 1..8
-    const sonarY = Math.floor(rand() * 8) + 1; // 1..8
+    const rng = mulberry32(seed);
+    const sonarX = randInt(rng, 1, 8);
+    let sonarY = randInt(rng, 1, 8);
 
-    const valveTarget = {
-      red: rand() > 0.5,
-      amber: rand() > 0.5,
-      cyan: rand() > 0.5,
-    };
-    // Ensure at least one valve is open
+    // Ensure at least one valve evaluates to OPEN under the honest rules
+    const computeValves = (x: number, y: number) => ({
+      red: x % 2 === 0,
+      amber: y >= 5,
+      cyan: (x + y) % 2 === 1,
+    });
+
+    let valveTarget = computeValves(sonarX, sonarY);
     if (!valveTarget.red && !valveTarget.amber && !valveTarget.cyan) {
-      valveTarget.cyan = true;
+      sonarY = randInt(rng, 5, 8);
+      valveTarget = computeValves(sonarX, sonarY);
     }
 
-    const morseDigits = [
-      Math.floor(rand() * 5) + 1,
-      Math.floor(rand() * 5) + 1,
-      Math.floor(rand() * 5) + 1,
-    ];
+    const morseDigits = [randInt(rng, 1, 5), randInt(rng, 1, 5), randInt(rng, 1, 5)];
     const morseSumMod10 = (morseDigits[0] + morseDigits[1] + morseDigits[2]) % 10;
 
-    const colors = ['red', 'amber', 'cyan'];
-    const fuseOrder = [...colors].sort(() => rand() - 0.5);
-    const fuseCheck = (sonarX + sonarY + morseSumMod10) % 10;
+    const fuseOrder = shuffle(rng, ['red', 'amber', 'cyan'] as const);
+    const fuseCoreSpots = ['toolbox', 'hull-vent', 'periscope'] as const;
+    const fuseCoreLocation = pick(rng, fuseCoreSpots);
 
+    const fuseCheck = (sonarX + sonarY + morseSumMod10) % 10;
     const hatchCode = `${sonarX}${sonarY}${morseSumMod10}${fuseCheck}`;
 
     return {
@@ -164,12 +200,26 @@ export const submarineBreachRoom: RoomConfig = {
       morseDigits,
       morseSumMod10,
       fuseOrder,
+      fuseCoreLocation,
       fuseCheck,
       hatchCode,
     };
   },
+  validateCollect: (itemId, hotspotId, state) => {
+    if (itemId !== 'fuse-core') {
+      return { ok: false, error: 'That item cannot be collected here.' };
+    }
+    if (hotspotId !== state.puzzleData.fuseCoreLocation) {
+      return { ok: false, error: 'Nothing useful is stored here.' };
+    }
+    return {
+      ok: true,
+      message: 'Collected Spare Fuse Core! Keep it ready for the South Fuse Panel.',
+    };
+  },
   validatePuzzle: (puzzleId, answer, state) => {
     const data = state.puzzleData;
+
     if (puzzleId === 'valve_puzzle') {
       const val = answer as { red?: boolean; amber?: boolean; cyan?: boolean } | null;
       if (
@@ -181,46 +231,87 @@ export const submarineBreachRoom: RoomConfig = {
         return {
           ok: true,
           rewardItem: 'valve-clearance',
-          message: 'Hull pressure stabilized! Morse Beacon is now transmitting.',
+          unlockHotspot: 'color-valves',
+          message:
+            'Steam leak sealed and pressure stabilized! The Morse Beacon on the South wall is now blinking.',
         };
       }
-      return { ok: false, error: 'Valve pressure mismatch. Check the Sonar pressure rules.' };
+      return {
+        ok: false,
+        error: 'Pressure still unstable — recheck the Sonar Console valve rules.',
+      };
     }
 
     if (puzzleId === 'morse_puzzle') {
+      if (!state.solvedPuzzles.includes('valve_puzzle')) {
+        return {
+          ok: false,
+          error: 'Stabilize the Ballast Valve Manifold first to power the beacon.',
+        };
+      }
       const input = String(answer ?? '').trim();
-      const expected = data.morseDigits.join('');
+      const expected = (data.morseDigits as number[]).join('');
       if (input === expected) {
         return {
           ok: true,
-          message: `Morse decoded (${expected})! Sum mod 10 = ${data.morseSumMod10}.`,
+          unlockHotspot: 'morse-beacon',
+          message: `Morse decoded (${expected})! Sum mod 10 = ${data.morseSumMod10}. Fuse schematic unlocked.`,
         };
       }
-      return { ok: false, error: 'Incorrect 3-digit Morse sequence.' };
+      return {
+        ok: false,
+        error: 'Incorrect 3-digit blink sequence. Watch each pulse group carefully.',
+      };
     }
 
     if (puzzleId === 'fuse_puzzle') {
+      if (!state.solvedPuzzles.includes('morse_puzzle')) {
+        return {
+          ok: false,
+          error: 'Decode the Morse Signal Beacon first to get the fuse sequence.',
+        };
+      }
+      if (!state.inventory.includes('fuse-core')) {
+        return {
+          ok: false,
+          error:
+            'A cartridge is missing! Find the Spare Fuse Core tucked inside the submarine first.',
+        };
+      }
       const order = Array.isArray(answer) ? answer : [];
       const expected = data.fuseOrder as string[];
-      if (order.length === 3 && order.every((c, idx) => c === expected[idx])) {
+      if (order.length === 3 && order.every((c, idx) => String(c) === expected[idx])) {
         return {
           ok: true,
           rewardItem: 'fuse-routing',
-          message: 'Fuses routed! Emergency Hatch Keypad is now powered.',
+          unlockHotspot: 'fuse-panel',
+          message:
+            'Power restored! Alert lights turned green and the Emergency Hatch Keypad is online.',
         };
       }
-      return { ok: false, error: 'Fuse routing order is incorrect.' };
+      return {
+        ok: false,
+        error: 'Breaker tripped — check the fuse order revealed by the Morse Beacon.',
+      };
     }
 
     if (puzzleId === 'hatch_code') {
+      if (!state.solvedPuzzles.includes('fuse_puzzle')) {
+        return {
+          ok: false,
+          error: 'Route the High-Voltage Fuse Panel first to energize the hatch.',
+        };
+      }
       const code = String(answer ?? '').trim();
       if (code === data.hatchCode) {
         return {
           ok: true,
-          message: 'Hatch override accepted! You escaped the Submarine Breach!',
+          unlockHotspot: 'hatch-keypad',
+          message:
+            'Hydraulic dogs disengaged! The Escape Hatch swings open — you escaped Submarine Breach!',
         };
       }
-      return { ok: false, error: 'Incorrect 4-digit Hatch override code.' };
+      return { ok: false, error: 'Override rejected — incorrect 4-digit hatch code.' };
     }
 
     return { ok: false, error: 'Unknown puzzle.' };
@@ -228,38 +319,38 @@ export const submarineBreachRoom: RoomConfig = {
   hints: [
     {
       puzzleId: 'valve_puzzle',
-      title: 'Color Valve Pipes',
+      title: '1. Balance the Ballast Valves',
       getHints: (data) => [
-        'Inspect the Sonar Screen to see the required pressure state for each valve.',
-        `Set Red=${data.valveTarget.red ? 'OPEN' : 'CLOSED'}, Amber=${data.valveTarget.amber ? 'OPEN' : 'CLOSED'}, Cyan=${data.valveTarget.cyan ? 'OPEN' : 'CLOSED'}.`,
-        `Exact valve configuration: Red ${data.valveTarget.red ? 'ON' : 'OFF'}, Amber ${data.valveTarget.amber ? 'ON' : 'OFF'}, Cyan ${data.valveTarget.cyan ? 'ON' : 'OFF'}.`,
+        'Inspect the Sonar CRT Console on the North wall for target coordinates (X, Y) and the 3 valve logic rules.',
+        `With X = ${data.sonarX} and Y = ${data.sonarY}: RED (X even) = ${data.valveTarget.red ? 'OPEN' : 'CLOSED'}, AMBER (Y ≥ 5) = ${data.valveTarget.amber ? 'OPEN' : 'CLOSED'}, CYAN (X+Y odd) = ${data.valveTarget.cyan ? 'OPEN' : 'CLOSED'}.`,
+        `Set valves to: RED ${data.valveTarget.red ? 'OPEN' : 'CLOSED'}, AMBER ${data.valveTarget.amber ? 'OPEN' : 'CLOSED'}, CYAN ${data.valveTarget.cyan ? 'OPEN' : 'CLOSED'}.`,
       ],
     },
     {
       puzzleId: 'morse_puzzle',
-      title: 'Morse Beacon',
+      title: '2. Decode the Live Morse Beacon',
       getHints: (data) => [
-        'Count the short blinks (dots) in each of the 3 groups on the Morse Beacon.',
-        `The 3 blink counts are ${data.morseDigits.join(' - ')}.`,
-        `Enter ${data.morseDigits.join('')} into the Morse decoder.`,
+        'Once valves are stabilized, watch the blinking amber lamp on the South wall. Count flashes in each of the 3 groups (use Slow mode if helpful).',
+        `The three pulse groups flash ${data.morseDigits.join(' — ')} times.`,
+        `Enter ${data.morseDigits.join('')} into the Morse decoder (Sum mod 10 = ${data.morseSumMod10}).`,
       ],
     },
     {
       puzzleId: 'fuse_puzzle',
-      title: 'Fuse Panel Routing',
+      title: '3. Find Spare Fuse Core & Route Panel',
       getHints: (data) => [
-        'Match the 3 fuse slots to the target color sequence shown on the panel.',
-        `The required order from left to right starts with ${data.fuseOrder[0].toUpperCase()}.`,
-        `Exact fuse order: ${data.fuseOrder.map((c: string) => c.toUpperCase()).join(' → ')}.`,
+        'The Fuse Panel needs a missing Spare Fuse Core hidden in one of the submarine compartments, and its color order comes from the decoded Morse Beacon.',
+        `Collect the Spare Fuse Core from the ${FUSE_CORE_LABELS[data.fuseCoreLocation] ?? 'submarine compartment'}, then check the decoded Morse screen for the sequence.`,
+        `Insert the Spare Fuse Core from the ${FUSE_CORE_LABELS[data.fuseCoreLocation]} and route fuses: ${(data.fuseOrder as string[]).map((c) => c.toUpperCase()).join(' → ')}.`,
       ],
     },
     {
       puzzleId: 'hatch_code',
-      title: 'Emergency Hatch Override',
+      title: '4. Override the Emergency Escape Hatch',
       getHints: (data) => [
         'Combine Sonar X, Sonar Y, Morse Sum mod 10, and (X + Y + MorseSum) mod 10.',
-        `Digits: X=${data.sonarX}, Y=${data.sonarY}, Morse=${data.morseSumMod10}, Check=${data.fuseCheck}.`,
-        `The exact 4-digit Hatch override code is ${data.hatchCode}.`,
+        `Digits: X = ${data.sonarX}, Y = ${data.sonarY}, Morse = ${data.morseSumMod10}, Check = (${data.sonarX} + ${data.sonarY} + ${data.morseSumMod10}) mod 10 = ${data.fuseCheck}.`,
+        `Enter ${data.hatchCode} on the West wall Emergency Escape Hatch keypad.`,
       ],
     },
   ],
