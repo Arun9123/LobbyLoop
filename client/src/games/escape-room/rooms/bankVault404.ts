@@ -1,141 +1,191 @@
-import type { RoomConfig } from '../types';
+import type { RoomConfig } from '../types.ts';
+import { mulberry32, pick, randInt } from '../utils/prng.ts';
 
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const BLUEPRINT_SPOT_LABELS: Record<string, string> = {
+  blueprint: 'Architect Drafting Table (East wall)',
+  'security-desk': 'Security Desk (North wall)',
+  'guard-locker': 'Guard Locker (South wall)',
+  'filing-cabinet': 'Steel Filing Cabinet (South wall)',
+};
+
+const ANGLE_LABELS: Record<number, string> = {
+  1: '45°',
+  2: '90°',
+  3: '135°',
+};
 
 export const bankVault404Room: RoomConfig = {
   id: 'bank-vault-404',
   title: 'Bank Vault 404',
-  subtitle: 'Bypass the laser mirror grid, locate the hidden vault blueprint, and crack the steel vault wheel.',
+  subtitle:
+    'Locate the hidden vault blueprint, realign the optical laser grid, bypass the alarm lockdown, and spin open the titanium vault door.',
   difficulty: 'Medium',
   estimatedTime: '8–12 min',
   themeColor: '#0f766e',
+  accentHex: '#14b8a6',
+  puzzleSteps: ['laser_grid', 'alarm_bypass', 'vault_code'],
   finalPuzzleId: 'vault_code',
   hotspots: [
+    // NORTH WALL (0..600)
     {
       id: 'cctv-monitor',
-      label: 'CCTV Monitor',
+      label: 'CCTV Security Monitor',
       wall: 'N',
-      x: 65,
-      y: 90,
-      width: 125,
-      height: 90,
+      x: 56,
+      y: 78,
+      width: 144,
+      height: 102,
       widget: 'info',
     },
     {
       id: 'security-desk',
       label: 'Security Desk',
       wall: 'N',
-      x: 45,
-      y: 185,
-      width: 165,
-      height: 60,
+      x: 36,
+      y: 184,
+      width: 184,
+      height: 76,
       widget: 'collect',
     },
     {
       id: 'laser-grid',
       label: 'Laser Mirror Grid',
       wall: 'N',
-      x: 330,
-      y: 55,
-      width: 210,
-      height: 175,
+      x: 304,
+      y: 48,
+      width: 244,
+      height: 194,
       widget: 'laser-grid',
       puzzleId: 'laser_grid',
     },
+
+    // EAST WALL (600..1200)
     {
       id: 'deposit-box',
       label: 'Safety Deposit Boxes',
       wall: 'E',
-      x: 65,
-      y: 50,
-      width: 240,
-      height: 185,
-      widget: 'info',
+      x: 44,
+      y: 46,
+      width: 266,
+      height: 200,
+      widget: 'collect',
+      requiresSolved: ['laser_grid'],
+      lockedMessage:
+        'An active crimson laser curtain seals the safety deposit wall. Disarm the Laser Mirror Grid on the North wall first.',
     },
     {
       id: 'blueprint',
-      label: 'Drafting Table',
+      label: 'Architect Drafting Table',
       wall: 'E',
-      x: 360,
-      y: 145,
-      width: 180,
-      height: 100,
+      x: 348,
+      y: 128,
+      width: 204,
+      height: 132,
       widget: 'collect',
     },
+
+    // SOUTH WALL (1200..1800)
     {
       id: 'guard-locker',
       label: 'Guard Locker',
       wall: 'S',
-      x: 65,
-      y: 60,
-      width: 110,
-      height: 180,
+      x: 46,
+      y: 52,
+      width: 132,
+      height: 204,
       widget: 'collect',
     },
     {
       id: 'alarm-panel',
-      label: 'Alarm Panel',
+      label: 'Lockdown Alarm Panel',
       wall: 'S',
-      x: 245,
-      y: 90,
-      width: 105,
-      height: 90,
-      widget: 'info',
+      x: 224,
+      y: 78,
+      width: 146,
+      height: 124,
+      widget: 'item-target',
+      requiredItem: 'vault-keycard',
+      puzzleId: 'alarm_bypass',
+      requiresSolved: ['laser_grid'],
+      lockedMessage:
+        'Alarm console is in laser-trip lockdown. Disarm the North Laser Mirror Grid first.',
+      itemPrompt: {
+        lockedText:
+          'Lockdown override requires a magnetic Vault Keycard. Check the ajar Safety Deposit Box once the laser curtain drops.',
+        actionLabel: 'Swipe Vault Override Keycard',
+      },
     },
     {
       id: 'filing-cabinet',
-      label: 'Filing Cabinet',
+      label: 'Steel Filing Cabinet',
       wall: 'S',
-      x: 415,
-      y: 100,
-      width: 120,
-      height: 140,
+      x: 416,
+      y: 88,
+      width: 136,
+      height: 168,
       widget: 'collect',
+    },
+
+    // WEST WALL (1800..2400)
+    {
+      id: 'bullion-cart',
+      label: 'Gold Bullion Cart',
+      wall: 'W',
+      x: 32,
+      y: 134,
+      width: 112,
+      height: 126,
+      widget: 'decoy',
+      flavorText:
+        'Twelve stamped 24-karat gold bars sit sealed under bulletproof polycarbonate—far too heavy to budge.',
     },
     {
       id: 'vault-wheel',
-      label: 'Vault Wheel & Keypad',
+      label: 'Titanium Vault Wheel',
       wall: 'W',
-      x: 145,
-      y: 38,
-      width: 310,
-      height: 202,
-      widget: 'keypad-4',
+      x: 176,
+      y: 36,
+      width: 368,
+      height: 218,
+      widget: 'vault-wheel',
       puzzleId: 'vault_code',
+      requiresSolved: ['alarm_bypass'],
+      lockedMessage:
+        'Hydraulic deadbolts are locked down by the South Alarm Panel. Swipe the Vault Override Keycard there first.',
     },
   ],
   items: {
     'vault-blueprint': {
       id: 'vault-blueprint',
       name: 'Vault Blueprint',
-      description: 'Shows the Laser Mirror angles and Vault Combination formula.',
+      description:
+        'Architectural optical schematic listing the 3 exact Laser Mirror angles.',
       icon: 'vault-blueprint',
+    },
+    'vault-keycard': {
+      id: 'vault-keycard',
+      name: 'Vault Override Keycard',
+      description:
+        'Recovered from the ajar Safety Deposit Box. Swipes at the South Alarm Panel to release vault deadbolts.',
+      icon: 'vault-keycard',
     },
   },
   generatePuzzleData: (seed: number) => {
-    const rand = mulberry32(seed);
-    const camSector = Math.floor(rand() * 8) + 1; // 1..8
-    const boxDigit = Math.floor(rand() * 8) + 1; // 1..8
-    const targetMirrors = [
-      Math.floor(rand() * 3) + 1, // 1..3 (45°, 90°, 135°)
-      Math.floor(rand() * 3) + 1,
-      Math.floor(rand() * 3) + 1,
-    ];
+    const rng = mulberry32(seed);
+    const camSector = randInt(rng, 1, 8);
+    const boxDigit = randInt(rng, 1, 8);
+    const targetMirrors = [randInt(rng, 1, 3), randInt(rng, 1, 3), randInt(rng, 1, 3)];
     const laserSumMod10 = (targetMirrors[0] + targetMirrors[1] + targetMirrors[2]) % 10;
     const checkDigit = (camSector + boxDigit + laserSumMod10) % 10;
     const vaultCode = `${camSector}${boxDigit}${laserSumMod10}${checkDigit}`;
 
-    const blueprintSpots = ['blueprint', 'security-desk', 'guard-locker', 'filing-cabinet'];
-    const blueprintLocation = blueprintSpots[Math.floor(rand() * blueprintSpots.length)];
+    const blueprintSpots = [
+      'blueprint',
+      'security-desk',
+      'guard-locker',
+      'filing-cabinet',
+    ] as const;
+    const blueprintLocation = pick(rng, blueprintSpots);
 
     return {
       camSector,
@@ -147,29 +197,94 @@ export const bankVault404Room: RoomConfig = {
       blueprintLocation,
     };
   },
+  validateCollect: (itemId, hotspotId, state) => {
+    if (itemId === 'vault-blueprint') {
+      if (hotspotId !== state.puzzleData.blueprintLocation) {
+        return { ok: false, error: 'No blueprint is hidden here.' };
+      }
+      return {
+        ok: true,
+        message:
+          'Collected Vault Blueprint! Check the mirror angle markings for the North Laser Grid.',
+      };
+    }
+
+    if (itemId === 'vault-keycard') {
+      if (hotspotId !== 'deposit-box') {
+        return { ok: false, error: 'Nothing to collect here.' };
+      }
+      if (!state.solvedPuzzles.includes('laser_grid')) {
+        return {
+          ok: false,
+          error: 'Disarm the Laser Mirror Grid before reaching into the deposit boxes.',
+        };
+      }
+      return {
+        ok: true,
+        message: `Retrieved Vault Override Keycard from Safety Deposit Box #${state.puzzleData.boxDigit}!`,
+      };
+    }
+
+    return { ok: false, error: 'Unknown item.' };
+  },
+  validateUseItem: (itemId, targetHotspotId, state) => {
+    if (itemId === 'vault-keycard' && targetHotspotId === 'alarm-panel') {
+      if (!state.solvedPuzzles.includes('laser_grid')) {
+        return {
+          ok: false,
+          error: 'Disarm the Laser Mirror Grid before bypassing the alarm panel.',
+        };
+      }
+      return {
+        ok: true,
+        solvePuzzleId: 'alarm_bypass',
+        unlockHotspot: 'alarm-panel',
+        message:
+          'Lockdown bypassed! Vault deadbolts released and combination formula displayed on the Alarm Panel.',
+      };
+    }
+
+    return { ok: false, error: 'That item does not work here.' };
+  },
   validatePuzzle: (puzzleId, answer, state) => {
     const data = state.puzzleData;
+
     if (puzzleId === 'laser_grid') {
       const mirrors = Array.isArray(answer) ? answer : [];
       const expected = data.targetMirrors as number[];
       if (mirrors.length === 3 && mirrors.every((m, idx) => Number(m) === expected[idx])) {
         return {
           ok: true,
-          message: `Lasers disarmed! Mirror sum mod 10 = ${data.laserSumMod10}.`,
+          unlockHotspot: 'laser-grid',
+          message: `Lasers disarmed! Mirror sum mod 10 = ${data.laserSumMod10}. Safety Deposit Boxes unlocked!`,
         };
       }
-      return { ok: false, error: 'Laser beam misaligned. Check the Vault Blueprint.' };
+      return {
+        ok: false,
+        error: 'Optical beam tripped the fault sensor — check the Vault Blueprint angles.',
+      };
     }
 
     if (puzzleId === 'vault_code') {
+      if (!state.solvedPuzzles.includes('alarm_bypass')) {
+        return {
+          ok: false,
+          error: 'Bypass the South Lockdown Alarm Panel with the Vault Keycard first.',
+        };
+      }
       const code = String(answer ?? '').trim();
       if (code === data.vaultCode) {
         return {
           ok: true,
-          message: 'Clunk! The massive steel vault wheel spins open — you escaped Bank Vault 404!',
+          unlockHotspot: 'vault-wheel',
+          message:
+            'Clunk! The massive titanium vault wheel spins open — you escaped Bank Vault 404!',
         };
       }
-      return { ok: false, error: 'Incorrect 4-digit vault combination.' };
+      return {
+        ok: false,
+        error: 'Deadbolts held firm — incorrect 4-digit vault combination.',
+      };
     }
 
     return { ok: false, error: 'Unknown puzzle.' };
@@ -177,20 +292,29 @@ export const bankVault404Room: RoomConfig = {
   hints: [
     {
       puzzleId: 'laser_grid',
-      title: 'Laser Mirror Grid',
+      title: '1. Find Blueprint & Disarm Laser Grid',
       getHints: (data) => [
-        'Search the Security Desk, Drafting Table, Guard Locker, and Filing Cabinet to find the Vault Blueprint.',
-        `The Vault Blueprint lists the 3 mirror positions (1=45°, 2=90°, 3=135°).`,
-        `Exact mirror positions: ${(data.targetMirrors as number[]).join(' - ')}.`,
+        'Search the Security Desk, Drafting Table, Guard Locker, and Filing Cabinet for the rolled cyan Vault Blueprint.',
+        `The Vault Blueprint is at the ${BLUEPRINT_SPOT_LABELS[data.blueprintLocation] ?? 'vault furniture'}. Match its 3 mirror angles on the North Laser Grid.`,
+        `Set the 3 mirrors to ${(data.targetMirrors as number[]).map((m) => `${m} (${ANGLE_LABELS[m]})`).join(' — ')} (Sum mod 10 = ${data.laserSumMod10}).`,
+      ],
+    },
+    {
+      puzzleId: 'alarm_bypass',
+      title: '2. Bypass the Lockdown Alarm Panel',
+      getHints: (data) => [
+        'Once the lasers drop, inspect the East Safety Deposit Boxes to reach the slightly ajar box shown on CAM-04.',
+        `Collect the Vault Override Keycard from Safety Deposit Box #${data.boxDigit}, then swipe it at the Lockdown Alarm Panel on the South wall.`,
+        `Grab the keycard from Box #${data.boxDigit} and use it on the South Alarm Panel to unlock the Titanium Vault Wheel.`,
       ],
     },
     {
       puzzleId: 'vault_code',
-      title: 'Vault Wheel 4-Digit Code',
+      title: '3. Crack the Titanium Vault Wheel',
       getHints: (data) => [
-        'Combine CCTV Sector, Safety Deposit Box #, Laser Mirror Sum mod 10, and (Sum) mod 10.',
-        `Digits: CCTV=${data.camSector}, Box=${data.boxDigit}, Laser=${data.laserSumMod10}, Check=${data.checkDigit}.`,
-        `The exact 4-digit Vault code is ${data.vaultCode}.`,
+        'Formula on the Alarm Panel: [CCTV Sector] [Deposit Box #] [Laser Sum mod 10] [(Sum) mod 10].',
+        `Digits: CCTV Sector = ${data.camSector}, Deposit Box = #${data.boxDigit}, Laser Sum mod 10 = ${data.laserSumMod10}, Check = (${data.camSector} + ${data.boxDigit} + ${data.laserSumMod10}) mod 10 = ${data.checkDigit}.`,
+        `Spin the Titanium Vault Wheel to ${data.vaultCode}.`,
       ],
     },
   ],
