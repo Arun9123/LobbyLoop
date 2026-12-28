@@ -11,7 +11,7 @@ const players = [
   { id: 'p2', name: 'Bob', isGuest: false },
 ];
 
-test('midnight-study: full randomized flow from selection to escape', () => {
+test('midnight-study: full 4-wall interdependent chain & prerequisite enforcement', () => {
   let state = createInitialEscapeRoomState(players);
   assert.equal(state.phase, 'selecting');
 
@@ -24,30 +24,73 @@ test('midnight-study: full randomized flow from selection to escape', () => {
   if (!selectRes.ok) return;
   state = selectRes.state;
   assert.equal(state.phase, 'playing');
+  assert.equal(state.puzzleData.crimsonIndices.length, state.puzzleData.crimsonBooks);
 
-  // Collect UV Flashlight
+  // Reject collecting UV Flashlight from a wrong spot
+  const wrongSpot = ['uv-table', 'armchair', 'globe', 'lamp'].find(
+    (spot) => spot !== state.puzzleData.uvLocation
+  )!;
+  const badCollect = applyEscapeRoomMove(state, 'p1', {
+    type: 'collect_item',
+    itemId: 'uv-flashlight',
+    hotspotId: wrongSpot,
+  });
+  assert.equal(badCollect.ok, false);
+
+  // Reject solving bookshelf before UV painting
+  const earlyShelf = applyEscapeRoomMove(state, 'p1', {
+    type: 'submit_puzzle',
+    puzzleId: 'bookshelf_secret',
+    answer: state.puzzleData.bookOrder,
+  });
+  assert.equal(earlyShelf.ok, false);
+
+  // 1. Collect UV Flashlight from seeded location
   const collectRes = applyEscapeRoomMove(state, 'p1', {
     type: 'collect_item',
     itemId: 'uv-flashlight',
-    hotspotId: 'uv-table',
+    hotspotId: state.puzzleData.uvLocation,
   });
   assert.equal(collectRes.ok, true);
   if (!collectRes.ok) return;
   state = collectRes.state;
   assert.ok(state.inventory.includes('uv-flashlight'));
 
-  // Use UV Flashlight on Painting
-  const useRes = applyEscapeRoomMove(state, 'p2', {
+  // 2. Use UV Flashlight on Painting
+  const uvRes = applyEscapeRoomMove(state, 'p2', {
     type: 'use_item',
     itemId: 'uv-flashlight',
     targetHotspotId: 'painting',
   });
-  assert.equal(useRes.ok, true);
-  if (!useRes.ok) return;
-  state = useRes.state;
+  assert.equal(uvRes.ok, true);
+  if (!uvRes.ok) return;
+  state = uvRes.state;
   assert.ok(state.solvedPuzzles.includes('uv_painting'));
 
-  // Submit Safe Code
+  // 3. Pull trigger books in seeded order -> rewards Brass Key
+  const shelfRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'submit_puzzle',
+    puzzleId: 'bookshelf_secret',
+    answer: state.puzzleData.bookOrder,
+  });
+  assert.equal(shelfRes.ok, true);
+  if (!shelfRes.ok) return;
+  state = shelfRes.state;
+  assert.ok(state.inventory.includes('brass-key'));
+
+  // 4. Unlock Writing Desk with Brass Key -> rewards Cipher Note
+  const deskRes = applyEscapeRoomMove(state, 'p2', {
+    type: 'use_item',
+    itemId: 'brass-key',
+    targetHotspotId: 'desk-drawer',
+  });
+  assert.equal(deskRes.ok, true);
+  if (!deskRes.ok) return;
+  state = deskRes.state;
+  assert.ok(state.solvedPuzzles.includes('desk_unlock'));
+  assert.ok(state.inventory.includes('cipher-note'));
+
+  // 5. Crack Brass Rotary Safe
   const safeRes = applyEscapeRoomMove(state, 'p1', {
     type: 'submit_puzzle',
     puzzleId: 'safe_code',
@@ -60,7 +103,7 @@ test('midnight-study: full randomized flow from selection to escape', () => {
   assert.equal(evaluateEscapeRoomOutcome(state).status, 'won');
 });
 
-test('submarine-breach: valves, morse, fuses, and hatch override', () => {
+test('submarine-breach: valves, morse, spare fuse core, fuse board, and hatch override', () => {
   let state = createInitialEscapeRoomState(players);
   const selectRes = applyEscapeRoomMove(state, 'p1', {
     type: 'select_room',
@@ -71,6 +114,21 @@ test('submarine-breach: valves, morse, fuses, and hatch override', () => {
   if (!selectRes.ok) return;
   state = selectRes.state;
 
+  // Verify honest valve rules match generated valveTarget
+  const { sonarX, sonarY, valveTarget } = state.puzzleData;
+  assert.equal(valveTarget.red, sonarX % 2 === 0);
+  assert.equal(valveTarget.amber, sonarY >= 5);
+  assert.equal(valveTarget.cyan, (sonarX + sonarY) % 2 === 1);
+
+  // Reject Morse before valves
+  const earlyMorse = applyEscapeRoomMove(state, 'p1', {
+    type: 'submit_puzzle',
+    puzzleId: 'morse_puzzle',
+    answer: state.puzzleData.morseDigits.join(''),
+  });
+  assert.equal(earlyMorse.ok, false);
+
+  // 1. Stabilize Ballast Valves
   const valveRes = applyEscapeRoomMove(state, 'p1', {
     type: 'submit_puzzle',
     puzzleId: 'valve_puzzle',
@@ -80,6 +138,7 @@ test('submarine-breach: valves, morse, fuses, and hatch override', () => {
   if (!valveRes.ok) return;
   state = valveRes.state;
 
+  // 2. Decode Morse Beacon
   const morseRes = applyEscapeRoomMove(state, 'p2', {
     type: 'submit_puzzle',
     puzzleId: 'morse_puzzle',
@@ -89,6 +148,25 @@ test('submarine-breach: valves, morse, fuses, and hatch override', () => {
   if (!morseRes.ok) return;
   state = morseRes.state;
 
+  // Reject fuses without Spare Fuse Core
+  const noCoreFuse = applyEscapeRoomMove(state, 'p1', {
+    type: 'submit_puzzle',
+    puzzleId: 'fuse_puzzle',
+    answer: state.puzzleData.fuseOrder,
+  });
+  assert.equal(noCoreFuse.ok, false);
+
+  // 3. Collect Spare Fuse Core from seeded compartment
+  const coreRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'collect_item',
+    itemId: 'fuse-core',
+    hotspotId: state.puzzleData.fuseCoreLocation,
+  });
+  assert.equal(coreRes.ok, true);
+  if (!coreRes.ok) return;
+  state = coreRes.state;
+
+  // 4. Route Fuses
   const fuseRes = applyEscapeRoomMove(state, 'p1', {
     type: 'submit_puzzle',
     puzzleId: 'fuse_puzzle',
@@ -98,6 +176,7 @@ test('submarine-breach: valves, morse, fuses, and hatch override', () => {
   if (!fuseRes.ok) return;
   state = fuseRes.state;
 
+  // 5. Override Hatch
   const hatchRes = applyEscapeRoomMove(state, 'p2', {
     type: 'submit_puzzle',
     puzzleId: 'hatch_code',
@@ -109,7 +188,7 @@ test('submarine-breach: valves, morse, fuses, and hatch override', () => {
   assert.equal(state.phase, 'escaped');
 });
 
-test('bank-vault-404: laser grid and vault wheel combination', () => {
+test('bank-vault-404: blueprint, laser grid, deposit box keycard, alarm bypass, and vault wheel', () => {
   let state = createInitialEscapeRoomState(players);
   const selectRes = applyEscapeRoomMove(state, 'p1', {
     type: 'select_room',
@@ -120,6 +199,25 @@ test('bank-vault-404: laser grid and vault wheel combination', () => {
   if (!selectRes.ok) return;
   state = selectRes.state;
 
+  // Reject grabbing deposit box keycard while lasers are active
+  const earlyCard = applyEscapeRoomMove(state, 'p1', {
+    type: 'collect_item',
+    itemId: 'vault-keycard',
+    hotspotId: 'deposit-box',
+  });
+  assert.equal(earlyCard.ok, false);
+
+  // 1. Collect Vault Blueprint
+  const bpRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'collect_item',
+    itemId: 'vault-blueprint',
+    hotspotId: state.puzzleData.blueprintLocation,
+  });
+  assert.equal(bpRes.ok, true);
+  if (!bpRes.ok) return;
+  state = bpRes.state;
+
+  // 2. Disarm Laser Grid
   const laserRes = applyEscapeRoomMove(state, 'p1', {
     type: 'submit_puzzle',
     puzzleId: 'laser_grid',
@@ -129,6 +227,35 @@ test('bank-vault-404: laser grid and vault wheel combination', () => {
   if (!laserRes.ok) return;
   state = laserRes.state;
 
+  // 3. Collect Vault Override Keycard from Deposit Box
+  const cardRes = applyEscapeRoomMove(state, 'p2', {
+    type: 'collect_item',
+    itemId: 'vault-keycard',
+    hotspotId: 'deposit-box',
+  });
+  assert.equal(cardRes.ok, true);
+  if (!cardRes.ok) return;
+  state = cardRes.state;
+
+  // Reject vault wheel before alarm bypass
+  const earlyVault = applyEscapeRoomMove(state, 'p2', {
+    type: 'submit_puzzle',
+    puzzleId: 'vault_code',
+    answer: state.puzzleData.vaultCode,
+  });
+  assert.equal(earlyVault.ok, false);
+
+  // 4. Swipe Keycard on Lockdown Alarm Panel
+  const alarmRes = applyEscapeRoomMove(state, 'p2', {
+    type: 'use_item',
+    itemId: 'vault-keycard',
+    targetHotspotId: 'alarm-panel',
+  });
+  assert.equal(alarmRes.ok, true);
+  if (!alarmRes.ok) return;
+  state = alarmRes.state;
+
+  // 5. Crack Titanium Vault Wheel
   const vaultRes = applyEscapeRoomMove(state, 'p2', {
     type: 'submit_puzzle',
     puzzleId: 'vault_code',
@@ -140,7 +267,7 @@ test('bank-vault-404: laser grid and vault wheel combination', () => {
   assert.equal(state.phase, 'escaped');
 });
 
-test('space-station-airlock: interdependent chain from keycard to airlock', () => {
+test('space-station-airlock: keycard, crew log, O2 manifold, constellation fuses, and airlock', () => {
   let state = createInitialEscapeRoomState(players);
   const selectRes = applyEscapeRoomMove(state, 'p1', {
     type: 'select_room',
@@ -151,6 +278,7 @@ test('space-station-airlock: interdependent chain from keycard to airlock', () =
   if (!selectRes.ok) return;
   state = selectRes.state;
 
+  // 1. Collect Crew Keycard
   const collectRes = applyEscapeRoomMove(state, 'p1', {
     type: 'collect_item',
     itemId: 'crew-keycard',
@@ -160,6 +288,7 @@ test('space-station-airlock: interdependent chain from keycard to airlock', () =
   if (!collectRes.ok) return;
   state = collectRes.state;
 
+  // 2. Unlock Crew Log Terminal
   const useRes = applyEscapeRoomMove(state, 'p2', {
     type: 'use_item',
     itemId: 'crew-keycard',
@@ -169,6 +298,7 @@ test('space-station-airlock: interdependent chain from keycard to airlock', () =
   if (!useRes.ok) return;
   state = useRes.state;
 
+  // 3. Calibrate O2 Manifold
   const o2Res = applyEscapeRoomMove(state, 'p1', {
     type: 'submit_puzzle',
     puzzleId: 'o2_gauges',
@@ -178,6 +308,7 @@ test('space-station-airlock: interdependent chain from keycard to airlock', () =
   if (!o2Res.ok) return;
   state = o2Res.state;
 
+  // 4. Route Power Fuses
   const fuseRes = applyEscapeRoomMove(state, 'p2', {
     type: 'submit_puzzle',
     puzzleId: 'station_fuses',
@@ -187,6 +318,7 @@ test('space-station-airlock: interdependent chain from keycard to airlock', () =
   if (!fuseRes.ok) return;
   state = fuseRes.state;
 
+  // 5. Override Airlock
   const airlockRes = applyEscapeRoomMove(state, 'p1', {
     type: 'submit_puzzle',
     puzzleId: 'airlock_code',
@@ -196,4 +328,20 @@ test('space-station-airlock: interdependent chain from keycard to airlock', () =
   if (!airlockRes.ok) return;
   state = airlockRes.state;
   assert.equal(state.phase, 'escaped');
+});
+
+test('distinct seeds produce distinct puzzle layouts and solutions', () => {
+  const s1 = applyEscapeRoomMove(createInitialEscapeRoomState(players), 'p1', {
+    type: 'select_room',
+    roomId: 'midnight-study',
+    seed: 101,
+  });
+  const s2 = applyEscapeRoomMove(createInitialEscapeRoomState(players), 'p1', {
+    type: 'select_room',
+    roomId: 'midnight-study',
+    seed: 90909,
+  });
+  assert.equal(s1.ok && s2.ok, true);
+  if (!s1.ok || !s2.ok) return;
+  assert.notEqual(s1.state.puzzleData.safeCode, s2.state.puzzleData.safeCode);
 });
