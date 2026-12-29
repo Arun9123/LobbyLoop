@@ -345,3 +345,84 @@ test('distinct seeds produce distinct puzzle layouts and solutions', () => {
   if (!s1.ok || !s2.ok) return;
   assert.notEqual(s1.state.puzzleData.safeCode, s2.state.puzzleData.safeCode);
 });
+
+test('race mode isolates playerRuns and declares first escaper as winner', () => {
+  let state = createInitialEscapeRoomState(players);
+  const selectRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'select_room',
+    roomId: 'space-station-airlock',
+    mode: 'race',
+    seed: 77777,
+  });
+  assert.equal(selectRes.ok, true);
+  if (!selectRes.ok) return;
+  state = selectRes.state;
+  assert.equal(state.mode, 'race');
+
+  // p1 collects crew-keycard; p2 should still have empty inventory
+  const c1 = applyEscapeRoomMove(state, 'p1', {
+    type: 'collect_item',
+    itemId: 'crew-keycard',
+    hotspotId: state.puzzleData.keycardLocation,
+  });
+  assert.equal(c1.ok, true);
+  if (!c1.ok) return;
+  state = c1.state;
+  assert.deepEqual(state.playerRuns.p1.inventory, ['crew-keycard']);
+  assert.deepEqual(state.playerRuns.p2.inventory, []);
+
+  // p2 cannot use crew-keycard they haven't collected
+  const u2 = applyEscapeRoomMove(state, 'p2', {
+    type: 'use_item',
+    itemId: 'crew-keycard',
+    targetHotspotId: 'crew-log',
+  });
+  assert.equal(u2.ok, false);
+});
+
+test('coop mode supports ping_hotspot, send_callout (max 25), and auto-pinned clues', () => {
+  let state = createInitialEscapeRoomState(players);
+  const selectRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'select_room',
+    roomId: 'space-station-airlock',
+    mode: 'coop',
+    seed: 77777,
+  });
+  assert.equal(selectRes.ok, true);
+  if (!selectRes.ok) return;
+  state = selectRes.state;
+
+  // Ping hotspot
+  const pingRes = applyEscapeRoomMove(state, 'p1', {
+    type: 'ping_hotspot',
+    hotspotId: 'crew-log',
+  });
+  assert.equal(pingRes.ok, true);
+  if (!pingRes.ok) return;
+  state = pingRes.state;
+  assert.equal(state.activePing?.hotspotId, 'crew-log');
+  assert.ok(state.activePing?.wall);
+
+  // Inspecting crew-log
+  const inspRes = applyEscapeRoomMove(state, 'p2', {
+    type: 'inspect_hotspot',
+    hotspotId: 'crew-log',
+  });
+  assert.equal(inspRes.ok, true);
+  if (!inspRes.ok) return;
+  state = inspRes.state;
+  assert.equal(state.inspecting.p2, 'crew-log');
+
+  // Send 27 callouts -> capped at 25
+  for (let i = 0; i < 27; i++) {
+    const callRes = applyEscapeRoomMove(state, 'p1', {
+      type: 'send_callout',
+      text: `Callout ${i}`,
+    });
+    assert.equal(callRes.ok, true);
+    if (!callRes.ok) return;
+    state = callRes.state;
+  }
+  assert.equal(state.callouts.length, 25);
+  assert.equal(state.callouts[24].text, 'Callout 26');
+});

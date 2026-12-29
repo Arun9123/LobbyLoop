@@ -120,8 +120,42 @@ export interface RoomConfig {
   ) => PuzzleValidationResult;
 }
 
+export interface PlayerRunState {
+  inventory: string[];
+  unlockedHotspots: string[];
+  solvedPuzzles: string[];
+  revealedHints: Record<string, number>;
+  hintsUsed: number;
+  escapedAt: number | null;
+}
+
+export interface ActivePing {
+  playerId: string;
+  hotspotId: string;
+  wall: WallDirection;
+  label: string;
+  at: number;
+}
+
+export interface PinnedClue {
+  id: string;
+  label: string;
+  value: string;
+  wall: WallDirection;
+  byPlayerId: string;
+  at: number;
+}
+
+export interface TeamCallout {
+  id: string;
+  playerId: string;
+  text: string;
+  at: number;
+}
+
 export interface EscapeRoomState {
   phase: 'selecting' | 'playing' | 'escaped';
+  mode: 'coop' | 'race';
   roomId: RoomId | null;
   seed: number;
   startedAt: number | null;
@@ -135,15 +169,23 @@ export interface EscapeRoomState {
   puzzleData: Record<string, any>;
   lastActionMessage: string | null;
   hostId: string;
+  playerIds: string[];
+  playerRuns: Record<string, PlayerRunState>;
+  winnerId: string | null;
+  activePing: ActivePing | null;
+  pinnedClues: PinnedClue[];
+  callouts: TeamCallout[];
 }
 
 export type EscapeRoomMove =
-  | { type: 'select_room'; roomId: RoomId; seed?: number }
+  | { type: 'select_room'; roomId: RoomId; mode?: 'coop' | 'race'; seed?: number }
   | { type: 'inspect_hotspot'; hotspotId: string | null }
   | { type: 'collect_item'; itemId: string; hotspotId: string }
   | { type: 'use_item'; itemId: string; targetHotspotId: string }
   | { type: 'submit_puzzle'; puzzleId: string; answer: unknown }
   | { type: 'reveal_hint'; puzzleId: string }
+  | { type: 'ping_hotspot'; hotspotId: string }
+  | { type: 'send_callout'; text: string }
   | { type: 'play_again'; seed?: number }
   | { type: 'back_to_selector' };
   

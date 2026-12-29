@@ -6,8 +6,44 @@ export type RoomId =
   | 'bank-vault-404'
   | 'space-station-airlock';
 
+export type WallDirection = 'N' | 'E' | 'S' | 'W';
+
+export interface PlayerRunState {
+  inventory: string[];
+  unlockedHotspots: string[];
+  solvedPuzzles: string[];
+  revealedHints: Record<string, number>;
+  hintsUsed: number;
+  escapedAt: number | null;
+}
+
+export interface ActivePing {
+  playerId: string;
+  hotspotId: string;
+  wall: WallDirection;
+  label: string;
+  at: number;
+}
+
+export interface PinnedClue {
+  id: string;
+  label: string;
+  value: string;
+  wall: WallDirection;
+  byPlayerId: string;
+  at: number;
+}
+
+export interface TeamCallout {
+  id: string;
+  playerId: string;
+  text: string;
+  at: number;
+}
+
 export interface EscapeRoomState {
   phase: 'selecting' | 'playing' | 'escaped';
+  mode: 'coop' | 'race';
   roomId: RoomId | null;
   seed: number;
   startedAt: number | null;
@@ -21,15 +57,23 @@ export interface EscapeRoomState {
   puzzleData: Record<string, any>;
   lastActionMessage: string | null;
   hostId: string;
+  playerIds: string[];
+  playerRuns: Record<string, PlayerRunState>;
+  winnerId: string | null;
+  activePing: ActivePing | null;
+  pinnedClues: PinnedClue[];
+  callouts: TeamCallout[];
 }
 
 export type EscapeRoomMove =
-  | { type: 'select_room'; roomId: RoomId; seed?: number }
+  | { type: 'select_room'; roomId: RoomId; mode?: 'coop' | 'race'; seed?: number }
   | { type: 'inspect_hotspot'; hotspotId: string | null }
   | { type: 'collect_item'; itemId: string; hotspotId: string }
   | { type: 'use_item'; itemId: string; targetHotspotId: string }
   | { type: 'submit_puzzle'; puzzleId: string; answer: unknown }
   | { type: 'reveal_hint'; puzzleId: string }
+  | { type: 'ping_hotspot'; hotspotId: string }
+  | { type: 'send_callout'; text: string }
   | { type: 'play_again'; seed?: number }
   | { type: 'back_to_selector' };
 
@@ -242,38 +286,148 @@ function generatePuzzleData(roomId: RoomId, seed: number): Record<string, any> {
   };
 }
 
-export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomMove> = {
-  id: 'escape-room',
-  name: 'Escape Room',
-  minPlayers: 1,
-  maxPlayers: 4,
-  createInitialState: (players: PlayerInfo[]): EscapeRoomState => ({
-    phase: 'selecting',
-    roomId: null,
-    seed: randomSeed(),
-    startedAt: null,
-    escapedAt: null,
+function createEmptyRun(): PlayerRunState {
+  return {
     inventory: [],
     unlockedHotspots: [],
     solvedPuzzles: [],
     revealedHints: {},
     hintsUsed: 0,
-    inspecting: {},
-    puzzleData: {},
-    lastActionMessage: null,
-    hostId: players[0]?.id ?? '',
-  }),
+    escapedAt: null,
+  };
+}
+
+function initPlayerRuns(playerIds: string[]): Record<string, PlayerRunState> {
+  const runs: Record<string, PlayerRunState> = {};
+  for (const id of playerIds) {
+    runs[id] = createEmptyRun();
+  }
+  return runs;
+}
+
+function projectStateForPlayer(
+  state: EscapeRoomState,
+  playerId: string
+): EscapeRoomState {
+  if (state.mode !== 'race') return state;
+  const run = state.playerRuns[playerId] ?? createEmptyRun();
+  return {
+    ...state,
+    inventory: run.inventory,
+    unlockedHotspots: run.unlockedHotspots,
+    solvedPuzzles: run.solvedPuzzles,
+    revealedHints: run.revealedHints,
+    hintsUsed: run.hintsUsed,
+    escapedAt: run.escapedAt,
+  };
+}
+
+function pinClueIfNew(
+  pinned: PinnedClue[],
+  clue: Omit<PinnedClue, 'at'>
+): PinnedClue[] {
+  if (pinned.some((c) => c.id === clue.id)) return pinned;
+  return [...pinned, { ...clue, at: Date.now() }];
+}
+
+function autoPinClues(
+  state: EscapeRoomState,
+  playerId: string,
+  opts: { hotspotId?: string | null; puzzleId?: string }
+): PinnedClue[] {
+  if (state.mode !== 'coop' || !state.roomId) return state.pinnedClues;
+  let next = state.pinnedClues;
+  const pd = state.puzzleData;
+  const { hotspotId, puzzleId } = opts;
+
+  const add = (id: string, label: string, value: string, wall: WallDirection) => {
+    next = pinClueIfNew(next, { id, label, value, wall, byPlayerId: playerId });
+  };
+
+  if (state.roomId === 'midnight-study') {
+    if (hotspotId === 'grandfather-clock' && pd.clockHour !== undefined) {
+      add('clock-hour', 'Clock Hour', `${pd.clockHour}:00`, 'W');
+    }
+    if (hotspotId === 'painting-uv' && pd.uvRoman) {
+      add('uv-roman', 'UV Roman', String(pd.uvRoman), 'N');
+    }
+    if (puzzleId === 'bookshelf-pull' && Array.isArray(pd.bookOrder)) {
+      add('book-order', 'Book Order', pd.bookOrder.join(' → '), 'E');
+    }
+  } else if (state.roomId === 'submarine-breach') {
+    if (hotspotId === 'sonar-console' && pd.sonarX !== undefined && pd.sonarY !== undefined) {
+      add('sonar-xy', 'Sonar X/Y', `X:${pd.sonarX} Y:${pd.sonarY}`, 'N');
+    }
+    if (puzzleId === 'morse-radio' && pd.morseWord) {
+      add('morse-word', 'Morse Signal', String(pd.morseWord), 'E');
+    }
+  } else if (state.roomId === 'bank-vault-404') {
+    if (hotspotId === 'cctv-monitor' && pd.cctvSector) {
+      add('cctv-sector', 'CCTV Sector', String(pd.cctvSector), 'N');
+    }
+    if (hotspotId === 'teller-ledger' && pd.boxNumber !== undefined) {
+      add('box-number', 'Deposit Box #', `#${pd.boxNumber}`, 'W');
+    }
+  } else if (state.roomId === 'space-station-airlock') {
+    if (hotspotId === 'crew-tablet' && Array.isArray(pd.o2Targets)) {
+      add('o2-targets', 'O2 Targets', pd.o2Targets.join(' / '), 'W');
+    }
+    if (hotspotId === 'star-chart' && pd.constellation) {
+      add('constellation', 'Constellation', String(pd.constellation), 'S');
+    }
+  }
+
+  return next;
+}
+
+export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomMove> = {
+  id: 'escape-room',
+  name: 'Escape Room',
+  minPlayers: 1,
+  maxPlayers: 4,
+  createInitialState: (players: PlayerInfo[]): EscapeRoomState => {
+    const playerIds = players.map((p) => p.id);
+    return {
+      phase: 'selecting',
+      mode: 'coop',
+      roomId: null,
+      seed: randomSeed(),
+      startedAt: null,
+      escapedAt: null,
+      inventory: [],
+      unlockedHotspots: [],
+      solvedPuzzles: [],
+      revealedHints: {},
+      hintsUsed: 0,
+      inspecting: {},
+      puzzleData: {},
+      lastActionMessage: null,
+      hostId: players[0]?.id ?? '',
+      playerIds,
+      playerRuns: initPlayerRuns(playerIds),
+      winnerId: null,
+      activePing: null,
+      pinnedClues: [],
+      callouts: [],
+    };
+  },
   applyMove: (state, playerId, move): MoveResult<EscapeRoomState> => {
     if (move.type === 'select_room') {
+      if (state.hostId && playerId !== state.hostId) {
+        return { ok: false, error: 'Only the host can select the room and mode.' };
+      }
       if (!(move.roomId in ROOM_TITLES)) {
         return { ok: false, error: 'Unknown escape room.' };
       }
       const seed = move.seed ?? randomSeed();
+      const effectiveMode: 'coop' | 'race' =
+        state.playerIds.length <= 1 ? 'coop' : (move.mode ?? 'coop');
       return {
         ok: true,
         state: {
           ...state,
           phase: 'playing',
+          mode: effectiveMode,
           roomId: move.roomId,
           seed,
           startedAt: Date.now(),
@@ -286,6 +440,11 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           inspecting: {},
           puzzleData: generatePuzzleData(move.roomId, seed),
           lastActionMessage: `Entered ${ROOM_TITLES[move.roomId]}.`,
+          playerRuns: initPlayerRuns(state.playerIds),
+          winnerId: null,
+          activePing: null,
+          pinnedClues: [],
+          callouts: [],
         },
       };
     }
@@ -307,6 +466,11 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           inspecting: {},
           puzzleData: {},
           lastActionMessage: null,
+          playerRuns: initPlayerRuns(state.playerIds),
+          winnerId: null,
+          activePing: null,
+          pinnedClues: [],
+          callouts: [],
         },
       };
     }
@@ -330,6 +494,11 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           inspecting: {},
           puzzleData: generatePuzzleData(state.roomId, seed),
           lastActionMessage: `Restarted ${ROOM_TITLES[state.roomId]} with a fresh layout.`,
+          playerRuns: initPlayerRuns(state.playerIds),
+          winnerId: null,
+          activePing: null,
+          pinnedClues: [],
+          callouts: [],
         },
       };
     }
@@ -347,8 +516,75 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       } else {
         nextInspecting[playerId] = move.hotspotId;
       }
-      return { ok: true, state: { ...state, inspecting: nextInspecting } };
+      const pinnedClues =
+        move.hotspotId !== null
+          ? autoPinClues(state, playerId, { hotspotId: move.hotspotId })
+          : state.pinnedClues;
+      return { ok: true, state: { ...state, inspecting: nextInspecting, pinnedClues } };
     }
+
+    if (move.type === 'ping_hotspot') {
+      if (state.mode !== 'coop') {
+        return { ok: false, error: 'Pings are only available in Co-op mode.' };
+      }
+      return {
+        ok: true,
+        state: {
+          ...state,
+          activePing: {
+            playerId,
+            hotspotId: move.hotspotId,
+            wall: 'N',
+            label: move.hotspotId,
+            at: Date.now(),
+          },
+          lastActionMessage: `Pinged ${move.hotspotId}.`,
+        },
+      };
+    }
+
+    if (move.type === 'send_callout') {
+      if (state.mode !== 'coop') {
+        return { ok: false, error: 'Team callouts are only available in Co-op mode.' };
+      }
+      const trimmed = move.text.trim().slice(0, 120);
+      if (!trimmed) {
+        return { ok: false, error: 'Callout cannot be empty.' };
+      }
+      const nextCallouts = [
+        ...state.callouts,
+        {
+          id: `${Date.now()}-${playerId}-${state.callouts.length}`,
+          playerId,
+          text: trimmed,
+          at: Date.now(),
+        },
+      ].slice(-25);
+      return { ok: true, state: { ...state, callouts: nextCallouts } };
+    }
+
+    const pState = projectStateForPlayer(state, playerId);
+    const applyRunUpdate = (
+      patch: Partial<PlayerRunState>,
+      extra?: Partial<EscapeRoomState>
+    ): EscapeRoomState => {
+      if (state.mode === 'race') {
+        const prevRun = state.playerRuns[playerId] ?? createEmptyRun();
+        return {
+          ...state,
+          ...extra,
+          playerRuns: {
+            ...state.playerRuns,
+            [playerId]: { ...prevRun, ...patch },
+          },
+        };
+      }
+      return {
+        ...state,
+        ...patch,
+        ...extra,
+      };
+    };
 
     if (move.type === 'collect_item') {
       const itemMap = VALID_ITEMS[state.roomId];
@@ -371,7 +607,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
             return { ok: false, error: 'No blueprint is hidden here.' };
           }
         } else if (move.itemId === 'vault-keycard') {
-          if (move.hotspotId !== 'deposit-box' || !state.solvedPuzzles.includes('laser_grid')) {
+          if (move.hotspotId !== 'deposit-box' || !pState.solvedPuzzles.includes('laser_grid')) {
             return {
               ok: false,
               error: 'Disarm the Laser Mirror Grid before reaching into the deposit boxes.',
@@ -388,17 +624,20 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
 
       return {
         ok: true,
-        state: {
-          ...state,
-          inventory: addUnique(state.inventory, move.itemId),
-          unlockedHotspots: addUnique(state.unlockedHotspots, move.hotspotId),
-          lastActionMessage: `Collected ${itemMap[move.itemId]}.`,
-        },
+        state: applyRunUpdate(
+          {
+            inventory: addUnique(pState.inventory, move.itemId),
+            unlockedHotspots: addUnique(pState.unlockedHotspots, move.hotspotId),
+          },
+          {
+            lastActionMessage: `Collected ${itemMap[move.itemId]}.`,
+          }
+        ),
       };
     }
 
     if (move.type === 'use_item') {
-      if (!state.inventory.includes(move.itemId)) {
+      if (!pState.inventory.includes(move.itemId)) {
         return { ok: false, error: 'Item not in inventory.' };
       }
 
@@ -409,12 +648,15 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       ) {
         return {
           ok: true,
-          state: {
-            ...state,
-            unlockedHotspots: addUnique(state.unlockedHotspots, 'painting'),
-            solvedPuzzles: addUnique(state.solvedPuzzles, 'uv_painting'),
-            lastActionMessage: `UV light revealed Roman numeral ${data.romanNumeral} and a 3-book sequence on the painting!`,
-          },
+          state: applyRunUpdate(
+            {
+              unlockedHotspots: addUnique(pState.unlockedHotspots, 'painting'),
+              solvedPuzzles: addUnique(pState.solvedPuzzles, 'uv_painting'),
+            },
+            {
+              lastActionMessage: `UV light revealed Roman numeral ${data.romanNumeral} and a 3-book sequence on the painting!`,
+            }
+          ),
         };
       }
 
@@ -423,18 +665,21 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
         move.itemId === 'brass-key' &&
         move.targetHotspotId === 'desk-drawer'
       ) {
-        if (!state.solvedPuzzles.includes('bookshelf_secret')) {
+        if (!pState.solvedPuzzles.includes('bookshelf_secret')) {
           return { ok: false, error: 'Solve the hidden bookcase mechanism first.' };
         }
         return {
           ok: true,
-          state: {
-            ...state,
-            inventory: addUnique(state.inventory, 'cipher-note'),
-            unlockedHotspots: addUnique(state.unlockedHotspots, 'desk-drawer'),
-            solvedPuzzles: addUnique(state.solvedPuzzles, 'desk_unlock'),
-            lastActionMessage: 'Unlocked the writing desk! Collected the Cipher Note.',
-          },
+          state: applyRunUpdate(
+            {
+              inventory: addUnique(pState.inventory, 'cipher-note'),
+              unlockedHotspots: addUnique(pState.unlockedHotspots, 'desk-drawer'),
+              solvedPuzzles: addUnique(pState.solvedPuzzles, 'desk_unlock'),
+            },
+            {
+              lastActionMessage: 'Unlocked the writing desk! Collected the Cipher Note.',
+            }
+          ),
         };
       }
 
@@ -443,17 +688,20 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
         move.itemId === 'vault-keycard' &&
         move.targetHotspotId === 'alarm-panel'
       ) {
-        if (!state.solvedPuzzles.includes('laser_grid')) {
+        if (!pState.solvedPuzzles.includes('laser_grid')) {
           return { ok: false, error: 'Disarm the Laser Mirror Grid first.' };
         }
         return {
           ok: true,
-          state: {
-            ...state,
-            unlockedHotspots: addUnique(state.unlockedHotspots, 'alarm-panel'),
-            solvedPuzzles: addUnique(state.solvedPuzzles, 'alarm_bypass'),
-            lastActionMessage: 'Lockdown bypassed! Titanium Vault Wheel unlocked.',
-          },
+          state: applyRunUpdate(
+            {
+              unlockedHotspots: addUnique(pState.unlockedHotspots, 'alarm-panel'),
+              solvedPuzzles: addUnique(pState.solvedPuzzles, 'alarm_bypass'),
+            },
+            {
+              lastActionMessage: 'Lockdown bypassed! Titanium Vault Wheel unlocked.',
+            }
+          ),
         };
       }
 
@@ -464,12 +712,15 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       ) {
         return {
           ok: true,
-          state: {
-            ...state,
-            unlockedHotspots: addUnique(state.unlockedHotspots, 'crew-log'),
-            solvedPuzzles: addUnique(state.solvedPuzzles, 'crew_log'),
-            lastActionMessage: `Crew Log decrypted! Target O2 mixture: ${(data.o2Target as number[]).join(' - ')}.`,
-          },
+          state: applyRunUpdate(
+            {
+              unlockedHotspots: addUnique(pState.unlockedHotspots, 'crew-log'),
+              solvedPuzzles: addUnique(pState.solvedPuzzles, 'crew_log'),
+            },
+            {
+              lastActionMessage: `Crew Log decrypted! Target O2 mixture: ${(data.o2Target as number[]).join(' - ')}.`,
+            }
+          ),
         };
       }
 
@@ -485,7 +736,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       if (state.roomId === 'midnight-study') {
         if (
           move.puzzleId === 'bookshelf_secret' &&
-          state.solvedPuzzles.includes('uv_painting')
+          pState.solvedPuzzles.includes('uv_painting')
         ) {
           const order = Array.isArray(move.answer) ? move.answer : [];
           const expected = data.bookOrder as string[];
@@ -497,7 +748,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           }
         } else if (
           move.puzzleId === 'safe_code' &&
-          state.solvedPuzzles.includes('desk_unlock')
+          pState.solvedPuzzles.includes('desk_unlock')
         ) {
           if (String(move.answer ?? '').trim() === data.safeCode) {
             ok = true;
@@ -522,7 +773,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           }
         } else if (
           move.puzzleId === 'morse_puzzle' &&
-          state.solvedPuzzles.includes('valve_puzzle')
+          pState.solvedPuzzles.includes('valve_puzzle')
         ) {
           if (String(move.answer ?? '').trim() === (data.morseDigits as number[]).join('')) {
             ok = true;
@@ -531,8 +782,8 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           }
         } else if (
           move.puzzleId === 'fuse_puzzle' &&
-          state.solvedPuzzles.includes('morse_puzzle') &&
-          state.inventory.includes('fuse-core')
+          pState.solvedPuzzles.includes('morse_puzzle') &&
+          pState.inventory.includes('fuse-core')
         ) {
           const order = Array.isArray(move.answer) ? move.answer : [];
           const expected = data.fuseOrder as string[];
@@ -544,7 +795,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           }
         } else if (
           move.puzzleId === 'hatch_code' &&
-          state.solvedPuzzles.includes('fuse_puzzle')
+          pState.solvedPuzzles.includes('fuse_puzzle')
         ) {
           if (String(move.answer ?? '').trim() === data.hatchCode) {
             ok = true;
@@ -563,7 +814,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           }
         } else if (
           move.puzzleId === 'vault_code' &&
-          state.solvedPuzzles.includes('alarm_bypass')
+          pState.solvedPuzzles.includes('alarm_bypass')
         ) {
           if (String(move.answer ?? '').trim() === data.vaultCode) {
             ok = true;
@@ -575,7 +826,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       } else if (state.roomId === 'space-station-airlock') {
         if (
           move.puzzleId === 'o2_gauges' &&
-          state.solvedPuzzles.includes('crew_log')
+          pState.solvedPuzzles.includes('crew_log')
         ) {
           const vals = Array.isArray(move.answer) ? move.answer : [];
           const expected = data.o2Target as number[];
@@ -586,7 +837,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           }
         } else if (
           move.puzzleId === 'station_fuses' &&
-          state.solvedPuzzles.includes('o2_gauges')
+          pState.solvedPuzzles.includes('o2_gauges')
         ) {
           const order = Array.isArray(move.answer) ? move.answer : [];
           const expected = data.fuseOrder as string[];
@@ -597,7 +848,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           }
         } else if (
           move.puzzleId === 'airlock_code' &&
-          state.solvedPuzzles.includes('station_fuses')
+          pState.solvedPuzzles.includes('station_fuses')
         ) {
           if (String(move.answer ?? '').trim() === data.airlockCode) {
             ok = true;
@@ -612,6 +863,31 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
       }
 
       const isFinal = move.puzzleId === FINAL_PUZZLE[state.roomId];
+      const now = Date.now();
+      if (state.mode === 'race') {
+        const pState = projectStateForPlayer(state, playerId);
+        const prevRun = state.playerRuns[playerId] ?? createEmptyRun();
+        return {
+          ok: true,
+          state: {
+            ...state,
+            phase: isFinal ? 'escaped' : 'playing',
+            escapedAt: isFinal ? now : state.escapedAt,
+            winnerId: isFinal ? (state.winnerId ?? playerId) : state.winnerId,
+            lastActionMessage: message,
+            playerRuns: {
+              ...state.playerRuns,
+              [playerId]: {
+                ...prevRun,
+                solvedPuzzles: addUnique(pState.solvedPuzzles, move.puzzleId),
+                inventory: addUnique(pState.inventory, rewardItem),
+                unlockedHotspots: addUnique(pState.unlockedHotspots, unlockHotspot),
+                escapedAt: isFinal ? now : prevRun.escapedAt,
+              },
+            },
+          },
+        };
+      }
       return {
         ok: true,
         state: {
@@ -620,16 +896,36 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
           inventory: addUnique(state.inventory, rewardItem),
           unlockedHotspots: addUnique(state.unlockedHotspots, unlockHotspot),
           phase: isFinal ? 'escaped' : 'playing',
-          escapedAt: isFinal ? Date.now() : state.escapedAt,
+          escapedAt: isFinal ? now : state.escapedAt,
+          pinnedClues: autoPinClues(state, playerId, { puzzleId: move.puzzleId }),
           lastActionMessage: message,
         },
       };
     }
 
     if (move.type === 'reveal_hint') {
-      const currentTier = state.revealedHints[move.puzzleId] ?? 0;
+      const pState = projectStateForPlayer(state, playerId);
+      const currentTier = pState.revealedHints[move.puzzleId] ?? 0;
       if (currentTier >= 3) {
         return { ok: false, error: 'All 3 hints already revealed for this puzzle.' };
+      }
+      if (state.mode === 'race') {
+        const prevRun = state.playerRuns[playerId] ?? createEmptyRun();
+        return {
+          ok: true,
+          state: {
+            ...state,
+            lastActionMessage: `Revealed Hint Tier ${currentTier + 1}.`,
+            playerRuns: {
+              ...state.playerRuns,
+              [playerId]: {
+                ...prevRun,
+                revealedHints: { ...pState.revealedHints, [move.puzzleId]: currentTier + 1 },
+                hintsUsed: pState.hintsUsed + 1,
+              },
+            },
+          },
+        };
       }
       return {
         ok: true,
@@ -646,7 +942,7 @@ export const escapeRoomServerGame: ServerGameModule<EscapeRoomState, EscapeRoomM
   },
   evaluateOutcome: (state): GameOutcome => {
     if (state.phase === 'escaped') {
-      return { status: 'won', winnerId: state.hostId || 'team' };
+      return { status: 'won', winnerId: state.winnerId || state.hostId || 'team' };
     }
     return { status: 'ongoing' };
   },
