@@ -16,6 +16,7 @@ interface ViewportSVGProps {
   selectedItem: string | null;
   viewportToast: string | null;
   onHotspotClick: (hotspot: HotspotConfig) => void;
+  onPingHotspot?: (hotspot: HotspotConfig) => void;
 }
 
 const PLAYER_RING_COLORS = ['#0284c7', '#db2777', '#059669', '#d97706'];
@@ -54,16 +55,33 @@ export function ViewportSVG({
   selectedItem,
   viewportToast,
   onHotspotClick,
+  onPingHotspot,
 }: ViewportSVGProps) {
   const [panX, setPanX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [pingVisible, setPingVisible] = useState(false);
   const [pulseState, setPulseState] = useState<{
     id: string;
     x: number;
     y: number;
     key: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (!state.activePing) {
+      setPingVisible(false);
+      return;
+    }
+    const elapsed = Date.now() - state.activePing.at;
+    if (elapsed >= 4000) {
+      setPingVisible(false);
+      return;
+    }
+    setPingVisible(true);
+    const timer = window.setTimeout(() => setPingVisible(false), 4000 - elapsed);
+    return () => window.clearTimeout(timer);
+  }, [state.activePing?.at, state.activePing?.hotspotId]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const panRef = useRef(0);
@@ -220,7 +238,7 @@ export function ViewportSVG({
     }
   };
 
-  const handleSpotClick = (spot: HotspotConfig) => {
+  const handleSpotClick = (spot: HotspotConfig, shiftKey?: boolean) => {
     if (dragRef.current?.moved) return;
 
     const cx = WALL_OFFSET[spot.wall] + spot.x + spot.width / 2;
@@ -229,6 +247,11 @@ export function ViewportSVG({
     window.setTimeout(() => {
       setPulseState((curr) => (curr && curr.id === spot.id ? null : curr));
     }, 550);
+
+    if (shiftKey && onPingHotspot) {
+      onPingHotspot(spot);
+      return;
+    }
 
     onHotspotClick(spot);
   };
@@ -281,10 +304,12 @@ export function ViewportSVG({
         ? '#10b981'
         : 'transparent';
 
+      const isPinged = pingVisible && state.activePing?.hotspotId === spot.id;
+
       return (
         <g
           key={`${offsetX}-${spot.id}`}
-          onClick={() => handleSpotClick(spot)}
+          onClick={(e) => handleSpotClick(spot, e.shiftKey)}
           onMouseEnter={() => setHoveredId(spot.id)}
           onMouseLeave={() => setHoveredId((curr) => (curr === spot.id ? null : curr))}
           className="cursor-pointer outline-none"
@@ -307,6 +332,17 @@ export function ViewportSVG({
             rx="10"
             fill={isHovered ? 'rgba(255,255,255,0.08)' : 'transparent'}
           />
+          {isPinged && (
+            <circle
+              cx={x + w / 2}
+              cy={y + h / 2}
+              r={Math.max(w, h) / 2 + 6}
+              fill="rgba(56, 189, 248, 0.16)"
+              stroke="#38bdf8"
+              strokeWidth="3"
+              className="pointer-events-none animate-ping"
+            />
+          )}
 
           {/* Tactile corner reticle on hover, solved, or teammate inspect */}
           {(isHovered || isSolved || ringColor) && (
@@ -397,19 +433,25 @@ export function ViewportSVG({
           >
             {WALL_LABELS.map((w) => {
               const isActive = activeWall === w.dir;
+              const isPingedWall = pingVisible && state.activePing?.wall === w.dir;
               return (
                 <button
                   key={w.dir}
                   type="button"
                   onClick={() => animatePanTo(w.targetPan)}
-                  title={`Look ${w.name}`}
-                  className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition ${
+                  title={isPingedWall ? `Pinged: ${state.activePing?.label} (${w.name})` : `Look ${w.name}`}
+                  className={`relative rounded-lg px-2 py-0.5 text-[11px] font-bold transition ${
                     isActive
                       ? 'bg-slate-900 text-white shadow-sm'
+                      : isPingedWall
+                      ? 'bg-sky-100 text-sky-800 ring-2 ring-sky-400 animate-pulse'
                       : 'text-slate-600 hover:bg-white hover:text-slate-900'
                   }`}
                 >
                   {w.dir}
+                  {isPingedWall && (
+                    <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-sky-500" />
+                  )}
                 </button>
               );
             })}

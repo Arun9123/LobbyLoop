@@ -1,12 +1,24 @@
+import { useState } from 'react';
 import { ESCAPE_ROOMS } from '../rooms';
 import type { RoomId } from '../types';
 
 interface RoomSelectorProps {
-  onSelectRoom: (roomId: RoomId) => void;
+  playerCount?: number;
+  isHost?: boolean;
+  onSelectRoom: (roomId: RoomId, mode: 'coop' | 'race') => void;
   disabled?: boolean;
 }
 
-export function RoomSelector({ onSelectRoom, disabled }: RoomSelectorProps) {
+export function RoomSelector({
+  playerCount = 1,
+  isHost = true,
+  onSelectRoom,
+  disabled,
+}: RoomSelectorProps) {
+  const [mode, setMode] = useState<'coop' | 'race'>('coop');
+  const effectiveMode: 'coop' | 'race' = playerCount <= 1 ? 'coop' : mode;
+  const controlsDisabled = Boolean(disabled || !isHost);
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5 p-4">
       <div className="text-center">
@@ -17,16 +29,52 @@ export function RoomSelector({ onSelectRoom, disabled }: RoomSelectorProps) {
         <p className="mt-1 text-sm text-slate-600">
           Every match generates a fresh randomized seed — rotate through all 4 walls to uncover clues.
         </p>
+        {!isHost && (
+          <p className="mt-2 inline-block rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 border border-amber-200">
+            Waiting for the host to choose the mode & episode...
+          </p>
+        )}
       </div>
+
+      {playerCount > 1 && (
+        <div className="mx-auto flex max-w-md rounded-2xl border border-slate-200 bg-slate-100 p-1">
+          <button
+            type="button"
+            disabled={controlsDisabled}
+            onClick={() => setMode('coop')}
+            className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              effectiveMode === 'coop'
+                ? 'bg-white text-indigo-700 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Squad Escape (Co-op)
+          </button>
+          <button
+            type="button"
+            disabled={controlsDisabled}
+            onClick={() => setMode('race')}
+            title={
+              !isHost
+                ? 'Only the host can choose the mode'
+                : 'Race to escape first'
+            }
+            className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              effectiveMode === 'race'
+                ? 'bg-white text-rose-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Breakout Race (Versus)
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         {ESCAPE_ROOMS.map((room) => (
-          <button
+          <div
             key={room.id}
-            type="button"
-            disabled={disabled}
-            onClick={() => onSelectRoom(room.id)}
-            className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md disabled:opacity-50"
+            className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md"
           >
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -47,11 +95,17 @@ export function RoomSelector({ onSelectRoom, disabled }: RoomSelectorProps) {
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{room.subtitle}</p>
             </div>
 
-            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-indigo-600">
-              <span>{room.hotspots.length} Hotspots • 4 Walls</span>
-              <span className="transition-transform group-hover:translate-x-1">Start →</span>
+            <div className="mt-5 flex items-center justify-end border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                disabled={controlsDisabled}
+                onClick={() => onSelectRoom(room.id, effectiveMode)}
+                className="rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Start
+              </button>
             </div>
-          </button>
+          </div>
         ))}
       </div>
     </div>

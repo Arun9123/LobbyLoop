@@ -103,14 +103,26 @@ export function HotspotModal({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-lg px-2.5 py-1 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-1.5">
+            {state.mode === 'coop' && (
+              <button
+                type="button"
+                onClick={() => onMove({ type: 'ping_hotspot', hotspotId: hotspot.id })}
+                title="Ping this object for teammates"
+                className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 transition hover:bg-sky-100"
+              >
+                Ping
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 space-y-4">
