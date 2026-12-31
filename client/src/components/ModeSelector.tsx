@@ -52,7 +52,9 @@ export function ModeSelector({
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-slate-900">Single Player</div>
-                  <div className="text-xs text-slate-500">Play locally vs. computer bot</div>
+                  <div className="text-xs text-slate-500">
+                    {game.uiConfig?.singlePlayerSubtitle ?? 'Play locally vs. computer bot'}
+                  </div>
                 </div>
               </div>
               <button
@@ -63,23 +65,25 @@ export function ModeSelector({
                 Play
               </button>
             </div>
-            <div className="flex items-center gap-1.5">
-              {DIFFICULTIES.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => setDifficulty(d.id)}
-                  className={[
-                    'flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors',
-                    difficulty === d.id
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100',
-                  ].join(' ')}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
+            {(game.uiConfig?.showBotDifficulty ?? true) && (
+              <div className="flex items-center gap-1.5">
+                {DIFFICULTIES.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setDifficulty(d.id)}
+                    className={[
+                      'flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                      difficulty === d.id
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100',
+                    ].join(' ')}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

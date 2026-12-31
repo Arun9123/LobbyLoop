@@ -25,6 +25,12 @@ export interface GameBoardProps<TState, TMove> {
   disabled?: boolean;
 }
 
+export interface GameUIConfig {
+  singlePlayerSubtitle?: string;
+  showBotDifficulty?: boolean;
+  hideScoreboardCards?: boolean;
+}
+
 export interface GameModule<TState = any, TMove = any> {
   id: string;
   name: string;
@@ -34,6 +40,7 @@ export interface GameModule<TState = any, TMove = any> {
   supportsSinglePlayer: boolean;
   supportsPassAndPlay: boolean;
   supportsRoom: boolean;
+  uiConfig?: GameUIConfig;
   createInitialState: (players: Player[]) => TState;
   applyMove: (state: TState, playerId: string, move: TMove) => MoveResult<TState>;
   evaluateOutcome: (state: TState) => GameOutcome;

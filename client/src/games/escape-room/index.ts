@@ -17,6 +17,11 @@ export const escapeRoomGame: GameModule<EscapeRoomState, EscapeRoomMove> = {
   supportsSinglePlayer: true,
   supportsPassAndPlay: false,
   supportsRoom: true,
+  uiConfig: {
+    singlePlayerSubtitle: 'Play solo — solve the room at your own pace',
+    showBotDifficulty: false,
+    hideScoreboardCards: true,
+  },
   createInitialState: createInitialEscapeRoomState,
   applyMove: applyEscapeRoomMove,
   evaluateOutcome: evaluateEscapeRoomOutcome,

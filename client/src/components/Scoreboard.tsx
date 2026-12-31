@@ -11,6 +11,7 @@ interface ScoreboardProps {
   outcome: GameOutcome;
   roundNumber: number;
   subtitle?: string;
+  hidePlayerCards?: boolean;
   onPlayAgain: () => void;
   onBackToLobby: () => void;
 }
@@ -24,6 +25,7 @@ export function Scoreboard({
   outcome,
   roundNumber,
   subtitle,
+  hidePlayerCards = false,
   onPlayAgain,
   onBackToLobby,
 }: ScoreboardProps) {
@@ -49,7 +51,8 @@ export function Scoreboard({
         </span>
       </div>
 
-      {/* Player Score Cards */}
+      {/* Player Score Cards (hidden in solo 1-player games or when hidePlayerCards is true) */}
+      {!hidePlayerCards && players.length > 1 && (
       <div className="grid grid-cols-2 gap-2.5">
         {players.map((p, idx) => {
           const customStatus = playerStatuses?.[p.id];
@@ -102,6 +105,7 @@ export function Scoreboard({
           );
         })}
       </div>
+      )}
 
       {/* Post-game floating bottom banner (zero layout shift) */}
       {outcome.status !== 'ongoing' && (
