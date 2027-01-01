@@ -83,8 +83,41 @@ function getTurnBackgroundClass(gameState: unknown, outcome: GameOutcome): strin
   return 'bg-slate-50';
 }
 
-function getPlacementStatuses(gameState: unknown): Record<string, string> | undefined {
-  const state = gameState as { phase?: string; ready?: Record<string, boolean> } | null;
+function getPlacementStatuses(
+  gameState: unknown,
+  players?: Array<{ id: string }>,
+  gameId?: string
+): Record<string, string> | undefined {
+  const state = gameState as {
+    phase?: string;
+    ready?: Record<string, boolean>;
+    mode?: 'coop' | 'race';
+    hostId?: string;
+    solvedPuzzles?: string[];
+    pinnedClues?: Array<{ byPlayerId: string }>;
+    playerRuns?: Record<string, { solvedPuzzles: string[]; escapedAt: number | null }>;
+  } | null;
+
+  if (gameId === 'escape-room' && state && players) {
+    const statuses: Record<string, string> = {};
+    for (const p of players) {
+      if (state.phase === 'selecting') {
+        statuses[p.id] = p.id === state.hostId ? 'Choosing room...' : 'Waiting for host';
+      } else if (state.phase === 'escaped') {
+        statuses[p.id] = 'Escaped!';
+      } else if (state.mode === 'race') {
+        const solved = state.playerRuns?.[p.id]?.solvedPuzzles?.length ?? 0;
+        statuses[p.id] = `${solved} solved`;
+      } else {
+        const myClues =
+          state.pinnedClues?.filter((c) => c.byPlayerId === p.id).length ?? 0;
+        const teamSolved = state.solvedPuzzles?.length ?? 0;
+        statuses[p.id] = `${myClues} clues · ${teamSolved} solved`;
+      }
+    }
+    return statuses;
+  }
+
   if (state?.phase !== 'placement' || !state.ready) return undefined;
   const statuses: Record<string, string> = {};
   for (const [pid, isReady] of Object.entries(state.ready)) {
@@ -398,7 +431,9 @@ export function App() {
       if (!game) return prev;
 
       let activeId = prev.gameState.currentPlayerId as string;
-      if (
+      if (prev.gameId === 'escape-room') {
+        activeId = prev.players[0]?.id ?? '';
+      } else if (
         prev.gameId === 'battleship' &&
         prev.gameState.phase === 'placement'
       ) {
@@ -721,10 +756,13 @@ export function App() {
               const currentTurnPlayerId = (room.gameState as { currentPlayerId: string })
                 .currentPlayerId;
               const outcome = room.outcome ?? { status: 'ongoing' as const };
+              const isEscapeRoom = room.gameId === 'escape-room';
               const isPlacement =
                 room.gameId === 'battleship' &&
                 (room.gameState as { phase?: string }).phase === 'placement';
-              const isMyTurn = isPlacement
+              const isMyTurn = isEscapeRoom
+                ? true
+                : isPlacement
                 ? !(room.gameState as { ready?: Record<string, boolean> }).ready?.[myRoomPlayerId]
                 : currentTurnPlayerId === myRoomPlayerId;
 
@@ -735,17 +773,24 @@ export function App() {
                     currentPlayerId={currentTurnPlayerId}
                     viewerPlayerId={myRoomPlayerId}
                     playerColors={getPlayerDotColors(room.gameState)}
-                    playerStatuses={getPlacementStatuses(room.gameState)}
+                    playerStatuses={getPlacementStatuses(
+                      room.gameState,
+                      room.players,
+                      room.gameId
+                    )}
                     outcome={outcome}
                     roundNumber={room.roundNumber}
                     subtitle={`Room ${room.code}`}
+                    hidePlayerCards={Boolean(roomGame.uiConfig?.hideScoreboardCards)}
                     onPlayAgain={() => void roomPlayAgain()}
                     onBackToLobby={() => void roomBackToLobby()}
                   />
                   <Board
                     state={room.gameState}
                     currentPlayerId={
-                      room.gameId === 'battleship' ? myRoomPlayerId : currentTurnPlayerId
+                      room.gameId === 'battleship' || isEscapeRoom
+                        ? myRoomPlayerId
+                        : currentTurnPlayerId
                     }
                     players={room.players}
                     outcome={outcome}
@@ -784,9 +829,12 @@ export function App() {
                   roundNumber={localSession.roundNumber}
                   subtitle={
                     localSession.mode === 'single'
-                      ? `Solo (${localSession.difficulty})`
+                      ? game.uiConfig?.showBotDifficulty === false
+                        ? 'Solo'
+                        : `Solo (${localSession.difficulty})`
                       : 'Pass & Play'
                   }
+                  hidePlayerCards={Boolean(game.uiConfig?.hideScoreboardCards)}
                   onPlayAgain={handleLocalPlayAgain}
                   onBackToLobby={() => {
                     setLocalSession(null);
@@ -797,7 +845,11 @@ export function App() {
                 />
                 <Board
                   state={localSession.gameState}
-                  currentPlayerId={currentTurnPlayerId}
+                  currentPlayerId={
+                    localSession.gameId === 'escape-room'
+                      ? localSession.players[0]?.id ?? ''
+                      : currentTurnPlayerId
+                  }
                   players={localSession.players}
                   outcome={localSession.outcome}
                   disabled={isBotTurn || localSession.outcome.status !== 'ongoing'}
