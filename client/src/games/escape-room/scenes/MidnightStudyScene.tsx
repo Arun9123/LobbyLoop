@@ -402,11 +402,50 @@ function MidnightStudySceneContent({ state, offsetX }: RoomSceneProps) {
           <path d="M58 254 Q84 242 110 254 L106 260 L62 260 Z" fill="#4c2313" stroke="#78350f" strokeWidth="1.5" />
           {/* Brass Meridian Ring */}
           <path d="M56 144 A34 34 0 0 1 112 204" fill="none" stroke="url(#ms-brass)" strokeWidth="4" />
-          <circle cx="84" cy="174" r="28" fill="#1e3a5f" stroke="#d97706" strokeWidth="2" />
-          {/* Aged Parchment Continents */}
-          <path d="M68 164 Q78 156 88 166 Q94 174 82 182 Q70 180 68 164 Z" fill="#d6b87c" opacity="0.88" />
-          <path d="M92 178 Q102 174 106 186 Q98 194 90 188 Z" fill="#d6b87c" opacity="0.85" />
-          <ellipse cx="76" cy="164" rx="9" ry="5" fill="#ffffff" opacity="0.16" transform="rotate(-25 76 164)" />
+          <circle cx="84" cy="174" r="28" fill="#173357" stroke="#d97706" strokeWidth="2" />
+          <defs>
+            <clipPath id="ms-globe-clip">
+              <circle cx="84" cy="174" r="27" />
+            </clipPath>
+          </defs>
+          <g clipPath="url(#ms-globe-clip)">
+            {/* Subtle Latitude & Longitude Graticule */}
+            <path d="M57 162 Q84 166 111 162" fill="none" stroke="#93c5fd" strokeWidth="0.6" opacity="0.25" />
+            <path d="M57 174 Q84 179 111 174" fill="none" stroke="#93c5fd" strokeWidth="0.7" opacity="0.3" />
+            <path d="M57 186 Q84 190 111 186" fill="none" stroke="#93c5fd" strokeWidth="0.6" opacity="0.25" />
+            <path d="M84 147 Q71 174 84 201" fill="none" stroke="#93c5fd" strokeWidth="0.6" opacity="0.25" />
+            <path d="M84 147 Q98 174 84 201" fill="none" stroke="#93c5fd" strokeWidth="0.6" opacity="0.25" />
+            {/* Eurasia, Arabia, India & Southeast Asia */}
+            <path
+              d="M58 153 Q74 147 94 150 Q107 154 109 162 Q102 165 98 169 Q96 176 92 178 Q90 173 88 169 L83 182 L78 169 Q73 171 69 175 Q64 171 66 165 Q61 163 58 153 Z"
+              fill="#d6b87c"
+              stroke="#b08f52"
+              strokeWidth="0.6"
+              opacity="0.92"
+            />
+            {/* Sri Lanka & Maritime Islands */}
+            <circle cx="85.5" cy="184" r="1.2" fill="#d6b87c" opacity="0.9" />
+            <ellipse cx="97" cy="180" rx="3" ry="1.3" fill="#d6b87c" opacity="0.88" transform="rotate(15 97 180)" />
+            {/* East Africa Coast */}
+            <path
+              d="M55 168 Q62 170 64 177 Q64 185 59 192 L55 190 Z"
+              fill="#d6b87c"
+              stroke="#b08f52"
+              strokeWidth="0.6"
+              opacity="0.88"
+            />
+            {/* Australia */}
+            <path
+              d="M95 186 Q102 183 107 188 Q108 194 101 195 Q95 193 95 186 Z"
+              fill="#d6b87c"
+              stroke="#b08f52"
+              strokeWidth="0.6"
+              opacity="0.88"
+            />
+            {/* Spherical Rim Shadow & Specular Highlight */}
+            <circle cx="84" cy="174" r="27" fill="none" stroke="#0b1829" strokeWidth="4" opacity="0.32" />
+            <ellipse cx="75" cy="162" rx="9" ry="5" fill="#ffffff" opacity="0.16" transform="rotate(-25 75 162)" />
+          </g>
           {!hasUV && uvLoc === 'globe' && <HiddenUVFlashlight x={102} y={248} rotate={-14} />}
         </g>
 

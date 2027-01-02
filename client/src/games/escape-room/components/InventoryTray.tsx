@@ -68,7 +68,7 @@ export function InventoryTray({
     <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Shared Inventory ({inventory.length})
+          Inventory ({inventory.length})
         </span>
         {activeItem && (
           <button

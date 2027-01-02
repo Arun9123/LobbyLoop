@@ -42,16 +42,22 @@ export function HintDrawer({ room, state, onRevealHint, onClose }: HintDrawerPro
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-slate-900">
-                    {hintSet.title} {isSolved && <span className="text-emerald-600">✓</span>}
+                    {hintSet.title}
                   </span>
-                  {tier < 3 && !isSolved && (
-                    <button
-                      type="button"
-                      onClick={() => onRevealHint(hintSet.puzzleId)}
-                      className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-200"
-                    >
-                      Reveal {TIER_LABELS[tier]}
-                    </button>
+                  {isSolved ? (
+                    <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                      Solved
+                    </span>
+                  ) : (
+                    tier < 3 && (
+                      <button
+                        type="button"
+                        onClick={() => onRevealHint(hintSet.puzzleId)}
+                        className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-200"
+                      >
+                        Reveal {TIER_LABELS[tier]}
+                      </button>
+                    )
                   )}
                 </div>
 
